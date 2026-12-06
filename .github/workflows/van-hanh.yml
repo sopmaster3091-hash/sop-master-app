@@ -1,0 +1,80 @@
+name: SOP Master van hanh
+# Mot file lam 3 viec, chon o nut "Run workflow":
+#   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo
+#   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
+#   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 05:30 GMT+7.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Viec can lam"
+        type: choice
+        options:
+          - giai-nen-zip
+          - nap-co-so-du-lieu
+          - chay-gd1
+        default: giai-nen-zip
+  schedule:
+    - cron: "30 22 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  giai-nen-zip:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'giai-nen-zip'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Giai nen ZIP vao repo
+        run: |
+          set -e
+          ZIP=$(ls sop-master-app*.zip | head -n 1)
+          echo "Giai nen: $ZIP"
+          rm -rf _unpack && mkdir _unpack
+          unzip -q -o "$ZIP" -d _unpack
+          SRC=_unpack/app
+          [ -d "$SRC" ] || SRC=_unpack
+          rm -rf "$SRC/.github"
+          cp -a "$SRC"/. .
+          rm -rf _unpack
+          git config user.name "sop-master-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Giai nen ma nguon tu ZIP" || echo "Khong co thay doi"
+          git push
+
+  nap-co-so-du-lieu:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-co-so-du-lieu'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chay cac file SQL theo thu tu ten file
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          test -n "$SUPABASE_DB_URL" || { echo "Thieu secret SUPABASE_DB_URL"; exit 1; }
+          for f in $(find supabase -name '*.sql' | sort -t/ -k3); do
+            echo "== $f"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+          echo "== Kiem tra so dong"
+          psql "$SUPABASE_DB_URL" -At -c "select 'league_config', count(*) from league_config union all select 'clubs', count(*) from clubs union all select 'club_players', count(*) from club_players"
+
+  chay-gd1:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chay GD1
+        run: node --experimental-strip-types --no-warnings scripts/run-baseline.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
