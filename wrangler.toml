@@ -1,0 +1,20 @@
+name = "sop-master"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+# Giao dien (thu muc public) va API cung mot Worker.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+run_worker_first = ["/api/*"]
+
+# Mot Cron moi phut (gio UTC). 23:00 UTC = 06:00 GMT+7: GD1, mot giai moi phut (de moi luot du 10 ms CPU cua goi Free).
+# Phut chia het cho 15: GD4a. Goi Free toi da 5 trigger/tai khoan.
+[triggers]
+crons = ["* * * * *"]
+
+# Bien khong bi mat (khong phai khoa). Khoa dat o Settings > Variables and Secrets.
+[vars]
+LEAGUES = "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1"
+# SEASON = "2026"   # de trong thi tu tinh theo thang

@@ -1,0 +1,21 @@
+// Chay GD1 ngoai Worker (GitHub Actions hoac may cua ban): cung ma voi Worker, khong bi gioi han 10 ms CPU.
+// Bien moi truong: SUPABASE_URL, SUPABASE_SERVICE_KEY, FOOTBALL_DATA_TOKEN, API_FOOTBALL_KEY (it nhat mot khoa nguon), LEAGUES, SEASON.
+import { SupabaseRepo } from "../src/repo.ts";
+import { buildProviders } from "../src/pipeline/providers.ts";
+import { runBaseline } from "../src/pipeline/baseline.ts";
+import { seasonStartYear } from "../src/time.ts";
+import type { LeagueCode } from "../src/providers/types.ts";
+
+const e = process.env;
+if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_URL hoac SUPABASE_SERVICE_KEY");
+const providers = buildProviders({ FOOTBALL_DATA_TOKEN: e.FOOTBALL_DATA_TOKEN, API_FOOTBALL_KEY: e.API_FOOTBALL_KEY });
+if (providers.length === 0) throw new Error("chua co khoa nguon du lieu (FOOTBALL_DATA_TOKEN hoac API_FOOTBALL_KEY)");
+const now = new Date();
+const leagues = (e.LEAGUES || "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1").split(",").map((s) => s.trim()).filter(Boolean) as LeagueCode[];
+const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
+const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYear(now) });
+console.log(JSON.stringify(report, null, 2));
+if (report.baselines === 0 && report.providerFailures.length > 0) {
+  console.error("Khong ghi duoc tran nao va co loi nguon du lieu.");
+  process.exit(1);
+}
