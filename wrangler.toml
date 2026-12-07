@@ -1,4 +1,4 @@
-name = "sop-master-app"
+name = "sop-master"
 main = "src/index.ts"
 compatibility_date = "2026-11-01"
 
