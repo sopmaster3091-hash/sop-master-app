@@ -54,7 +54,7 @@ export const rule_checkLeagueScope = (leagueCode: string): RuleHit | null =>
   (TOP8 as readonly string[]).includes(leagueCode) ? null : hit("E-14", "Giai ngoai Top 8");
 
 export const rule_checkTimezone = (isoWithOffset: string): RuleHit | null =>
-  /\+07:00$/.test(isoWithOffset) ? null : hit("E-15", "Gio khong o GMT+7");
+  /(Z|[+-]00:?00)$/.test(isoWithOffset) ? null : hit("E-15", "Gio khong o UTC");
 
 export const rule_checkCalibrationRedline = (lastTwoRootCauses: string[]): RuleHit | null =>
   lastTwoRootCauses.length >= 2 && lastTwoRootCauses.slice(-2).every((c) => c === "L-02")

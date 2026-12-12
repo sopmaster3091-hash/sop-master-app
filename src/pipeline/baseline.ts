@@ -8,7 +8,7 @@ import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
 import { buildLeagueModel, predictWithModel } from "./strength.ts";
 import type { LeagueModel } from "./strength.ts";
-import { dateGmt7Dashed, toGmt7Iso } from "../time.ts";
+import { utcDateDashed } from "../time.ts";
 
 export const LEAGUE_NAME: Record<LeagueCode, string> = {
   EPL: "Premier League", LALIGA: "La Liga", SERIE_A: "Serie A", BUNDESLIGA: "Bundesliga", LIGUE_1: "Ligue 1",
@@ -67,10 +67,10 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     const base: Record<string, unknown> = {
       match_id: matchIdFromClubIds(ko, league, row.home_club_id, row.away_club_id),
       match_order: null,   // danh so theo gio da khi xuat file ngay (moi giai chay luot rieng)
-      kickoff_time_gmt7: toGmt7Iso(ko),
+      kickoff_time_gmt7: ko.toISOString(),   // ten cot cu; gia tri la thoi diem tuyet doi (UTC)
       league_name: LEAGUE_NAME[league], league_code: league,
       match_title: `${home.club_name} vs ${away.club_name}`,
-      home_team: home.club_name, away_team: away.club_name, match_date: dateGmt7Dashed(ko),
+      home_team: home.club_name, away_team: away.club_name, match_date: utcDateDashed(ko),
     };
     let pred = null;
     if (DOMESTIC.includes(league)) {

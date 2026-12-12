@@ -1,5 +1,5 @@
 import type { ClubRef } from "../src/clubMatch.ts";
-import type { BaselineRow, FixtureRow, Repo } from "../src/repo.ts";
+import type { AuditRow, BankrollRow, BaselineRow, ClubMeta, FixtureRow, LockinRow, MinuteRow, OddsSnapshotRow, ParlayLegRow, ParlayTicketRow, Repo, ScanStatusRow, TrackingRow } from "../src/repo.ts";
 
 export class MemoryRepo implements Repo {
   clubs: ClubRef[]; aliases: Record<string, string> = {};
@@ -19,17 +19,80 @@ export class MemoryRepo implements Repo {
     return [...this.fixtures.values()].filter((f) => f.league_code === league && f.season === season && f.status === "FT");
   }
   async upsertBaseline(rows: Record<string, unknown>[]) { for (const r of rows) this.baselines.set(String(r.match_id), { ...(this.baselines.get(String(r.match_id)) ?? {}), ...r }); }
-  async logScans(rows: { match_id: string; stage: string; ok: boolean }[]) { this.scans.push(...rows); }
+  async logScans(rows: { match_id: string; stage: string; ok: boolean }[]) {
+    this.scans.push(...rows);
+    for (const r of rows) { this.scanRows = this.scanRows.filter((x) => !(x.match_id === r.match_id && x.stage === r.stage)); this.scanRows.push({ match_id: r.match_id, stage: r.stage, ok: r.ok, done_at: this.clock.toISOString() }); }
+  }
+  clock = new Date();
   async baselinesSince(from: string, to: string): Promise<BaselineRow[]> {
     const a = new Date(from).getTime(), b = new Date(to).getTime();
     return [...this.baselines.values()].filter((r) => { const t = new Date(String(r.kickoff_time_gmt7)).getTime(); return t >= a && t <= b; }) as BaselineRow[];
   }
   async auditedMatchIds(ids: string[]) { return new Set(ids.filter((i) => this.audits.get(i)?.audit_verified === true)); }
-  async upsertAudits(rows: Record<string, unknown>[]) { for (const r of rows) this.audits.set(String(r.match_id), r); }
+  async upsertAudits(rows: Record<string, unknown>[]) { for (const r of rows) this.audits.set(String(r.match_id), { ...(this.audits.get(String(r.match_id)) ?? {}), ...r }); }
   async upsertOutcomes(rows: Record<string, unknown>[]) { this.outcomes.push(...rows); }
   async bumpUsage(provider: string, n: number) { this.usage[provider] = (this.usage[provider] ?? 0) + n; }
   async addPendingAliases(rows: { alias: string; provider: string; league_code: string }[]) { this.pending.push(...rows); }
   async recordError(code: string) { this.errors.push({ code }); }
+  oddsRows: Record<string, unknown>[] = [];
+  tracking = new Map<string, Record<string, unknown>>();
+  scanRows: ScanStatusRow[] = [];
+  async apiFootballFixtures(league: string, season: string, from: string, to: string) {
+    const a = new Date(from).getTime(), b = new Date(to).getTime();
+    return [...this.fixtures.values()].filter((f) => f.provider === "apifootball" && f.league_code === league && f.season === season && new Date(f.kickoff_utc).getTime() >= a && new Date(f.kickoff_utc).getTime() <= b);
+  }
+  async upsertOddsSnapshots(rows: Record<string, unknown>[]) {
+    for (const r of rows) {
+      const i = this.oddsRows.findIndex((x) => x.match_id === r.match_id && x.stage === r.stage && x.bookmaker === r.bookmaker);
+      if (i >= 0) this.oddsRows[i] = r; else this.oddsRows.push(r);
+    }
+  }
+  async oddsSnapshot(matchId: string, stage: string, bookmaker: string) {
+    return (this.oddsRows.find((x) => x.match_id === matchId && x.stage === stage && x.bookmaker === bookmaker) as unknown as OddsSnapshotRow) ?? null;
+  }
+  async upsertTracking(rows: Record<string, unknown>[]) { for (const r of rows) this.tracking.set(String(r.match_id), r); }
+  async scanStatus(ids: string[], stages: string[]) {
+    return this.scanRows.filter((r) => ids.includes(r.match_id) && stages.includes(r.stage));
+  }
+  async usageToday(provider: string) { return this.usage[provider] ?? 0; }
+  // ---- GD3 / GD4b ----
+  lockins = new Map<string, LockinRow>();
+  minutes: MinuteRow[] = [];
+  tickets = new Map<string, ParlayTicketRow>();
+  legsRows: ParlayLegRow[] = [];
+  bankroll = new Map<string, BankrollRow>();
+  clubMetaRows: ClubMeta[] = [];
+  async trackingFor(ids: string[]) { return ids.map((i) => this.tracking.get(i)).filter(Boolean) as unknown as TrackingRow[]; }
+  async lockinsFor(ids: string[]) { return ids.map((i) => this.lockins.get(i)).filter(Boolean) as LockinRow[]; }
+  async upsertLockins(rows: Record<string, unknown>[]) { for (const r of rows) this.lockins.set(String(r.match_id), { ...(this.lockins.get(String(r.match_id)) ?? {}), ...r } as LockinRow); }
+  async clubMeta() { return this.clubMetaRows; }
+  async minutesSince(clubIds: string[], since: string) { return this.minutes.filter((m) => clubIds.includes(m.club_id) && m.match_date >= since); }
+  async upsertMinutes(rows: Record<string, unknown>[]) {
+    for (const r of rows as unknown as MinuteRow[]) {
+      const i = this.minutes.findIndex((m) => m.match_ref === r.match_ref && m.player_id === r.player_id);
+      if (i >= 0) this.minutes[i] = r; else this.minutes.push(r);
+    }
+  }
+  async parlaysForDate(date: string) {
+    const tickets = [...this.tickets.values()].filter((t) => t.ticket_date === date);
+    return { tickets, legs: this.legsRows.filter((l) => tickets.some((t) => t.ticket_id === l.ticket_id)) };
+  }
+  async upsertParlays(tickets: Record<string, unknown>[], legs: Record<string, unknown>[]) {
+    for (const t of tickets) this.tickets.set(String(t.ticket_id), { ...(this.tickets.get(String(t.ticket_id)) ?? {}), ...t } as ParlayTicketRow);
+    for (const l of legs as unknown as ParlayLegRow[]) {
+      const i = this.legsRows.findIndex((x) => x.ticket_id === l.ticket_id && x.match_id === l.match_id);
+      if (i >= 0) this.legsRows[i] = l; else this.legsRows.push(l);
+    }
+  }
+  async bankrollRange(from: string, to: string) { return [...this.bankroll.values()].filter((b) => b.bankroll_date >= from && b.bankroll_date <= to).sort((a, b) => a.bankroll_date.localeCompare(b.bankroll_date)); }
+  async upsertBankroll(row: BankrollRow) { this.bankroll.set(row.bankroll_date, row); }
+  async auditsFor(ids: string[]) { return ids.map((i) => this.audits.get(i)).filter(Boolean) as unknown as AuditRow[]; }
+  async settledPnlForDate(d: string) {
+    return [...this.audits.values()].filter((a) => String(a.match_id).startsWith(d + "_")).reduce((s, a) => s + Number((a as Record<string, unknown>).net_pnl_coin ?? 0), 0);
+  }
+  async recentSettledAudits(limit: number) {
+    return ([...this.audits.values()] as unknown as AuditRow[]).filter((a) => a.net_pnl_coin !== null && a.net_pnl_coin !== undefined).slice(-limit).reverse();
+  }
 }
 
 export const CLUBS: ClubRef[] = [

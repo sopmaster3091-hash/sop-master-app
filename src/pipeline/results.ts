@@ -4,6 +4,7 @@ import { matchIdFromClubIds } from "../../engine/index.ts";
 import type { FixtureProvider, LeagueCode } from "../providers/types.ts";
 import { fetchFixtures, flushUsage } from "./providers.ts";
 import { toFixtureRow } from "../repo.ts";
+import { settleSingles } from "./settlement.ts";
 import type { Repo } from "../repo.ts";
 
 export const FINISH_AFTER_MIN = 105;      // 90 phut + nghi + bu gio; chi de quyet dinh co nen hoi nguon hay chua
@@ -37,6 +38,8 @@ export async function runResults(d: ResultsDeps): Promise<ResultsReport> {
     }
   }
 
+  // Tat toan Tang 1/2 ngay o 4a de phanh von trong ngay co so lieu (xien va phan con lai de 4b)
+  const locks = new Map((await d.repo.lockinsFor(pending.map((b) => b.match_id))).map((l) => [l.match_id, l]));
   const audits: Record<string, unknown>[] = [];
   const outcomes: Record<string, unknown>[] = [];
   for (const b of pending) {
@@ -45,6 +48,7 @@ export async function runResults(d: ResultsDeps): Promise<ResultsReport> {
     audits.push({
       match_id: b.match_id, match_order: b.match_order, league_name: b.league_name, match_title: b.match_title,
       ft_score_actual: `${fin.gh}-${fin.ga}`, audit_verified: true, audit_timestamp: d.now.toISOString(),
+      ...pnlFields(settleSingles(locks.get(b.match_id), fin.gh, fin.ga)),
     });
     const ph = Number(b.poisson_home_win_prob), pd = Number(b.poisson_draw_prob), pa = Number(b.poisson_away_win_prob);
     if ([ph, pd, pa].every((x) => Number.isFinite(x) && x > 0)) {
@@ -62,4 +66,8 @@ export async function runResults(d: ResultsDeps): Promise<ResultsReport> {
   report.audited = audits.length;
   await flushUsage(d.repo, d.providers, d.now);
   return report;
+}
+
+function pnlFields(s: ReturnType<typeof settleSingles>): Record<string, unknown> {
+  return s.results.length === 0 ? {} : { tier1_result_pnl: s.tier1, tier2_result_pnl: s.tier2, net_pnl_coin: (s.tier1 ?? 0) + (s.tier2 ?? 0) };
 }

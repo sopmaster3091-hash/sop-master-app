@@ -10,3 +10,7 @@ export * from "./bankroll.ts";
 export * from "./parlay.ts";
 export * from "./rules.ts";
 export * from "./ids.ts";
+export * from "./market.ts";
+export * from "./settle.ts";
+export * from "./tiers.ts";
+export * from "./parlayBuilder.ts";

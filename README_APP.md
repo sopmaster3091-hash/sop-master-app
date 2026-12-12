@@ -1,4 +1,4 @@
-# SOP Master: app (Worker + giao diện + đường ống dữ liệu GĐ1, GĐ4a)
+# SOP Master: app (Worker + giao diện + đường ống dữ liệu GĐ1, GĐ2, GĐ3, GĐ4a, GĐ4b)
 
 ## ĐƯỜNG ĐIỆN THOẠI (không cần máy tính, không cần dán SQL dài)
 
@@ -25,8 +25,13 @@
 
 ---
 
-Gói này có: giao diện 4 tab, API chỉ đọc, **và đường ống dữ liệu Bước 3a**: lấy lịch/kết quả từ football-data.org và API-Football, tính xác suất Poisson theo bàn thắng (GĐ1), ghi tỷ số thật và kết quả dự đoán (GĐ4a).
-**Chưa có:** GĐ2 (kèo), GĐ3 (đội hình, Tầng, xiên), phút cầu thủ, xG thật, C2/C3 (Bước 3b). Chưa chạy với khóa thật nào.
+Gói này có: giao diện 4 tab, API chỉ đọc, và đường ống dữ liệu 4 giai đoạn:
+- **GĐ1** (06:00 GMT+7 mỗi ngày): lịch từ football-data.org / API-Football, xác suất Poisson theo bàn thắng.
+- **GĐ2** (mỗi 15 phút, chỉ quét khi có trận cách giờ đá 80 đến 195 phút; 2 mốc quét: khoảng T-3h và T-2h): kèo nhiều nhà cái, chấp, tài/xỉu, Edge đa thị trường, tín hiệu biến động, bẫy odds R5.
+- **GĐ3** (mỗi 15 phút, trận cách giờ đá 15 đến 110 phút): đội hình chính thức, Tầng 1/2, vé xiên Tầng 3/4 (bảng riêng), phanh vốn, chốt FINAL_LOCKED khoảng T-30 phút.
+- **GĐ4a** (Worker, mỗi 15 phút): tỷ số thật, kết quả 1X2, tất toán Tầng 1/2 để phanh vốn trong ngày.
+- **GĐ4b** (09:00 GMT+7 mỗi ngày): xG thật, nhật ký phút thi đấu, tất toán xiên, nguyên nhân thua, CLV, vạch đỏ hiệu chỉnh.
+**Chưa có:** xG thật cho GĐ1 (nên Tầng 1 chưa mở được, xem «Giới hạn thật»), phút cầu thủ đội tuyển, WPF thời tiết, TSS đối đầu phong cách, CCRI thẻ, lỗi phòng ngự, công thức 6 (động lực), C2/C3. Chưa chạy với khóa thật nào.
 
 ## Đường máy tính (nếu có). Mỗi bước có «Mong đợi» để bạn tự kiểm.
 Trên máy tính, cơ sở dữ liệu cũng nạp được bằng workflow `nap-co-so-du-lieu` như P7, không cần dán SQL.
@@ -73,15 +78,42 @@ Mở giao diện, chọn ngày 31/12/2999 để thấy thẻ trận. Xóa: `dele
 7. Xem tên đội chưa ghép được: `select * from team_aliases_pending;`. Tên nào có ở đây thì trận đó bị bỏ qua. Ghép tay: `insert into team_aliases (alias, club_id, source) values ('<tên chuẩn hóa>', '<club_id>', 'manual');`, trong đó `<tên chuẩn hóa>` là tên viết thường, bỏ dấu, bỏ FC.
 8. GĐ4a chạy tự động trong Worker mỗi 15 phút (cron mỗi phút). Sau khi một trận kết thúc khoảng 15 phút, trong `closed_loop_audits` có `ft_score_actual` và trong `prediction_outcomes` có kết quả 1X2.
 
+## Bước 7. Bật GĐ2, GĐ3 và GĐ4b
+1. **Cập nhật file vận hành:** ZIP không ghi đè được thư mục `.github`, nên mở repo → `.github/workflows/van-hanh.yml` → bấm bút chì → dán toàn bộ nội dung file `van-hanh.yml` mới → Commit. (File mới có thêm việc `chay-gd2-gd3` và `chay-gd4b`; GĐ1 đổi sang 06:00 GMT+7 cho khớp đặc tả 15.2.)
+2. Tải `sop-master-app.zip` mới lên repo (ghi đè file cũ) → Actions → chạy `giai-nen-zip`.
+3. Actions → chạy `nap-co-so-du-lieu` lại. Chạy lại an toàn; nhật ký cuối vẫn phải in `clubs 166`. Hai file mới: `20261201000600_tracking_view.sql` (cột GĐ2) và `20261201000700_g3_g4b_support.sql` (thêm 3 cột vào `player_minutes_log`, thêm cột GĐ3/GĐ4b vào view, thêm view `v_public_parlays` cho bảng xiên).
+4. Cần secret `API_FOOTBALL_KEY` trong GitHub Actions (đã có ở Bước 6.4). Kèo, đội hình và xG thật chỉ lấy được từ API-Football (football-data.org không có).
+5. Thử tay: Actions → Run workflow → `chay-gd2-gd3` rồi `chay-gd4b`. Mong đợi: xanh; nhật ký in số `considered`/`tracked`/`written`. Bằng 0 là bình thường nếu lúc đó không có trận nào đến hạn.
+6. Kiểm tra bằng SQL: `select match_id, execution_status, tier1_line_odds_stakes, tier2_line_odds_stakes, risk_level_label from lockin_executions;`, `select * from parlay_tickets;`, `select match_id, xg_home_actual, net_pnl_coin, root_cause_category from closed_loop_audits;`, `select * from bankroll_daily;`.
+
+### Cách mỗi giai đoạn chạy
+- **Quota API-Football (Free ≈ 100 lượt/ngày):** kèo lấy theo lô (1 lượt cho cả giải trong một ngày), đội hình và thống kê lấy theo lô tối đa 20 trận mỗi lượt (`fixtures?ids=`). App chừa 10 lượt cho GĐ1/GĐ4a, hết mức thì dừng và ghi lý do, không gọi bừa. Mức ngày đổi bằng biến `API_FOOTBALL_DAILY_LIMIT`.
+- **GĐ2:** mốc G2A khi còn 136–195 phút, G2B khi còn 81–135 phút (lưu `odds_snapshots.stage` = `T3H`, `T2H`). Trận nào xong mốc thì không quét lại; lỗi thì thử lại sau 15 phút.
+- **GĐ3:** G3A khi còn 46–110 phút: nếu chưa có đội hình thì ghi E-02 (không có dự đoán cược) và thử lại mỗi 15 phút; có đội hình thì tính Edge và ra Tầng 1/2 tạm (`T1H_LINEUP_VERIFIED`). G3B khi còn 16–45 phút: chốt `FINAL_LOCKED`, lưu `lock_snapshot`. **Dòng đã chốt không bao giờ bị ghi đè.** Vé xiên khóa ngay khi đủ mọi chân có đội hình, cách giờ đá chân đầu hơn 5 phút.
+- **GĐ4b:** chạy cho trận đã có 4a và cách giờ đá hơn 150 phút. Chưa có xG thật thì ghi PnL trước, thử lại; sau 30 giờ vẫn không có thì chốt với nhãn «xG thật không có từ nguồn».
+
+### Những quy ước mình tự chọn (đặc tả chưa định nghĩa số, cần bạn duyệt)
+- **Smart Money** chỉ dựa vào dịch chuyển kèo giữa hai mốc (chấp dịch ≥ 0,25 hoặc xác suất nhà đổi ≥ 2 điểm %), **không phải tiền thông minh thật**. Tầng 2 chỉ loại ứng viên đi ngược hướng dịch chuyển đó.
+- **R5 bẫy odds** (`[BAY ODDS NHA CAI]`, E-04): chấp giảm ≥ 0,25 và giá cửa trên tăng ≥ 0,05. Đặc tả nói cửa sổ 30 phút; hai mốc GĐ2 cách nhau khoảng 1 giờ nên là xấp xỉ, và chưa kiểm được điều kiện «không đổi lực lượng».
+- **Edge** = 0,3 × (xác suất Poisson − xác suất thị trường đã bỏ biên), tính cho 1X2, Chấp và Tài/Xỉu ở dòng chính; chọn cửa Edge cao nhất. Tầng 1: Edge ≥ 3%. Tầng 2: Edge ≥ 2% và khác thị trường với Tầng 1. Chân xiên: xác suất cuối ≥ 0,72 và Edge ≥ 3%.
+- **Phanh vốn mức 3**: đặc tả nói «dừng, báo cáo nhanh, rồi cược lại ở mức 2». Vì hệ thống tự chạy không có người bấm «tiếp tục», mức 3 được xử lý là **mức 2 kèm nhãn E-12**. Mức 4 dừng hẳn đến hết ngày.
+- **Trần vốn ngày (E-05)** xét theo thứ tự thời gian chốt từng trận, không sắp được theo Edge toàn ngày vì các trận chốt ở giờ khác nhau.
+- **Xiên:** mỗi trận nằm tối đa trong 1 vé của mỗi tầng; Tầng 3 vốn 15, Tầng 4 (4–6 chân, payout ≥ 3,5) vốn 5. Lãi/lỗ vé chia đều cho các trận trong vé. Các dạng Tầng 4 đặc biệt khác (tỷ số chính xác, cầu thủ ghi bàn, thẻ) **chưa có** vì không có dữ liệu kèo.
+- **D6 đổi HLV:** nếu một đội thay HLV mà chưa đá đủ 3 trận (đếm trong các trận đã lưu, không có trận cúp ngoài phạm vi) thì kéo xác suất mô hình về phía thị trường 10% và gắn E-10.
+- **xg_variance** = (xG thật hai đội) − (xG nền hai đội). **RCII** dùng bàn thắng thay xG sau thẻ đỏ: (90 − phút)/90 × max(0, hiệu số bàn thua của đội bị thẻ sau thẻ); L-01 khi ≥ 0,15. L-04 khi đội ủng hộ có LFI > 0,75 hoặc dẫn trước rồi không thắng. L-03 (lỗi con người) không tự gán. **CLV** so với kèo chốt T-30 phút, không phải kèo đóng cửa thật.
+
+### LFI, RQI, trục dọc: sẽ trống một thời gian
+Cả ba tính từ **nhật ký phút thi đấu** (`player_minutes_log`), mà nhật ký chỉ bắt đầu được ghi từ lần GĐ4b đầu tiên chạy. Cần ít nhất 3 trận đã ghi của mỗi đội (và 2 trận trong 14 ngày cho LFI) thì mới tính; chưa đủ thì ghi `null` và nhãn thiếu dữ liệu, **không điền thay**. LFI luôn kèm nhãn `[LFI THIEU PHUT DOI TUYEN]` vì chưa có phút đội tuyển. Vai trò (CB, FB, CM, W, ST) suy ra từ ô lưới sơ đồ nên chỉ là suy đoán.
+
 ## Kiểm thử trên máy tính (tùy chọn)
-Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **16 tests pass**.
+Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **44 tests pass**.
 
 ## Giới hạn thật của gói này
-- **Chưa chạy với bất kỳ khóa hay máy chủ thật nào** (máy mình không có mạng). 16 test dùng dữ liệu giả lập và đúng dạng JSON mà mình biết từ tài liệu của hai nguồn; dạng thật có thể lệch, nếu lệch bạn gửi nhật ký lỗi.
-- **Xác suất GĐ1 là Poisson theo bàn thắng 10 đến 15 trận gần nhất** (có hiệu chỉnh đối thủ, trọng số 50/30/20), gắn `xg_source = goals_based`. Không phải xG thật. Theo quy tắc đã duyệt, trận loại này **không dùng Tầng 1**.
+- **Chưa chạy với bất kỳ khóa hay máy chủ thật nào** (máy mình không có mạng). 44 test dùng dữ liệu giả lập và đúng dạng JSON mà mình biết từ tài liệu của hai nguồn; dạng thật có thể lệch, nếu lệch bạn gửi nhật ký lỗi.
+- **Xác suất GĐ1 là Poisson theo bàn thắng 10 đến 15 trận gần nhất** (có hiệu chỉnh đối thủ, trọng số 50/30/20), gắn `xg_source = goals_based`. Không phải xG thật. Theo quy tắc đã duyệt, trận loại này **không dùng Tầng 1**. Hệ quả: **chừng nào GĐ1 chưa có nguồn xG thật thì Tầng 1 luôn trống**, mọi tín hiệu đi vào Tầng 2 (và xiên).
 - **Giải cúp (C1)** chưa có xác suất vì thiếu Elo/xG để so sánh khác giải: trận vẫn được liệt kê, ghi `[THIEU DU LIEU - CAN BO SUNG THU CONG]`.
 - **Giới hạn 10 ms CPU của Worker gói Free:** đo thô trên Node thấy một giải có thể tốn hơn mức đó, nên GĐ1 mặc định chạy ở GitHub Actions. Worker chỉ làm GĐ4a (nhẹ). Nếu GĐ4a báo lỗi vượt CPU trong nhật ký Worker, báo mình (cách xử lý: chia nhỏ hoặc nâng gói Workers trả phí).
 - Ghép tên đội giữa nguồn dữ liệu và 166 CLB đã kiểm thử với khoảng 20 cách viết tên; tên lạ sẽ vào `team_aliases_pending` thay vì bị đoán.
 - Football-data.org: bản Free chỉ phủ 5 giải VĐQG và C1; phải ghi nguồn «Football data provided by the Football-Data.org API» ở giao diện.
 - `match_order` để trống ở GĐ1 (mỗi giải chạy một lượt riêng); giao diện xếp theo giờ đá.
-- Giao diện chưa có đăng nhập, bảng xếp hạng, quảng cáo. Tab GĐ2 vẫn là chỗ giữ chỗ.
+- Giao diện chưa có đăng nhập, bảng xếp hạng, quảng cáo. 

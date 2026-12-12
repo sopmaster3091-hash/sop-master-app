@@ -6,7 +6,7 @@ import { runBaseline } from "./pipeline/baseline.ts";
 import { runResults } from "./pipeline/results.ts";
 import { dueJobs } from "./scheduler.ts";
 import type { Job } from "./scheduler.ts";
-import { seasonStartYear } from "./time.ts";
+import { seasonStartYearUtc } from "./time.ts";
 import type { LeagueCode } from "./providers/types.ts";
 
 export interface Env extends ApiEnv {
@@ -36,7 +36,7 @@ export default {
     const repo = new SupabaseRepo(env.SUPABASE_URL, env.SUPABASE_SERVICE_KEY);
     const providers = buildProviders(env);
     if (providers.length === 0) { console.log("chua co khoa nguon du lieu nao"); return; }
-    const season = env.SEASON || seasonStartYear(now);
+    const season = env.SEASON || seasonStartYearUtc(now);
     for (const job of jobs) {
       try {
         const rep = job.kind === "baseline"

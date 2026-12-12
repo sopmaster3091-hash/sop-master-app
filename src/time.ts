@@ -27,3 +27,20 @@ export function seasonStartYear(now: Date): string {
   const y = t.getUTCFullYear();
   return String(t.getUTCMonth() + 1 >= 7 ? y : y - 1);
 }
+
+// ---------------- Ngay bong da theo UTC (quyet dinh moi: thay GMT+7) ----------------
+/** Ngay bong da hom nay, dang YYYYMMDD, theo UTC. */
+export function todayUtc(now: Date = new Date()): string {
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(now.getUTCDate()).padStart(2, "0");
+  return `${y}${m}${d}`;
+}
+export function utcDateDashed(utc: Date): string {
+  const d = todayUtc(utc);
+  return `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+}
+/** Mua giai theo UTC (thang 7 tro di la nam do). */
+export function seasonStartYearUtc(now: Date): string {
+  return String(now.getUTCMonth() + 1 >= 7 ? now.getUTCFullYear() : now.getUTCFullYear() - 1);
+}

@@ -3,7 +3,7 @@
 import { SupabaseRepo } from "../src/repo.ts";
 import { buildProviders } from "../src/pipeline/providers.ts";
 import { runBaseline } from "../src/pipeline/baseline.ts";
-import { seasonStartYear } from "../src/time.ts";
+import { seasonStartYearUtc } from "../src/time.ts";
 import type { LeagueCode } from "../src/providers/types.ts";
 
 const e = process.env;
@@ -13,7 +13,7 @@ if (providers.length === 0) throw new Error("chua co khoa nguon du lieu (FOOTBAL
 const now = new Date();
 const leagues = (e.LEAGUES || "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1").split(",").map((s) => s.trim()).filter(Boolean) as LeagueCode[];
 const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
-const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYear(now) });
+const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now) });
 console.log(JSON.stringify(report, null, 2));
 if (report.baselines === 0 && report.providerFailures.length > 0) {
   console.error("Khong ghi duoc tran nao va co loi nguon du lieu.");

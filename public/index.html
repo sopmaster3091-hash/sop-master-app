@@ -1,156 +1,110 @@
 <!doctype html>
-<html lang="vi">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="SOP Master: dự đoán bóng đá định lượng, Coin mô phỏng.">
-<title>SOP Master 2026–2027</title>
+<meta name="theme-color" content="#0f766e">
+<meta name="description" content="SopMaster: quantitative football predictions, 2026–2027 season.">
+<title>SopMaster 2026–2027</title>
 <style>
-  :root { --bg:#f6f7f9; --card:#fff; --text:#14181f; --muted:#5b6573; --line:#e2e5ea; --accent:#1f6feb;
-          --home:#1f6feb; --draw:#9aa4b2; --away:#e5702a; --warn:#b45309; --ok:#15803d; }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg:#0f1319; --card:#171c24; --text:#e8ecf2; --muted:#9aa4b2; --line:#2a313c; --accent:#58a6ff;
-            --home:#58a6ff; --draw:#6b7686; --away:#f0883e; --warn:#e3a008; --ok:#3fb950; }
-  }
-  * { box-sizing: border-box; }
-  html { padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px); }
-  body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { padding:14px 16px 6px; }
-  h1 { font-size:20px; margin:0; }
-  .sub { color:var(--muted); font-size:13px; margin-top:2px; }
-  .bar { display:flex; gap:8px; align-items:center; padding:8px 16px; }
-  .bar input { flex:1; padding:9px 10px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); font:inherit; }
-  .bar button { padding:9px 12px; border:1px solid var(--line); border-radius:8px; background:var(--card); color:var(--text); font:inherit; }
-  nav { display:flex; gap:6px; padding:4px 16px 8px; overflow-x:auto; }
-  nav button { flex:0 0 auto; padding:8px 12px; border:1px solid var(--line); border-radius:999px; background:var(--card); color:var(--muted); font:inherit; font-size:14px; }
-  nav button[aria-selected="true"] { background:var(--accent); border-color:var(--accent); color:#fff; }
-  main { padding:4px 16px 24px; max-width:720px; margin:0 auto; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin:10px 0; }
-  .row { display:flex; justify-content:space-between; gap:8px; align-items:baseline; }
-  .teams { font-weight:600; }
-  .meta { color:var(--muted); font-size:13px; }
-  .probs { display:flex; height:10px; border-radius:6px; overflow:hidden; margin:10px 0 4px; background:var(--line); }
-  .probs span { display:block; height:100%; }
-  .legend { display:flex; justify-content:space-between; font-size:13px; }
-  .badge { display:inline-block; font-size:12px; padding:2px 8px; border-radius:999px; border:1px solid var(--line); color:var(--muted); margin:6px 6px 0 0; }
-  .badge.warn { color:var(--warn); border-color:var(--warn); }
-  .badge.ok { color:var(--ok); border-color:var(--ok); }
-  .empty { text-align:center; color:var(--muted); padding:32px 8px; }
-  footer { color:var(--muted); font-size:12px; padding:0 16px 28px; max-width:720px; margin:0 auto; }
+  :root { --teal:#0f766e; --mint:#ccfbf1; --ink:#0f172a; --card:#1b202c; --page:#1a1f2b; --line:#475569; --soft:#cbd5e1; --cyan:#67e8f9; --amber:#f59e0b; --green:#34d399; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; }
+  body { background:var(--page); color:#fff; font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; min-height:100vh; padding-bottom:calc(84px + env(safe-area-inset-bottom,0px)); }
+  button { font:inherit; color:inherit; cursor:pointer; }
+  .ic { flex:none; }
+
+  header.top { background:#f8fafc; color:var(--ink); padding:calc(10px + env(safe-area-inset-top,0px)) 14px 8px; display:flex; align-items:center; gap:12px; }
+  .tile { width:46px; height:46px; border-radius:14px; background:var(--teal); color:#fff; display:flex; align-items:center; justify-content:center; flex:none; }
+  .logo { font-size:1.45rem; font-weight:800; letter-spacing:-.01em; line-height:1.1; display:flex; align-items:center; }
+  .logo .ball { width:1.05em; height:1.05em; margin:0 .02em; flex:none; }
+  .season { font-size:.9rem; color:#475569; margin-top:2px; }
+  .ctrl { background:#f8fafc; display:flex; gap:8px; padding:0 14px 10px; }
+  .ctrl select { flex:1; min-width:0; padding:8px 10px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:var(--ink); font:inherit; font-size:.85rem; }
+
+  .titlebar { padding:18px 16px 4px; max-width:760px; margin:0 auto; }
+  .titlebar h1 { margin:0; font-size:1.5rem; }
+  .titlebar p { margin:4px 0 0; color:var(--soft); font-size:.9rem; }
+  .daybar { display:flex; gap:8px; align-items:center; padding:12px 16px; max-width:760px; margin:0 auto; }
+  .daybar input { flex:1; min-width:0; padding:10px 12px; border:1px solid var(--line); border-radius:12px; background:var(--card); color:#fff; font:inherit; color-scheme:dark; }
+  .daybar button { padding:10px 14px; border:1px solid var(--line); border-radius:12px; background:var(--card); }
+  .daylabel { padding:0 16px; max-width:760px; margin:0 auto; color:var(--soft); font-size:.78rem; }
+
+  main { max-width:760px; margin:0 auto; padding:6px 12px 24px; }
+  ul.cards { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:14px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:22px; overflow:hidden; }
+  .card.pinned { border-color:rgba(245,158,11,.8); }
+  .cardhead { display:flex; align-items:center; gap:8px; padding:12px 14px; border-bottom:1px solid var(--line); }
+  .league { font-weight:800; letter-spacing:.04em; font-size:1.05rem; flex:1; }
+  .pinlabel { font-size:.7rem; font-weight:700; color:var(--amber); letter-spacing:.06em; }
+  .star { background:none; border:0; color:#94a3b8; padding:2px; display:flex; }
+  .star.on { color:var(--amber); }
+  .star.on .ic { fill:var(--amber); }
+  .grid { display:grid; grid-template-columns:minmax(0,1.1fr) repeat(3,minmax(0,1fr)); gap:8px; padding:12px; align-items:stretch; }
+  @media (min-width:560px) { .grid { grid-template-columns:minmax(150px,1.2fr) repeat(3,minmax(96px,.9fr)); gap:10px; padding:14px; } }
+  .time { display:flex; align-items:center; gap:6px; color:var(--cyan); font-weight:700; font-size:.82rem; align-self:center; }
+  .colh { text-align:center; color:var(--soft); font-size:.7rem; font-weight:600; line-height:1.2; align-self:center; }
+  .colh small { display:block; font-weight:400; opacity:.85; }
+  .team { font-weight:700; font-size:1.05rem; align-self:center; overflow-wrap:anywhere; }
+  .cell { border:1px solid rgba(71,85,105,.85); background:rgba(15,23,42,.45); border-radius:14px; padding:8px 4px; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; min-height:58px; }
+  .cl { color:var(--soft); font-size:.72rem; }
+  .cv { font-weight:800; font-size:1.15rem; }
+  .act { border:1px solid rgba(71,85,105,.85); background:rgba(30,41,59,.7); border-radius:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; font-size:.8rem; font-weight:700; min-height:58px; padding:6px 4px; color:#e2e8f0; }
+  .act.cyan { border-color:rgba(34,211,238,.45); color:var(--cyan); }
+  .act.green { border-color:rgba(52,211,153,.5); color:var(--green); }
+  .note { padding:0 14px 12px; color:var(--amber); font-size:.8rem; }
+  .note.ok { color:var(--green); }
+  .empty { text-align:center; color:var(--soft); padding:40px 12px; }
+
+  nav.bottom { position:fixed; left:0; right:0; bottom:0; background:#f1f5f9; border-top:1px solid #e2e8f0; display:grid; grid-template-columns:repeat(4,1fr); padding:8px 6px calc(8px + env(safe-area-inset-bottom,0px)); gap:4px; z-index:20; }
+  nav.bottom button { background:none; border:0; border-radius:18px; padding:8px 2px; display:flex; flex-direction:column; align-items:center; gap:2px; color:#475569; font-size:.72rem; }
+  nav.bottom button b { font-size:.78rem; color:#0f172a; }
+  nav.bottom button[aria-current="page"] { background:var(--mint); color:var(--teal); }
+  nav.bottom button[aria-current="page"] b { color:var(--teal); }
+
+  footer { max-width:760px; margin:0 auto; padding:4px 16px 24px; color:#94a3b8; font-size:.74rem; }
+  .modal { position:fixed; inset:0; background:rgba(2,6,23,.7); display:flex; align-items:flex-end; justify-content:center; z-index:50; }
+  .modal[hidden] { display:none; }
+  .sheet { background:#111827; border:1px solid var(--line); border-radius:22px 22px 0 0; width:100%; max-width:560px; max-height:82vh; overflow:auto; padding:18px 18px calc(18px + env(safe-area-inset-bottom,0px)); }
+  .sheet h2 { margin:0 0 2px; font-size:1.25rem; }
+  .sheet h3 { margin:16px 0 6px; font-size:.95rem; color:var(--soft); }
+  .sheet .muted { color:var(--soft); font-size:.9rem; margin-bottom:10px; }
+  .sheet dl { display:grid; grid-template-columns:1fr auto; gap:8px 12px; margin:10px 0 0; }
+  .sheet dt { color:var(--soft); }
+  .sheet dd { margin:0; font-weight:700; text-align:right; }
+  .sheet ul.list { margin:0; padding-left:18px; }
+  .sheet .closebtn { width:100%; margin-top:16px; padding:12px; border-radius:14px; border:1px solid var(--line); background:#1f2937; }
 </style>
 </head>
 <body>
-<header>
-  <h1>SOP Master 2026–2027</h1>
-  <div class="sub">Dự đoán định lượng. Coin chỉ là đơn vị mô phỏng.</div>
+<header class="top">
+  <div class="tile" id="tile"></div>
+  <div>
+    <div class="logo" id="logo" aria-label="SopMaster"></div>
+    <div class="season" id="season"></div>
+  </div>
 </header>
-<div class="bar">
-  <input id="date" type="date" aria-label="Ngày (giờ Việt Nam)">
-  <button id="reload" type="button">Tải lại</button>
+<div class="ctrl">
+  <select id="lang" aria-label="Language"></select>
+  <select id="tz" aria-label="Time zone"></select>
 </div>
-<nav id="tabs" role="tablist" aria-label="Giai đoạn">
-  <button role="tab" aria-selected="true" data-tab="g1">GĐ1 Baseline</button>
-  <button role="tab" aria-selected="false" data-tab="g2">GĐ2 Tracking</button>
-  <button role="tab" aria-selected="false" data-tab="g3">GĐ3 Lock-in</button>
-  <button role="tab" aria-selected="false" data-tab="g4">GĐ4 Audit</button>
-</nav>
-<main id="list" aria-live="polite"></main>
-<footer>
-  Ứng dụng chỉ cung cấp dự đoán tham khảo, không nhận tiền cược và không liên kết nhà cái.
-  Số liệu thiếu được ghi rõ là thiếu, không được điền thay.<br>
-  Lịch và kết quả: Football data provided by the Football-Data.org API; API-Football.
-</footer>
-<script>
-(function () {
-  var state = { tab: "g1", matches: [] };
-  var $ = function (id) { return document.getElementById(id); };
 
-  function esc(s) {
-    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
-      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
-    });
-  }
-  function todayVn() {
-    var t = new Date(Date.now() + 7 * 3600 * 1000);
-    return t.toISOString().slice(0, 10);
-  }
-  function pct(x) { return x == null ? null : Math.round(Number(x) * (Number(x) <= 1 ? 100 : 1)); }
-  function timeVn(iso) {
-    if (!iso) return "";
-    try { return new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" }) + " (GMT+7)"; }
-    catch (e) { return ""; }
-  }
-  function probsBar(m) {
-    var h = pct(m.poisson_home_win_prob), d = pct(m.poisson_draw_prob), a = pct(m.poisson_away_win_prob);
-    if (h == null || d == null || a == null) return '<div class="meta">Chưa có xác suất [THIEU DU LIEU]</div>';
-    return '<div class="probs" role="img" aria-label="Nhà ' + h + '%, hòa ' + d + '%, khách ' + a + '%">' +
-      '<span style="width:' + h + '%;background:var(--home)"></span>' +
-      '<span style="width:' + d + '%;background:var(--draw)"></span>' +
-      '<span style="width:' + a + '%;background:var(--away)"></span></div>' +
-      '<div class="legend"><span>Nhà ' + h + '%</span><span>Hòa ' + d + '%</span><span>Khách ' + a + '%</span></div>';
-  }
-  function head(m) {
-    return '<div class="row"><div class="teams">' + esc(m.home_team || m.match_title) + (m.away_team ? ' – ' + esc(m.away_team) : "") +
-      '</div><div class="meta">' + esc(timeVn(m.kickoff_time_gmt7)) + '</div></div>' +
-      '<div class="meta">' + esc(m.league_name || m.league_code || "") + '</div>';
-  }
-  function badges(list) {
-    return list.map(function (b) { return '<span class="badge ' + (b[1] || "") + '">' + esc(b[0]) + '</span>'; }).join("");
-  }
-  var VIEWS = {
-    g1: function (m) {
-      var b = [];
-      if (m.xg_source === "goals_based") b.push(["xG thay bằng bàn thắng: không dùng Tầng 1", "warn"]);
-      if (m.data_status) b.push([m.data_status, /THIEU/.test(m.data_status) ? "warn" : ""]);
-      return head(m) + probsBar(m) +
-        '<div class="meta">xG nền: ' + esc(m.xg_home_baseline == null ? "—" : m.xg_home_baseline) + " – " + esc(m.xg_away_baseline == null ? "—" : m.xg_away_baseline) + "</div>" + badges(b);
-    },
-    g2: function (m) { return head(m) + '<div class="meta">Theo dõi biến động kèo sẽ hiện ở bước sau.</div>'; },
-    g3: function (m) {
-      var b = [];
-      b.push([m.official_lineup_check ? "Đã xác minh đội hình" : "Chưa có đội hình", m.official_lineup_check ? "ok" : "warn"]);
-      if (m.risk_level_label) b.push([m.risk_level_label, ""]);
-      if (m.execution_status) b.push([m.execution_status, ""]);
-      if (m.tier1_market_code) b.push(["Tầng 1: " + m.tier1_market_code, "ok"]);
-      if (m.tier2_market_code) b.push(["Tầng 2: " + m.tier2_market_code, "ok"]);
-      return head(m) + badges(b);
-    },
-    g4: function (m) {
-      var done = m.ft_score_actual != null;
-      return head(m) + '<div class="meta">Kết quả: ' + esc(done ? m.ft_score_actual : "chưa có") + "</div>" +
-        badges([[m.audit_verified ? "Đã audit" : "Chưa audit", m.audit_verified ? "ok" : "warn"]]);
-    }
-  };
-  function render() {
-    var el = $("list");
-    if (!state.matches.length) { el.innerHTML = '<div class="empty">Chưa có trận nào cho ngày này.</div>'; return; }
-    el.innerHTML = state.matches.map(function (m) { return '<div class="card">' + VIEWS[state.tab](m) + "</div>"; }).join("");
-  }
-  function load() {
-    var d = $("date").value || todayVn();
-    var el = $("list");
-    el.innerHTML = '<div class="empty">Đang tải…</div>';
-    fetch("/api/matches?date=" + d.replace(/-/g, ""))
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
-      .then(function (x) {
-        if (!x.ok) { el.innerHTML = '<div class="empty">Lỗi: ' + esc(x.j.error || "không tải được") + "</div>"; return; }
-        state.matches = x.j.matches || [];
-        render();
-      })
-      .catch(function () { el.innerHTML = '<div class="empty">Không kết nối được máy chủ.</div>'; });
-  }
-  $("date").value = todayVn();
-  $("reload").addEventListener("click", load);
-  $("date").addEventListener("change", load);
-  $("tabs").addEventListener("click", function (e) {
-    var b = e.target.closest("button[data-tab]");
-    if (!b) return;
-    state.tab = b.getAttribute("data-tab");
-    Array.prototype.forEach.call($("tabs").children, function (x) { x.setAttribute("aria-selected", x === b ? "true" : "false"); });
-    render();
-  });
-  load();
-})();
-</script>
+<section class="titlebar"><h1 id="title"></h1><p id="subtitle"></p></section>
+<div class="daybar" id="daybar">
+  <button type="button" id="prev">‹</button>
+  <input type="date" id="day">
+  <button type="button" id="next">›</button>
+  <button type="button" id="todaybtn"></button>
+</div>
+<div class="daylabel" id="daylabel"></div>
+<main id="main" aria-live="polite"></main>
+<footer><div id="disclaimer"></div><div id="attr" style="margin-top:6px"></div></footer>
+
+<nav class="bottom" id="nav" aria-label="Stages"></nav>
+
+<div class="modal" id="modal" hidden role="dialog" aria-modal="true"><div class="sheet" id="sheet"></div></div>
+
+<script src="/lib.js"></script>
+<script src="/app.js"></script>
 </body>
 </html>

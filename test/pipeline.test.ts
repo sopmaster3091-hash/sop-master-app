@@ -132,12 +132,12 @@ test("GD1 tron ven: dong bo lich, ghep ten, xac suat cho giai VDQG, de trong cho
   assert.equal(rep.baselines, 2); // Arsenal-Everton va Real Madrid-Man City
   assert.equal(rep.withProbabilities, 1);
   const arsenal = repo.baselines.get("20261206_EPL_arsenal_everton")!;
-  assert.ok(arsenal, "match_id theo ngay GMT+7 va club_id");
+  assert.ok(arsenal, "match_id theo ngay bong da UTC va club_id");
   assert.equal(arsenal.data_status, OK_STATUS);
   assert.equal(arsenal.xg_source, "goals_based");
   assert.equal(Number(arsenal.poisson_home_win_prob) + Number(arsenal.poisson_draw_prob) + Number(arsenal.poisson_away_win_prob), 100);
-  assert.equal(arsenal.kickoff_time_gmt7, "2026-12-06T19:30:00+07:00");
-  const c1 = repo.baselines.get("20261207_C1_real-madrid_manchester-city")!; // 20:00 UTC = 03:00 ngay 7/12 GMT+7
+  assert.equal(arsenal.kickoff_time_gmt7, "2026-12-06T12:30:00.000Z"); // thoi diem tuyet doi (UTC)
+  const c1 = repo.baselines.get("20261206_C1_real-madrid_manchester-city")!; // 20:00 UTC van la ngay bong da 6/12 (GMT+7 truoc day lam lech sang 7/12)
   assert.ok(c1);
   assert.equal(c1.data_status, MISSING);
   assert.equal(c1.poisson_home_win_prob, undefined);
