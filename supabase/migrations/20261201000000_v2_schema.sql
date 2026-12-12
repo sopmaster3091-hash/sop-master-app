@@ -283,6 +283,7 @@ begin
 end $$;
 
 -- Cac view duoi day la thu DUY NHAT khach doc duoc. Khong co cot *_payload, lock_snapshot, nguon thong tin noi bo.
+drop view if exists v_public_matches;
 create or replace view v_public_matches as
 select b.match_id, b.match_order, b.kickoff_time_gmt7, b.league_code, b.league_name, b.match_title,
        b.home_team, b.away_team, b.home_logo, b.away_logo,

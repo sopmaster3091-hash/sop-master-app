@@ -60,7 +60,13 @@ export interface FixtureDetail {
   referee: string | null;
 }
 
+export interface H2HItem { date: string; home: string; away: string; score: string; competition: string | null }
+
 export interface OddsProvider {
+  /** Ma doi cua cac tran (API-Football), de tra lich su doi dau. Khong bat buoc. */
+  teamIdsFor?(providerFixtureIds: string[]): Promise<Map<string, { home: number; away: number }>>;
+  /** 5 tran doi dau gan nhat da ket thuc, moi nhat truoc. Khong bat buoc. */
+  headToHead?(homeTeamId: number, awayTeamId: number, last?: number): Promise<H2HItem[]>;
   readonly name: ProviderName;
   /** Lịch một giải trong một ngày UTC (YYYY-MM-DD), dùng để tìm id trận ở nguồn kèo. */
   fixturesOnDate(league: LeagueCode, season: string, dateUtc: string): Promise<NormFixture[]>;

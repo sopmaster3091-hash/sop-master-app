@@ -9,6 +9,7 @@ alter table player_minutes_log add column if not exists pos text;
 alter table player_minutes_log add column if not exists role text;
 create index if not exists idx_pml_club_date on player_minutes_log (club_id, match_date);
 
+drop view if exists v_public_matches;
 create or replace view v_public_matches as
 select b.match_id, b.match_order, b.kickoff_time_gmt7, b.league_code, b.league_name, b.match_title,
        b.home_team, b.away_team, b.home_logo, b.away_logo,

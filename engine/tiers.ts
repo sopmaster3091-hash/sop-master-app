@@ -32,11 +32,12 @@ export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   if (ctx.stakes.halted) return { tier1: null, tier2: null, codes: ["E-12"], labels: ["PHANH VON: DUNG DEN HET NGAY"] };
   if (ctx.stakes.quickReport) { codes.push("E-12"); labels.push("PHANH VON MUC 3: cuoc lai o muc 2, can bao cao nhanh"); }
   if (ctx.xgSource === "goals_based") labels.push("[XG THAY BANG BAN THANG] khong dung Tang 1");
+  if (ctx.xgSource === "goals_based_partial") labels.push("[XG IT TRAN - THAM KHAO] khong dung Tang 1");
 
   const ok = cands
     .filter((c) => !(c.backs && ctx.excludeBacks.includes(c.backs)))
     .sort((a, b) => b.edge - a.edge);
-  const t1Allowed = ctx.xgSource !== "goals_based";
+  const t1Allowed = ctx.xgSource !== "goals_based" && ctx.xgSource !== "goals_based_partial";
   let t1 = t1Allowed ? ok.find((c) => c.edge >= THRESHOLDS.tier1Edge) ?? null : null;
   // Tang 2: Edge >= 2%, khac thi truong voi Tang 1, va Smart Money (dich chuyen keo) khong phan bac phia duoc chon.
   const t2ok = (c: Candidate) => c.edge >= THRESHOLDS.tier2Edge && (!t1 || c.market !== t1.market)

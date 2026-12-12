@@ -104,6 +104,8 @@ test("GD2 tron ven: G2A ghi keo + Edge da thi truong, G2B so sanh va bat bay odd
   const t = repo.tracking.get("20261206_EPL_arsenal_everton")!;
   assert.equal(t.handicap_current, -1); assert.equal(t.overunder_current, 2.5);
   assert.ok(Number(t.expected_edge_current) > 0);
+  assert.ok(Number(t.odds_1x2_home_current) > 1 && Number(t.odds_1x2_draw_current) > 1 && Number(t.odds_1x2_away_current) > 1, "1X2 thap phan chau Au");
+  assert.ok(Number(t.odds_home_current) > 0 && Number(t.odds_home_current) < 1.5 && Number(t.odds_over_current) > 0, "chap, tai/xiu kieu Hong Kong");
   assert.equal(t.market_volume_trend, MISSING); assert.equal(t.smart_money_signal, NEED_TWO);
   assert.equal(repo.oddsRows[0].stage, "T3H");
 

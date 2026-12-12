@@ -10,6 +10,14 @@ alter table baseline_scans add column if not exists odds_1x2_draw_opening numeri
 alter table baseline_scans add column if not exists odds_1x2_away_opening numeric;
 alter table baseline_scans add column if not exists odds_bookmaker_opening text;
 alter table baseline_scans add column if not exists odds_opening_at timestamptz;
+-- GD2: gia kem hien tai (cap nhat moi lan quet). 1X2 thap phan chau Au; chap, tai/xiu kieu Hong Kong.
+alter table tracking_snapshots add column if not exists odds_1x2_home_current numeric;
+alter table tracking_snapshots add column if not exists odds_1x2_draw_current numeric;
+alter table tracking_snapshots add column if not exists odds_1x2_away_current numeric;
+alter table tracking_snapshots add column if not exists odds_home_current numeric;
+alter table tracking_snapshots add column if not exists odds_away_current numeric;
+alter table tracking_snapshots add column if not exists odds_over_current numeric;
+alter table tracking_snapshots add column if not exists odds_under_current numeric;
 
 drop view if exists v_public_matches;
 create view v_public_matches as
@@ -23,6 +31,7 @@ select b.match_id, b.match_order, b.kickoff_time_gmt7, b.league_code, b.league_n
        t.handicap_current, t.overunder_current, t.expected_edge_current, t.market_volume_trend,
        t.smart_money_signal, t.trap_odds_warning, t.data_status_tracking, t.tracking_updated_at,
        t.odds_cross_check_status,
+       t.odds_1x2_home_current, t.odds_1x2_draw_current, t.odds_1x2_away_current, t.odds_home_current, t.odds_away_current, t.odds_over_current, t.odds_under_current,
        l.tier1_line_odds_stakes, l.tier2_line_odds_stakes, l.tier3_parlay_code_odds_stakes, l.tier4_special_code_stakes,
        l.core_axis_sanity, l.lineup_depth_rqi, l.lfi_home_score, l.lfi_away_score, l.tactical_synergy_note, l.lock_timestamp,
        a.xg_home_actual, a.xg_away_actual, a.xg_variance, a.tier1_result_pnl, a.tier2_result_pnl, a.tier3_result_pnl, a.tier4_result_pnl,

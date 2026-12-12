@@ -1,5 +1,6 @@
 // Lop truy cap du lieu cho duong ong. Co ban Supabase (that) va ban bo nho (kiem thu).
 import type { NormFixture } from "./providers/types.ts";
+import type { H2HItem } from "./providers/types.ts";
 import type { ClubRef } from "./clubMatch.ts";
 import { supabaseAuthHeaders } from "./keys.ts";
 
@@ -46,6 +47,9 @@ export interface Repo {
   auditsFor(ids: string[]): Promise<AuditRow[]>;
   settledPnlForDate(dateCompact: string): Promise<number>;
   recentSettledAudits(limit: number): Promise<AuditRow[]>;
+  // ---- H2H theo cap CLB ----
+  getH2H(pairKey: string): Promise<{ items: H2HItem[]; source: string } | null>;
+  saveH2H(pairKey: string, items: H2HItem[], source: string): Promise<void>;
 }
 
 export interface TrackingRow { match_id: string; smart_money_signal: string | null; trap_odds_warning: string | null; tracking_payload: Record<string, unknown> | null }
@@ -184,6 +188,11 @@ export class SupabaseRepo implements Repo {
     if (!clubIds.length) return Promise.resolve([] as MinuteRow[]);
     return this.select<MinuteRow>("player_minutes_log", { select: "*", club_id: `in.(${clubIds.join(",")})`, match_date: `gte.${sinceDate}`, limit: "5000" });
   }
+  async getH2H(pairKey: string) {
+    const rows = await this.select<{ items: H2HItem[] | null; source: string | null }>("h2h_pairs", { select: "items,source", pair_key: `eq.${pairKey}` });
+    return rows[0] ? { items: rows[0].items ?? [], source: rows[0].source ?? "" } : null;
+  }
+  saveH2H(pairKey: string, items: H2HItem[], source: string) { return this.upsert("h2h_pairs", [{ pair_key: pairKey, items, source, updated_at: new Date().toISOString() }], "pair_key"); }
   upsertMinutes(rows: Record<string, unknown>[]) { return this.upsert("player_minutes_log", rows, "match_ref,player_id"); }
   async parlaysForDate(date: string) {
     const tickets = await this.select<ParlayTicketRow>("parlay_tickets", { select: "*", ticket_date: `eq.${date}` });

@@ -4,6 +4,7 @@ Chay SAU cac file truoc. Chay lai khong loi. Chi THEM cot vao cuoi view v_public
 (khong lo tracking_payload). Cot moi: handicap_current, overunder_current, expected_edge_current,
 market_volume_trend, smart_money_signal, trap_odds_warning, data_status_tracking, tracking_updated_at, odds_cross_check_status.
 */
+drop view if exists v_public_matches;
 create or replace view v_public_matches as
 select b.match_id, b.match_order, b.kickoff_time_gmt7, b.league_code, b.league_name, b.match_title,
        b.home_team, b.away_team, b.home_logo, b.away_logo,

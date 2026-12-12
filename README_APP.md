@@ -13,7 +13,7 @@
 
 **P3. GitHub:** tạo repo **Private** tên `sop-master-app` (có tích «Add a README file» cho nhanh).
 
-**P4. Tải ZIP lên repo:** trong repo bấm **Add file → Upload files**, chọn file `sop-master-app.zip` (đã tải về máy), bấm **Commit changes**. Tên file phải bắt đầu bằng `sop-master-app`.
+**P4. Tải ZIP lên repo:** trong repo bấm **Add file → Upload files**, chọn file `sop-master-app.zip` (đã tải về máy), bấm **Commit changes**. Tên file nên đúng là `sop-master-app.zip`. Sau khi giải nén xong, workflow tự xóa file zip khỏi repo và tự xóa bản mã nguồn cũ (để file thừa như migration cũ không còn sót lại).
 
 **P5. Tạo file vận hành:** **Add file → Create new file**, ô tên gõ đúng `.github/workflows/van-hanh.yml`, dán nội dung file `van-hanh.yml` (mình gửi trong chat), bấm **Commit changes**.
 
@@ -54,7 +54,7 @@ Trên máy tính, cơ sở dữ liệu cũng nạp được bằng workflow `nap
 5. **Không** thêm khóa `service_role` ở bước này.
 
 ### Bước 4. Kiểm tra
-1. Mở `https://…workers.dev/api/health`. Mong đợi: `{"ok":true,"today_gmt7":"…","has_supabase":true}`.
+1. Mở `https://…workers.dev/api/health`. Mong đợi: `{"ok":true,"today_utc":"…","has_supabase":true}`.
 2. Mở `https://…workers.dev/`. Mong đợi: trang «SOP Master» có 4 tab và dòng «Chưa có trận nào cho ngày này.» (DB đang trống là đúng).
 3. Nếu `has_supabase` là `false`: quay lại Bước 3. Nếu trang báo lỗi 502: kiểm tra đã chạy đủ 4 file SQL và khóa là anon (không phải service_role).
 
@@ -106,7 +106,7 @@ Mở giao diện, chọn ngày 31/12/2999 để thấy thẻ trận. Xóa: `dele
 Cả ba tính từ **nhật ký phút thi đấu** (`player_minutes_log`), mà nhật ký chỉ bắt đầu được ghi từ lần GĐ4b đầu tiên chạy. Cần ít nhất 3 trận đã ghi của mỗi đội (và 2 trận trong 14 ngày cho LFI) thì mới tính; chưa đủ thì ghi `null` và nhãn thiếu dữ liệu, **không điền thay**. LFI luôn kèm nhãn `[LFI THIEU PHUT DOI TUYEN]` vì chưa có phút đội tuyển. Vai trò (CB, FB, CM, W, ST) suy ra từ ô lưới sơ đồ nên chỉ là suy đoán.
 
 ## Kiểm thử trên máy tính (tùy chọn)
-Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **44 tests pass**.
+Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **64 tests pass**.
 
 ## Giới hạn thật của gói này
 - **Chưa chạy với bất kỳ khóa hay máy chủ thật nào** (máy mình không có mạng). 44 test dùng dữ liệu giả lập và đúng dạng JSON mà mình biết từ tài liệu của hai nguồn; dạng thật có thể lệch, nếu lệch bạn gửi nhật ký lỗi.
@@ -117,3 +117,25 @@ Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **44 test
 - Football-data.org: bản Free chỉ phủ 5 giải VĐQG và C1; phải ghi nguồn «Football data provided by the Football-Data.org API» ở giao diện.
 - `match_order` để trống ở GĐ1 (mỗi giải chạy một lượt riêng); giao diện xếp theo giờ đá.
 - Giao diện chưa có đăng nhập, bảng xếp hạng, quảng cáo. 
+
+
+## Giao diện GĐ1 / GĐ2 (bản mới)
+
+- **GĐ1 – Kèo Hôm Nay:** mỗi trận một thẻ gồm giải đấu, giờ đá `dd/MM - HH:mm` theo giờ Việt Nam (GMT+7), kèo 1X2 châu Âu, cược chấp, tài/xỉu và 3 nút Xem H2H / xG Base / Poisson. Trận xếp theo giờ đá tăng dần. Bấm ngôi sao: trận nhảy lên đầu danh sách (lưu trong trình duyệt), bấm lại để bỏ ghim.
+- **GĐ2 – Tracking:** cùng bố cục GĐ1, nhưng các ô kèo (1X2, chấp, tài/xỉu) là **kèo hiện tại** do GĐ2 quét, có dòng "Cập nhật HH:mm". Ba nút cuối là **EV**, **Smart Money**, **Bẫy odds** (bấm để xem giải thích). Trang tự tải lại mỗi 60 giây; dữ liệu mới theo nhịp quét của GĐ2 (15 phút một lần trên GitHub Actions, hai mốc T-3h và T-2h trước giờ đá).
+- EV hiển thị là *edge* = xác suất mô hình trừ xác suất thị trường (điểm %). Smart Money hiện chỉ dựa trên dịch chuyển kèo giữa hai mốc, chưa có dữ liệu khối lượng cược.
+- "Hôm nay" theo giờ Việt Nam: API `/api/matches?day=YYYYMMDD` lọc theo khoảng 00:00–23:59 GMT+7. Match_ID vẫn theo ngày UTC; `?date=` cũ vẫn dùng được.
+- Đổi ngôn ngữ: thêm `?lang=en` (hoặc fr, es, de, it) vào địa chỉ; mặc định tiếng Việt.
+
+### Kèo mở cửa của GĐ1
+`scripts/run-baseline.ts` lấy kèo từ API-Football khi có `API_FOOTBALL_KEY`: ưu tiên Saba, thiếu thì bù từ nhà cái khác (tên nhà cái ghi ở cột `odds_bookmaker_opening`). 1X2 lưu giá thập phân châu Âu; chấp và tài/xỉu lưu kiểu Hồng Kông (thập phân trừ 1, ví dụ 0.98). Thiếu kèo thì để trống, thẻ hiện dấu gạch. Mỗi lượt chạy tốn vài lượt API (theo giải và ngày); gói miễn phí 100 lượt/ngày.
+
+### Chưa có dữ liệu
+H2H (`h2h_history`) chưa có nguồn ghi nên cửa sổ H2H ở GĐ1 báo "Chưa có dữ liệu đối đầu".
+
+## Cap nhat gan day (GD1 den GD2)
+- **Cua so quet va hien (gio Viet Nam):** GD1 chi quet cac tran tu 16:30 hom nay den 04:00 sang hom sau (= 09:30 den 21:00 UTC cung mot ngay UTC, nen Match_ID khong lech). Giao dien chi hien tran trong cua so va tu an tran da bat dau; khong co thanh chon ngay. Ham `scanWindowVn` (src/time.ts) va `scanWindow` (public/lib.js) phai giu giong nhau.
+- **H2H theo cap CLB:** bang `h2h_pairs` (migration 000900). Lan dau gap mot cap, GD1 lay 5 tran tu API-Football roi luu; sau do chi doc CSDL. GD4b them ket qua moi khi tran ket thuc.
+- **xG chua du 6 tran:** van tinh bang cung cong thuc voi so tran dang co (`xg_source = goals_based_partial`, `data_status = [XG IT TRAN - THAM KHAO]`), khong dung cho Tang 1. Giai cup (C1/C2/C3) chua tinh duoc, de trong.
+- **GD2 tren giao dien:** the Tracking dung gia hien tai (cot `*_current`), 3 nut EV / Smart Money / Bay odds. Ke chap va tai/xiu luu san kieu Hong Kong, giao dien hien nguyen.
+

@@ -7,6 +7,7 @@ import { ProviderError } from "../providers/types.ts";
 import type { FixtureProvider, OddsProvider } from "../providers/types.ts";
 import type { BaselineRow, Repo } from "../repo.ts";
 import { MISSING, OK_STATUS } from "./baseline.ts";
+import { hongKong } from "./openingOdds.ts";
 import { buildConsensus, crossCheck, marketInput, movement, THRESH_G2 } from "./oddsAnalysis.ts";
 import type { PrevPoint } from "./oddsAnalysis.ts";
 import { DEFAULT_MODEL_WEIGHT, modelCandidates } from "../../engine/index.ts";
@@ -109,6 +110,8 @@ export async function runTracking(d: TrackingDeps): Promise<TrackingReport> {
   return report;
 }
 
+const r2 = (x: number | null | undefined): number | null => (x === null || x === undefined ? null : Math.round(x * 100) / 100);
+
 function trackingRow(b: BaselineRow, now: Date, o: {
   status: string; note?: string; c?: ReturnType<typeof buildConsensus>; edge?: number | null;
   mv?: ReturnType<typeof movement>; cc?: string; payload?: Record<string, unknown>;
@@ -117,6 +120,10 @@ function trackingRow(b: BaselineRow, now: Date, o: {
     match_order: null, kickoff_time_gmt7: b.kickoff_time_gmt7, league_name: b.league_name, match_title: b.match_title, match_id: b.match_id,
     handicap_current: o.c?.handicap ?? null, overunder_current: o.c?.overunder ?? null,
     expected_edge_current: o.edge ?? null,
+    // Gia hien thi tren the GD2, cap nhat moi lan quet: 1X2 thap phan chau Au, chap va tai/xiu kieu Hong Kong (giong GD1).
+    odds_1x2_home_current: r2(o.c?.x12Odds?.home), odds_1x2_draw_current: r2(o.c?.x12Odds?.draw), odds_1x2_away_current: r2(o.c?.x12Odds?.away),
+    odds_home_current: hongKong(o.c?.oddsHome ?? null), odds_away_current: hongKong(o.c?.oddsAway ?? null),
+    odds_over_current: hongKong(o.c?.oddsOver ?? null), odds_under_current: hongKong(o.c?.oddsUnder ?? null),
     market_volume_trend: MISSING,   // API-Football khong tra khoi luong cuoc: khong dien thay
     smart_money_signal: o.mv?.smartMoney ?? MISSING, trap_odds_warning: o.mv?.trap ?? MISSING,
     data_status_tracking: o.status, tracking_updated_at: now.toISOString(),

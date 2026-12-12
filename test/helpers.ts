@@ -58,6 +58,9 @@ export class MemoryRepo implements Repo {
   // ---- GD3 / GD4b ----
   lockins = new Map<string, LockinRow>();
   minutes: MinuteRow[] = [];
+  h2h = new Map<string, { items: { date: string; home: string; away: string; score: string; competition: string | null }[]; source: string }>();
+  async getH2H(k: string) { return this.h2h.get(k) ?? null; }
+  async saveH2H(k: string, items: { date: string; home: string; away: string; score: string; competition: string | null }[], source: string) { this.h2h.set(k, { items, source }); }
   tickets = new Map<string, ParlayTicketRow>();
   legsRows: ParlayLegRow[] = [];
   bankroll = new Map<string, BankrollRow>();

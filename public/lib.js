@@ -18,22 +18,49 @@
   // Thu tu ngon ngu moi khoa: en, fr, es, de, it, vi
   function L(en, fr, es, de, it, vi) { return { en: en, fr: fr, es: es, de: de, it: it, vi: vi }; }
   var T = {
-    season: L("2026–2027 Season", "Saison 2026–2027", "Temporada 2026–2027", "Saison 2026–2027", "Stagione 2026–2027", "Mùa giải 2026–2027"),
+    season: L("2026–2027 Season", "Saison 2026–2027", "Temporada 2026–2027", "Saison 2026–2027", "Stagione 2026–2027", "2026-2027 Season"),
     stage: L("S", "É", "F", "S", "F", "GĐ"),
-    tab1: L("Today", "Aujourd'hui", "Hoy", "Heute", "Oggi", "Hôm nay"),
-    tab2: L("Tracking", "Suivi", "Seguimiento", "Verlauf", "Monitoraggio", "Theo dõi"),
-    tab3: L("Lock-in", "Verrouillage", "Cierre", "Festlegung", "Blocco", "Chốt"),
+    tab1: L("Today", "Aujourd'hui", "Hoy", "Heute", "Oggi", "Kèo Hôm Nay"),
+    tab2: L("Tracking", "Suivi", "Seguimiento", "Verlauf", "Monitoraggio", "Tracking"),
+    tab3: L("Lock-in", "Verrouillage", "Cierre", "Festlegung", "Blocco", "Lockin"),
     tab4: L("Audit", "Audit", "Auditoría", "Prüfung", "Verifica", "Audit"),
-    title1: L("Today's matches", "Matchs du jour", "Partidos de hoy", "Spiele des Tages", "Partite di oggi", "Các trận hôm nay"),
+    title1: L("Today's odds", "Cotes du jour", "Cuotas de hoy", "Quoten heute", "Quote di oggi", "Kèo Hôm Nay"),
     sub1: L("Football day (UTC). Kick-off times in your time zone.", "Journée de football (UTC). Heures de coup d'envoi dans votre fuseau horaire.", "Jornada de fútbol (UTC). Horas de inicio en tu zona horaria.", "Fußballtag (UTC). Anstoßzeiten in Ihrer Zeitzone.", "Giornata calcistica (UTC). Orari di inizio nel tuo fuso orario.", "Ngày bóng đá (UTC). Giờ đá theo múi giờ bạn chọn."),
-    title2: L("Market tracking", "Suivi du marché", "Seguimiento del mercado", "Marktverlauf", "Monitoraggio del mercato", "Theo dõi biến động"),
+    title2: L("Market tracking", "Suivi du marché", "Seguimiento del mercado", "Marktverlauf", "Monitoraggio del mercato", "Tracking"),
     title3: L("Line-up lock-in", "Verrouillage des compositions", "Cierre de alineaciones", "Aufstellungen festlegen", "Blocco delle formazioni", "Chốt theo đội hình"),
     title4: L("Post-match audit", "Audit après match", "Auditoría posterior al partido", "Prüfung nach dem Spiel", "Verifica post-partita", "Kiểm toán sau trận"),
     soon: L("This stage arrives in a later step.", "Cette étape arrive dans une prochaine étape.", "Esta fase llegará en un paso posterior.", "Diese Stufe folgt in einem späteren Schritt.", "Questa fase arriverà in un passaggio successivo.", "Giai đoạn này sẽ có ở bước sau."),
-    col1: L("Full time · 1X2", "Temps réglementaire · 1X2", "Tiempo completo · 1X2", "Spielende · 1X2", "Tempo pieno · 1X2", "Toàn trận · 1X2"),
-    col1note: L("(model %)", "(modèle %)", "(modelo %)", "(Modell %)", "(modello %)", "(mô hình %)"),
-    col2: L("Full time · Handicap", "Temps réglementaire · Handicap", "Tiempo completo · Hándicap", "Spielende · Handicap", "Tempo pieno · Handicap", "Toàn trận · Cược chấp"),
-    col3: L("Full time · Over/Under", "Temps réglementaire · Plus/Moins", "Tiempo completo · Más/Menos", "Spielende · Über/Unter", "Tempo pieno · Over/Under", "Toàn trận · Tài/Xỉu"),
+    col1: L("Full time · 1X2", "Temps réglementaire · 1X2", "Tiempo completo · 1X2", "Spielende · 1X2", "Tempo pieno · 1X2", "Toàn Trận - 1X2"),
+    col1note: L("(European)", "(européen)", "(europeo)", "(europäisch)", "(europeo)", "(Châu Âu)"),
+    xgNoteGoals: L("Computed from each team's recent goals scored and conceded (Poisson model).", "Calculé à partir des buts marqués et encaissés récemment par chaque équipe (modèle de Poisson).", "Calculado con los goles a favor y en contra recientes de cada equipo (modelo de Poisson).", "Berechnet aus den zuletzt erzielten und kassierten Toren beider Teams (Poisson-Modell).", "Calcolato dai gol fatti e subiti di recente da ogni squadra (modello di Poisson).", "Tính từ số bàn thắng ghi và thủng lưới gần đây của mỗi đội (mô hình Poisson)."),
+    xgNotePartial: L("Computed from the few matches collected so far; it becomes more accurate as more matches are collected.", "Calculé à partir des quelques matchs déjà collectés ; plus précis à mesure que les matchs s'accumulent.", "Calculado con los pocos partidos reunidos hasta ahora; será más preciso al recopilar más partidos.", "Berechnet aus den bisher wenigen gesammelten Spielen; wird mit mehr Spielen genauer.", "Calcolato con le poche partite raccolte finora; diventa più preciso con più partite.", "Tính từ số ít trận đã thu thập được; sẽ chính xác hơn khi có thêm trận."),
+    curLine: L("Current line", "Ligne actuelle", "Línea actual", "Aktuelle Linie", "Linea attuale", "Kèo hiện tại"),
+    ev: L("EV", "EV", "EV", "EV", "EV", "EV"),
+    evNote: L("EV = model minus market probability (points %). Smart Money = line movement only.", "EV = probabilité modèle moins marché (points %). Smart Money = mouvement des lignes uniquement.", "EV = probabilidad del modelo menos mercado (puntos %). Smart Money = solo movimiento de líneas.", "EV = Modell- minus Marktwahrscheinlichkeit (Prozentpunkte). Smart Money = nur Linienbewegung.", "EV = probabilità modello meno mercato (punti %). Smart Money = solo movimento delle linee.", "EV = xác suất mô hình trừ thị trường (điểm %). Smart Money chỉ dựa trên dịch chuyển kèo."),
+    hcShort: L("Handicap", "Handicap", "Hándicap", "Handicap", "Handicap", "Chấp"),
+    need2: L("Needs 2 snapshots", "2 relevés requis", "Requiere 2 muestras", "2 Messpunkte nötig", "Servono 2 rilevazioni", "Chưa đủ 2 mốc"),
+    noData: L("No data yet", "Pas encore de données", "Sin datos aún", "Noch keine Daten", "Nessun dato", "Chưa có dữ liệu"),
+    ouShort: L("Over/Under", "Plus/Moins", "Más/Menos", "Über/Unter", "Over/Under", "Tài/Xỉu"),
+    smAway: L("Moving towards away", "Vers l'équipe à l'extérieur", "Hacia el visitante", "Richtung Auswärts", "Verso la squadra ospite", "Nghiêng về khách"),
+    smExplain: L("Based on how the lines moved between the two scans (about 3h and 2h before kick-off). No betting-volume data yet.", "Basé sur l'évolution des lignes entre les deux relevés (environ 3 h et 2 h avant le coup d'envoi). Pas encore de données de volume.", "Basado en el movimiento de las líneas entre las dos lecturas (unas 3 h y 2 h antes del inicio). Aún sin datos de volumen.", "Basiert auf der Linienbewegung zwischen den beiden Messungen (ca. 3 h und 2 h vor Anpfiff). Noch keine Volumendaten.", "Basato sul movimento delle linee tra le due rilevazioni (circa 3 h e 2 h prima del calcio d'inizio). Ancora nessun dato sui volumi.", "Dựa trên dịch chuyển kèo giữa hai mốc quét (khoảng T-3h và T-2h trước giờ đá). Chưa có dữ liệu khối lượng cược."),
+    smHome: L("Moving towards home", "Vers l'équipe à domicile", "Hacia el local", "Richtung Heim", "Verso la squadra di casa", "Nghiêng về nhà"),
+    smStable: L("Stable", "Stable", "Estable", "Stabil", "Stabile", "Ổn định"),
+    smartMoney: L("Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money"),
+    sub2: L("Current lines, EV, smart money and odds traps.", "Lignes actuelles, EV, smart money et pièges de cotes.", "Líneas actuales, EV, smart money y trampas de cuotas.", "Aktuelle Linien, EV, Smart Money und Quoten-Fallen.", "Linee attuali, EV, smart money e trappole quote.", "Kèo hiện tại, EV, Smart Money, bẫy odds"),
+    trapExplain: L("Flagged when the handicap shrinks but the price on the favourite rises unusually (rule R5).", "Signalé quand le handicap diminue alors que la cote du favori monte de façon inhabituelle (règle R5).", "Se marca cuando el hándicap baja pero la cuota del favorito sube de forma inusual (regla R5).", "Wird gemeldet, wenn das Handicap sinkt, aber die Quote des Favoriten ungewöhnlich steigt (Regel R5).", "Segnalata quando l'handicap scende ma la quota del favorito sale in modo anomalo (regola R5).", "Cảnh báo khi kèo chấp giảm nhưng giá cửa trên lại tăng bất thường (quy tắc R5)."),
+    trapNo: L("None detected", "Aucun", "Ninguna", "Keine erkannt", "Nessuna", "Không phát hiện"),
+    trapOdds: L("Odds trap", "Piège de cotes", "Trampa de cuotas", "Quoten-Falle", "Trappola quote", "Bẫy odds"),
+    trapYes: L("Odds trap detected", "Piège détecté", "Trampa detectada", "Falle erkannt", "Trappola rilevata", "Phát hiện bẫy odds"),
+    updatedAt: L("Updated", "Mis à jour", "Actualizado", "Aktualisiert", "Aggiornato", "Cập nhật"),
+    xcDiff: L("Mismatch", "Divergent", "Difiere", "Abweichend", "Discordante", "Lệch"),
+    xcNone: L("No 1X2", "Pas de 1X2", "Sin 1X2", "Kein 1X2", "Nessun 1X2", "Không có 1X2"),
+    xcOk: L("Match", "Concordant", "Coincide", "Stimmt", "Coerente", "Khớp"),
+    xcOne: L("Single source", "Source unique", "Una fuente", "Eine Quelle", "Una fonte", "1 nguồn"),
+    xcheck: L("Source check", "Contrôle des sources", "Control de fuentes", "Quellenabgleich", "Controllo fonti", "Đối chiếu nguồn"),
+    noOdds: L("Odds not available yet.", "Cotes pas encore disponibles.", "Cuotas aún no disponibles.", "Quoten noch nicht verfügbar.", "Quote non ancora disponibili.", "Chưa có tỷ lệ kèo."),
+    oddsFrom: L("Odds", "Cotes", "Cuotas", "Quoten", "Quote", "Tỷ lệ"),
+    col2: L("Full time · Handicap", "Temps réglementaire · Handicap", "Tiempo completo · Hándicap", "Spielende · Handicap", "Tempo pieno · Handicap", "Toàn Trận - Cược Chấp"),
+    col3: L("Full time · Over/Under", "Temps réglementaire · Plus/Moins", "Tiempo completo · Más/Menos", "Spielende · Über/Unter", "Tempo pieno · Over/Under", "Toàn Trận - Tài/Xỉu"),
     home: L("Home", "Domicile", "Local", "Heim", "Casa", "Đội nhà"),
     draw: L("Draw", "Nul", "Empate", "Unentschieden", "Pareggio", "Hòa"),
     away: L("Away", "Extérieur", "Visitante", "Auswärts", "Trasferta", "Đội khách"),
@@ -46,7 +73,7 @@
     loading: L("Loading…", "Chargement…", "Cargando…", "Wird geladen…", "Caricamento…", "Đang tải…"),
     errorLoad: L("Could not load data", "Impossible de charger les données", "No se pudieron cargar los datos", "Daten konnten nicht geladen werden", "Impossibile caricare i dati", "Không tải được dữ liệu"),
     errorNet: L("No connection to the server.", "Pas de connexion au serveur.", "Sin conexión con el servidor.", "Keine Verbindung zum Server.", "Nessuna connessione al server.", "Không kết nối được máy chủ."),
-    empty: L("No matches for this day.", "Aucun match ce jour-là.", "No hay partidos este día.", "Keine Spiele an diesem Tag.", "Nessuna partita in questo giorno.", "Chưa có trận nào cho ngày này."),
+    empty: L("No upcoming matches right now.", "Aucun match à venir pour le moment.", "No hay partidos próximos por ahora.", "Derzeit keine anstehenden Spiele.", "Nessuna partita in programma al momento.", "Hiện chưa có trận sắp đá."),
     missing: L("Data missing: no prediction shown.", "Données manquantes : aucune prédiction affichée.", "Faltan datos: no se muestra predicción.", "Daten fehlen: keine Vorhersage angezeigt.", "Dati mancanti: nessuna previsione mostrata.", "Thiếu dữ liệu: chưa có dự đoán."),
     dayLabel: L("Football day (UTC)", "Journée (UTC)", "Jornada (UTC)", "Spieltag (UTC)", "Giornata (UTC)", "Ngày bóng đá (UTC)"),
     tzLabel: L("Time zone", "Fuseau horaire", "Zona horaria", "Zeitzone", "Fuso orario", "Múi giờ"),
@@ -113,10 +140,10 @@
   /** Vi du "08 Dec · 00:30". Dung Intl voi mui gio nguoi dung chon. */
   function formatKickoff(iso, tz, lang) {
     if (!iso) return "";
-    var fmt = new Intl.DateTimeFormat(localeOf(lang), { timeZone: resolveTz(tz), day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+    var fmt = new Intl.DateTimeFormat("en-GB", { timeZone: resolveTz(tz || "Asia/Ho_Chi_Minh"), day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     var parts = fmt.formatToParts(new Date(iso)), o = {};
     parts.forEach(function (p) { o[p.type] = p.value; });
-    return o.day + " " + String(o.month).replace(/\.$/, "") + " · " + o.hour + ":" + o.minute;
+    return o.day + "/" + o.month + " - " + o.hour + ":" + o.minute;
   }
   function tzOffsetLabel(tz, now) {
     try {
@@ -137,6 +164,21 @@
     return Math.round(v <= 1 ? v * 100 : v) + "%";
   }
   function fmtOdd(x) { return x === null || x === undefined || x === "" || isNaN(Number(x)) ? "—" : Number(x).toFixed(2); }
+  // Cua so van hanh theo gio Viet Nam: 16:30 hom nay den 04:00 sang hom sau (= 09:30 den 21:00 UTC). Phai khop src/time.ts.
+  var VN_MS = 7 * 3600000, WIN_START_MIN = 16 * 60 + 30, WIN_LEN_MIN = 11 * 60 + 30;
+  function scanWindow(nowMs) {
+    var local = nowMs + VN_MS, day0 = Math.floor(local / 86400000) * 86400000;
+    var startLocal = day0 + WIN_START_MIN * 60000;
+    if (local < day0 + 4 * 3600000) startLocal -= 86400000;
+    var from = startLocal - VN_MS;
+    return { from: from, to: from + WIN_LEN_MIN * 60000 };
+  }
+  function windowDay(nowMs) { return footballDayOf(new Date(scanWindow(nowMs).from)); }
+  /** Chi giu tran nam trong cua so hien tai va chua da (da bat dau thi an). */
+  function visibleMatches(rows, nowMs) {
+    var w = scanWindow(nowMs);
+    return (rows || []).filter(function (m) { var k = Date.parse(m.kickoff_time_gmt7); return isFinite(k) && k > nowMs && k >= w.from && k <= w.to; });
+  }
   function fmtLine(x) {
     if (x === null || x === undefined || x === "" || isNaN(Number(x))) return "—";
     var v = Number(x);
@@ -192,9 +234,9 @@
 
   function cardHtml(m, ctx) {
     var lang = ctx.lang, pinned = !!ctx.pinned;
-    var hasProb = [m.poisson_home_win_prob, m.poisson_draw_prob, m.poisson_away_win_prob].every(function (x) { return x !== null && x !== undefined; });
+    var hasOdds = [m.odds_1x2_home_opening, m.odds_1x2_draw_opening, m.odds_1x2_away_opening, m.odds_home_opening, m.odds_over_opening].some(function (x) { return x !== null && x !== undefined; });
     var league = String(m.league_name || m.league_code || "").toUpperCase();
-    var h = hasProb ? pctText(m.poisson_home_win_prob) : "—", d = hasProb ? pctText(m.poisson_draw_prob) : "—", a = hasProb ? pctText(m.poisson_away_win_prob) : "—";
+    var h = fmtOdd(m.odds_1x2_home_opening), d = fmtOdd(m.odds_1x2_draw_opening), a = fmtOdd(m.odds_1x2_away_opening);
     var id = escapeHtml(m.match_id);
     var out = '<li class="card' + (pinned ? " pinned" : "") + '" data-id="' + id + '">' +
       '<div class="cardhead"><span class="league">' + escapeHtml(league) + "</span>" +
@@ -216,10 +258,69 @@
       '<button type="button" class="act cyan" data-modal="xg" data-id="' + id + '">' + svg("bar", 18) + "<span>" + escapeHtml(t(lang, "btnXg")) + "</span></button>" +
       '<button type="button" class="act green" data-modal="poisson" data-id="' + id + '">' + svg("dice", 18) + "<span>" + escapeHtml(t(lang, "btnPoisson")) + "</span></button>" +
       "</div>" +
-      (hasProb ? "" : '<div class="note">' + escapeHtml(t(lang, "missing")) + "</div>") +
+      (hasOdds ? (m.odds_bookmaker_opening ? '<div class="note src">' + escapeHtml(t(lang, "oddsFrom")) + ": " + escapeHtml(m.odds_bookmaker_opening) + "</div>" : "") : '<div class="note">' + escapeHtml(t(lang, "noOdds")) + "</div>") +
       (m.ft_score_actual ? '<div class="note ok">' + escapeHtml(t(lang, "result")) + ": " + escapeHtml(m.ft_score_actual) + "</div>" : "") +
       "</li>";
     return out;
+  }
+
+  function isBlank(x) { return x === null || x === undefined || x === ""; }
+  function isMissingText(x) { return isBlank(x) || String(x).indexOf("[THIEU") === 0; }
+  /** EV hien thi la edge: xac suat mo hinh tru xac suat thi truong, tinh bang diem %. */
+  function evView(x) {
+    if (isBlank(x) || isNaN(Number(x))) return { text: "—", tone: "muted" };
+    var v = Number(x), pts = Math.abs(v) <= 1 ? v * 100 : v;
+    return { text: (pts > 0 ? "+" : "") + pts.toFixed(1) + "%", tone: pts > 0 ? "ok" : "muted" };
+  }
+  function smartMoneyView(raw, lang) {
+    if (isMissingText(raw)) return { text: t(lang, "noData"), tone: "muted" };
+    var s = String(raw);
+    if (s.indexOf("[BIEN DONG]") === 0) return { text: t(lang, /khach/i.test(s) ? "smAway" : "smHome"), tone: "warn" };
+    if (/^On dinh/i.test(s)) return { text: t(lang, "smStable"), tone: "ok" };
+    if (/^Chua du 2 moc/i.test(s)) return { text: t(lang, "need2"), tone: "muted" };
+    return { text: s, tone: "muted" };
+  }
+  function trapView(raw, lang) {
+    if (isMissingText(raw)) return { text: t(lang, "noData"), tone: "muted" };
+    var s = String(raw);
+    if (s.indexOf("[BAY ODDS") === 0) return { text: t(lang, "trapYes"), tone: "bad" };
+    if (/^Khong phat hien/i.test(s)) return { text: t(lang, "trapNo"), tone: "ok" };
+    if (/^Chua du 2 moc/i.test(s)) return { text: t(lang, "need2"), tone: "muted" };
+    return { text: s, tone: "muted" };
+  }
+  function crossCheckText(raw, lang) {
+    var k = { KHOP: "xcOk", LECH: "xcDiff", MOT_NGUON: "xcOne", KHONG_CO_1X2: "xcNone" }[raw];
+    return k ? t(lang, k) : "";
+  }
+  function chip(kind, label, view, id) {
+    return '<button type="button" class="act chip tone-' + view.tone + '" data-modal="' + kind + '" data-id="' + id + '"><span class="chl">' + escapeHtml(label) + '</span><span class="chv">' + escapeHtml(view.text) + "</span></button>";
+  }
+
+  /** The tran GD2 (Tracking): cung bo cuc voi GD1, nhung gia la gia HIEN TAI do GD2 quet, va 3 nut cuoi la EV / Smart Money / Bay odds. */
+  function trackCardHtml(m, ctx) {
+    var lang = ctx.lang, pinned = !!ctx.pinned, id = escapeHtml(m.match_id);
+    var league = String(m.league_name || m.league_code || "").toUpperCase();
+    var hc = m.handicap_current, ou = m.overunder_current;
+    var hcAway = isBlank(hc) || isNaN(Number(hc)) ? "—" : fmtLine(-Number(hc));
+    var upd = isBlank(m.tracking_updated_at) ? "" : '<div class="upd">' + escapeHtml(t(lang, "updatedAt")) + " " + escapeHtml(formatKickoff(m.tracking_updated_at, ctx.tz, lang).split(" - ")[1] || "") + "</div>";
+    return '<li class="card track' + (pinned ? " pinned" : "") + '" data-id="' + id + '">' +
+      '<div class="cardhead"><span class="league">' + escapeHtml(league) + "</span>" +
+      (pinned ? '<span class="pinlabel">' + escapeHtml(t(lang, "pinned")) + "</span>" : "") +
+      '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + escapeHtml(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
+      '<div class="grid">' +
+      '<div class="timewrap"><div class="time">' + svg("clock", 14) + "<span>" + escapeHtml(formatKickoff(m.kickoff_time_gmt7, ctx.tz, lang)) + "</span></div>" + upd + "</div>" +
+      '<div class="colh">' + escapeHtml(t(lang, "col1")) + "<small>" + escapeHtml(t(lang, "col1note")) + "</small></div>" +
+      '<div class="colh">' + escapeHtml(t(lang, "col2")) + "</div>" +
+      '<div class="colh">' + escapeHtml(t(lang, "col3")) + "</div>" +
+      '<div class="team">' + escapeHtml(m.home_team || m.match_title) + "</div>" +
+      cell(t(lang, "home"), fmtOdd(m.odds_1x2_home_current)) + cell(fmtLine(hc), fmtOdd(m.odds_home_current)) + cell(ouLabel("o", ou), fmtOdd(m.odds_over_current)) +
+      '<div class="team">' + escapeHtml(m.away_team || "") + "</div>" +
+      cell(t(lang, "draw"), fmtOdd(m.odds_1x2_draw_current)) + cell(hcAway, fmtOdd(m.odds_away_current)) + cell(ouLabel("u", ou), fmtOdd(m.odds_under_current)) +
+      chip("ev", t(lang, "ev"), evView(m.expected_edge_current), id) +
+      cell(t(lang, "away"), fmtOdd(m.odds_1x2_away_current)) +
+      chip("smart", t(lang, "smartMoney"), smartMoneyView(m.smart_money_signal, lang), id) +
+      chip("trap", t(lang, "trapOdds"), trapView(m.trap_odds_warning, lang), id) +
+      "</div></li>";
   }
 
   function modalHtml(kind, m, ctx) {
@@ -236,9 +337,12 @@
       } else body = "<p class='muted'>" + escapeHtml(t(lang, "h2hNone")) + "</p>";
     } else if (kind === "xg") {
       title = t(lang, "xgTitle");
-      body = "<dl><dt>" + escapeHtml(t(lang, "xgHome")) + "</dt><dd>" + escapeHtml(m.xg_home_baseline == null ? "—" : m.xg_home_baseline) + "</dd>" +
-        "<dt>" + escapeHtml(t(lang, "xgAway")) + "</dt><dd>" + escapeHtml(m.xg_away_baseline == null ? "—" : m.xg_away_baseline) + "</dd>" +
-        "<dt>" + escapeHtml(t(lang, "xgSource")) + "</dt><dd>" + escapeHtml(m.xg_source === "goals_based" ? t(lang, "xgGoals") : (m.xg_source || "—")) + "</dd></dl>";
+      var hx = m.xg_home_baseline, ax = m.xg_away_baseline;
+      if (hx == null || ax == null) body = "<p class='muted'>" + escapeHtml(t(lang, "missing")) + "</p>";
+      else {
+        body = "<dl><dt>" + escapeHtml(m.home_team || "") + "</dt><dd>" + Number(hx).toFixed(2) + "</dd><dt>" + escapeHtml(m.away_team || "") + "</dt><dd>" + Number(ax).toFixed(2) + "</dd></dl>" +
+          "<p class='muted'>" + escapeHtml(t(lang, m.xg_source === "goals_based_partial" ? "xgNotePartial" : "xgNoteGoals")) + "</p>";
+      }
     } else if (kind === "poisson") {
       title = t(lang, "poissonTitle");
       var hp = [m.poisson_home_win_prob, m.poisson_draw_prob, m.poisson_away_win_prob];
@@ -247,9 +351,21 @@
         var lh = Number(m.xg_home_baseline), la = Number(m.xg_away_baseline);
         body = "<dl><dt>" + escapeHtml(t(lang, "home")) + "</dt><dd>" + pctText(hp[0]) + "</dd><dt>" + escapeHtml(t(lang, "draw")) + "</dt><dd>" + pctText(hp[1]) + "</dd><dt>" + escapeHtml(t(lang, "away")) + "</dt><dd>" + pctText(hp[2]) + "</dd></dl>";
         if (isFinite(lh) && isFinite(la) && lh > 0 && la > 0) {
+          if (m.xg_source === "goals_based_partial") body += "<p class='muted'>" + escapeHtml(t(lang, "xgNotePartial")) + "</p>";
           body += "<h3>" + escapeHtml(t(lang, "topScores")) + "</h3><ul class='list'>" + topScorelines(lh, la, 5).map(function (s) { return "<li><b>" + escapeHtml(s.score) + "</b> · " + (s.p * 100).toFixed(1) + "%</li>"; }).join("") + "</ul>";
         }
       }
+    }
+    if (kind === "ev" || kind === "smart" || kind === "trap") {
+      var v = kind === "ev" ? evView(m.expected_edge_current) : kind === "smart" ? smartMoneyView(m.smart_money_signal, lang) : trapView(m.trap_odds_warning, lang);
+      title = t(lang, kind === "ev" ? "ev" : kind === "smart" ? "smartMoney" : "trapOdds");
+      var note = t(lang, kind === "ev" ? "evNote" : kind === "smart" ? "smExplain" : "trapExplain");
+      var cc = crossCheckText(m.odds_cross_check_status, lang);
+      body = '<p class="bigv tone-' + v.tone + '">' + escapeHtml(v.text) + '</p><p class="muted">' + escapeHtml(note) + "</p>";
+      var rows = "";
+      if (!isBlank(m.tracking_updated_at)) rows += "<dt>" + escapeHtml(t(lang, "updatedAt")) + "</dt><dd>" + escapeHtml(formatKickoff(m.tracking_updated_at, ctx.tz, lang)) + "</dd>";
+      if (cc) rows += "<dt>" + escapeHtml(t(lang, "xcheck")) + "</dt><dd>" + escapeHtml(cc) + "</dd>";
+      if (rows) body += "<dl>" + rows + "</dl>";
     }
     return "<h2>" + escapeHtml(title) + '</h2><div class="muted">' + teams + "</div>" + body;
   }
@@ -259,8 +375,8 @@
     t: t, detectLang: detectLang, localeOf: localeOf, detectTz: detectTz, resolveTz: resolveTz,
     footballDayOf: footballDayOf, todayFootballDay: todayFootballDay, shiftDay: shiftDay, toApiDate: toApiDate,
     formatKickoff: formatKickoff, tzOffsetLabel: tzOffsetLabel, tzOptionLabel: tzOptionLabel,
-    pctText: pctText, fmtOdd: fmtOdd, fmtLine: fmtLine, escapeHtml: escapeHtml,
+    pctText: pctText, fmtOdd: fmtOdd, scanWindow: scanWindow, windowDay: windowDay, visibleMatches: visibleMatches, fmtLine: fmtLine, escapeHtml: escapeHtml,
     poissonPmf: poissonPmf, topScorelines: topScorelines,
-    svg: svg, logoHtml: logoHtml, cardHtml: cardHtml, modalHtml: modalHtml,
+    svg: svg, logoHtml: logoHtml, trackCardHtml: trackCardHtml, evView: evView, smartMoneyView: smartMoneyView, trapView: trapView, cardHtml: cardHtml, modalHtml: modalHtml,
   };
 });

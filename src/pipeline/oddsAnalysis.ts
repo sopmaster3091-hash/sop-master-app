@@ -25,8 +25,8 @@ const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
 const median = (xs: number[]) => { const s = [...xs].sort((a, b) => a - b); return s[Math.floor((s.length - 1) / 2)]; };
 
 /** Dòng chính của một nhà cái = dòng có hai giá gần nhau nhất. */
-function mainAh(b: BookOdds) { return [...b.ah].sort((x, y) => Math.abs(x.home - x.away) - Math.abs(y.home - y.away))[0] ?? null; }
-function mainOu(b: BookOdds) { return [...b.ou].sort((x, y) => Math.abs(x.over - x.under) - Math.abs(y.over - y.under))[0] ?? null; }
+export function mainAh(b: BookOdds) { return [...b.ah].sort((x, y) => Math.abs(x.home - x.away) - Math.abs(y.home - y.away))[0] ?? null; }
+export function mainOu(b: BookOdds) { return [...b.ou].sort((x, y) => Math.abs(x.over - x.under) - Math.abs(y.over - y.under))[0] ?? null; }
 
 export function buildConsensus(books: BookOdds[]): Consensus {
   const c: Consensus = { books: books.length, handicap: null, oddsHome: null, oddsAway: null, overunder: null, oddsOver: null, oddsUnder: null, probs: null, x12Odds: null, perBookHomeProb: [] };
