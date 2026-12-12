@@ -1,6 +1,6 @@
 name: SOP Master van hanh
 # Mot file lam nhieu viec, chon o nut "Run workflow":
-#   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo
+#   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo, xoa ban cu va xoa file zip sau khi xong
 #   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
 #   chay-gd2-gd3       : chay GD2 (quet keo) roi GD3 (doi hinh, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
@@ -35,15 +35,20 @@ jobs:
       - name: Giai nen ZIP vao repo
         run: |
           set -e
-          ZIP=$(ls sop-master-app*.zip | head -n 1)
+          # Uu tien dung ten sop-master-app.zip. Neu khong co thi lay file moi nhat theo ten.
+          if [ -f sop-master-app.zip ]; then ZIP=sop-master-app.zip; else ZIP=$(ls sop-master-app*.zip | sort | tail -n 1); fi
           echo "Giai nen: $ZIP"
           rm -rf _unpack && mkdir _unpack
           unzip -q -o "$ZIP" -d _unpack
           SRC=_unpack/app
           [ -d "$SRC" ] || SRC=_unpack
           rm -rf "$SRC/.github"
+          # Xoa ban cu cua cac thu muc ma nguon de file thua (vd migration cu) khong con sot lai
+          rm -rf src engine public scripts test supabase fixtures
           cp -a "$SRC"/. .
           rm -rf _unpack
+          # Xoa moi file zip khoi repo de lan sau khong giai nen nham ban cu
+          git rm -q -f --ignore-unmatch sop-master-app*.zip
           git config user.name "sop-master-bot"
           git config user.email "bot@users.noreply.github.com"
           git add -A
