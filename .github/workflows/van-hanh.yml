@@ -1,8 +1,10 @@
 name: SOP Master van hanh
-# Mot file lam 3 viec, chon o nut "Run workflow":
+# Mot file lam nhieu viec, chon o nut "Run workflow":
 #   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo
 #   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
-#   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 05:30 GMT+7.
+#   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
+#   chay-gd2-gd3       : chay GD2 (quet keo) roi GD3 (doi hinh, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
+#   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 09:00 GMT+7.
 on:
   workflow_dispatch:
     inputs:
@@ -13,9 +15,13 @@ on:
           - giai-nen-zip
           - nap-co-so-du-lieu
           - chay-gd1
+          - chay-gd2-gd3
+          - chay-gd4b
         default: giai-nen-zip
   schedule:
-    - cron: "30 22 * * *"
+    - cron: "0 23 * * *"
+    - cron: "*/15 8-22 * * *"
+    - cron: "0 2 * * *"
 
 permissions:
   contents: write
@@ -63,7 +69,7 @@ jobs:
           psql "$SUPABASE_DB_URL" -At -c "select 'league_config', count(*) from league_config union all select 'clubs', count(*) from clubs union all select 'club_players', count(*) from club_players"
 
   chay-gd1:
-    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -77,4 +83,42 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+
+  chay-gd2-gd3:
+    if: (github.event_name == 'schedule' && github.event.schedule == '*/15 8-22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sop-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chay GD2 va GD3
+        run: node --experimental-strip-types --no-warnings scripts/run-live.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+
+  chay-gd4b:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sop-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chay GD4b
+        run: node --experimental-strip-types --no-warnings scripts/run-audit.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
