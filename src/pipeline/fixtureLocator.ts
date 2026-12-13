@@ -30,7 +30,7 @@ export class FixtureLocator {
     const ko = new Date(b.kickoff_time_gmt7);
     const league = b.league_code as LeagueCode;
     const find = async () => (await this.repo.apiFootballFixtures(league, this.season,
-      new Date(ko.getTime() - 12 * 3600000).toISOString(), new Date(ko.getTime() + 12 * 3600000).toISOString()))
+      new Date(ko.getTime() - 12 * 3600000).toISOString(), new Date(ko.getTime() + 12 * 3600000).toISOString(), this.odds.name))
       .find((f) => f.home_club_id === ids.home && f.away_club_id === ids.away);
     let fx = await find();
     const day = ko.toISOString().slice(0, 10), key = `${league}|${day}`;

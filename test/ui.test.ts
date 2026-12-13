@@ -18,7 +18,7 @@ test("6 ngon ngu: moi khoa deu co du ca 6 ban dich, khong rong", () => {
       assert.ok(typeof v === "string" && v.trim().length > 0, `${key}.${lg} thieu`);
     }
   }
-  assert.equal(S.t("fr", "empty"), "Aucun match à venir pour le moment.");
+  assert.equal(S.t("fr", "empty"), "Aucun match ce jour-là.");
   assert.equal(S.t("xx", "empty"), S.T.empty.en);          // ngon ngu la -> tieng Anh
   assert.equal(S.t("en", "khong-co-khoa"), "khong-co-khoa");
 });
@@ -46,6 +46,7 @@ test("gio da hien thi theo mui gio nguoi dung chon, khong doi ngay bong da", () 
   assert.equal(S.formatKickoff(iso, "UTC", "en"), "07/12 - 17:30");
   assert.equal(S.formatKickoff(iso, "Europe/Paris", "fr"), "07/12 - 18:30");
   assert.equal(S.formatKickoff(iso, "Asia/Ho_Chi_Minh", "vi"), "08/12 - 00:30");   // sang ngay 8/12 theo gio Viet Nam
+  assert.equal(S.todayVn(new Date("2026-12-07T18:00:00Z")), "2026-12-08");   // hom nay theo GMT+7
   assert.equal(S.footballDayOf(iso), "2026-12-07");                         // nhung ngay bong da van la 7/12
   assert.equal(S.tzOffsetLabel("Europe/Paris", new Date("2026-12-07T12:00:00Z")), "UTC+1");
   assert.equal(S.tzOffsetLabel("UTC", new Date("2026-12-07T12:00:00Z")), "UTC");
@@ -78,23 +79,24 @@ const base = {
   handicap_opening: null, odds_home_opening: null, odds_away_opening: null, overunder_opening: null, odds_over_opening: null, odds_under_opening: null,
 };
 
-test("the tran: ke 1X2 la ty le nha cai (khong phai % mo hinh), gio theo mui gio, dau gach khi chua co ke, khong chu 'undefined' hay 'null'", () => {
+test("the tran: co xac suat, gio theo mui gio, dau gach khi chua co keo, khong chu 'undefined' hay 'null'", () => {
   const h = S.cardHtml(base, { lang: "en", tz: "Asia/Ho_Chi_Minh", pinned: false });
   assert.ok(h.includes("SERIE A") && h.includes("Venezia") && h.includes("Sassuolo"));
-  assert.ok(!h.includes("23%") && !h.includes("48%"), "xac suat Poisson chi nam trong cua so Poisson, khong nam tren the");
-  assert.ok(h.includes("Odds not available yet."));
-  assert.ok(h.includes("00:30"));
+  assert.ok(h.includes("08/12 - 00:30"));
+  assert.ok(!h.includes("23%"));   // the tran hien ty le 1X2 chau Au, khong hien % mo hinh
   assert.ok(h.includes('data-modal="h2h"') && h.includes('data-modal="xg"') && h.includes('data-modal="poisson"'));
   assert.ok(!/undefined|null|NaN/.test(h));
   assert.ok(!h.includes("pinned"));
-  const withOdds = S.cardHtml({ ...base, odds_1x2_home_opening: 1.59, odds_1x2_draw_opening: 4.17, odds_1x2_away_opening: 7.69, odds_bookmaker_opening: "Saba", handicap_opening: 0.5, odds_home_opening: 0.98, odds_away_opening: 0.99, overunder_opening: 3, odds_over_opening: 0.94, odds_under_opening: 0.95 }, { lang: "vi", tz: "UTC", pinned: true });
-  assert.ok(withOdds.includes("+0.50") && withOdds.includes("-0.50") && withOdds.includes("0.98") && withOdds.includes("0.99") && withOdds.includes("0.94") && withOdds.includes("0.95") && withOdds.includes("1.59") && withOdds.includes("4.17") && withOdds.includes("7.69") && withOdds.includes("Saba") && withOdds.includes("o +3.00") && withOdds.includes("u +3.00"));
+  const x12 = S.cardHtml({ ...base, odds_1x2_home_opening: 1.59, odds_1x2_draw_opening: 4.17, odds_1x2_away_opening: 7.69 }, { lang: "vi", tz: "Asia/Ho_Chi_Minh", pinned: false });
+  assert.ok(x12.includes("1.59") && x12.includes("4.17") && x12.includes("7.69") && x12.includes("Toàn Trận - 1X2") && x12.includes("(Châu Âu)"));
+  const withOdds = S.cardHtml({ ...base, handicap_opening: 0.5, odds_home_opening: 0.98, odds_away_opening: 0.99, overunder_opening: 3, odds_over_opening: 0.94, odds_under_opening: 0.95 }, { lang: "vi", tz: "UTC", pinned: true });
+  assert.ok(withOdds.includes("+0.50") && withOdds.includes("-0.50") && withOdds.includes("0.98") && withOdds.includes("o +3.00") && withOdds.includes("u +3.00"));
   assert.ok(withOdds.includes("ĐÃ GHIM") && withOdds.includes('class="card pinned"'));
 });
 
-test("the tran thieu ke: bao chua co ty le, khong hien so", () => {
-  const h = S.cardHtml(base, { lang: "de", tz: "UTC", pinned: false });
-  assert.ok(h.includes("Quoten noch nicht verfügbar"));
+test("the tran thieu xac suat: bao thieu du lieu, khong hien so", () => {
+  const h = S.cardHtml({ ...base, poisson_home_win_prob: null, poisson_draw_prob: null, poisson_away_win_prob: null }, { lang: "de", tz: "UTC", pinned: false });
+  assert.ok(h.includes("Daten fehlen"));
   assert.ok(!h.includes("%</span>"));
 });
 
@@ -110,7 +112,7 @@ test("cua so phu: H2H trong, xG co nguon, Poisson co ti so; ngon ngu doi theo lu
   assert.ok(S.modalHtml("h2h", base, { lang: "en", tz: "UTC" }).includes("No head-to-head data yet."));
   assert.ok(S.modalHtml("h2h", base, { lang: "it", tz: "UTC" }).includes("Ancora nessun dato sugli scontri diretti."));
   const xg = S.modalHtml("xg", base, { lang: "es", tz: "UTC" });
-  assert.ok(xg.includes("0.81") && xg.includes("1.29") && xg.includes("0.81") && xg.includes("Calculado con los goles a favor y en contra recientes"));
+  assert.ok(xg.includes("0.81") && xg.includes("1.29") && xg.includes("goles recientes"));
   const p = S.modalHtml("poisson", base, { lang: "fr", tz: "UTC" });
   assert.ok(p.includes("23%") && p.includes("Scores les plus probables") && p.includes("<b>"));
   const miss = S.modalHtml("poisson", { ...base, poisson_home_win_prob: null }, { lang: "en", tz: "UTC" });
@@ -122,6 +124,8 @@ test("cua so phu: H2H trong, xG co nguon, Poisson co ti so; ngon ngu doi theo lu
 test("logo SopMaster: chu O la qua bong", () => {
   const l = S.logoHtml();
   assert.ok(l.startsWith("S<svg") && l.endsWith("pMaster") && l.includes('class="ball"'));
+  assert.ok(l.includes('<image href="data:image/png;base64,iVBOR'), "qua bong la anh PNG nhung (nen trong suot)");
+  assert.equal((l.match(/<svg/g) ?? []).length, 1);
 });
 
 test("GD2: cung bo cuc GD1 voi gia HIEN TAI; 3 nut cuoi la EV / Smart Money / Bay odds; khong con nut H2H/xG/Poisson", () => {

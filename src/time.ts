@@ -44,17 +44,3 @@ export function utcDateDashed(utc: Date): string {
 export function seasonStartYearUtc(now: Date): string {
   return String(now.getUTCMonth() + 1 >= 7 ? now.getUTCFullYear() : now.getUTCFullYear() - 1);
 }
-
-/** Cua so quet va hien tran theo gio Viet Nam: 16:30 hom nay den 04:00 sang hom sau (= 09:30 den 21:00 UTC cung mot ngay UTC).
- *  Truoc 04:00 sang van tinh la cua so cua ngay hom truoc. Day la gio van hanh, khong phu thuoc mui gio nguoi dung chon de xem. */
-export const VN_WINDOW_START_MIN = 16 * 60 + 30;
-export const VN_WINDOW_LEN_MIN = 11 * 60 + 30;
-export function scanWindowVn(now: Date): { fromMs: number; toMs: number } {
-  const VN = 7 * 3600_000, DAY = 86_400_000;
-  const local = now.getTime() + VN;
-  const day0 = Math.floor(local / DAY) * DAY;
-  let startLocal = day0 + VN_WINDOW_START_MIN * 60_000;
-  if (local < day0 + 4 * 3600_000) startLocal -= DAY;
-  const fromMs = startLocal - VN;
-  return { fromMs, toMs: fromMs + VN_WINDOW_LEN_MIN * 60_000 };
-}

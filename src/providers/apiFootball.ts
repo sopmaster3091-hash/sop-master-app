@@ -1,6 +1,6 @@
 // API-Football (api-sports.io). Gioi han goi Free: 100 luot/ngay, 10 luot/phut (theo trang huong dan cua ho).
 // CHUA CHAY VOI KHOA THAT. Cau truc JSON viet theo tai lieu v3; kiem thu bang du lieu gia lap.
-import type { BookOdds, FixtureDetail, FixtureProvider, LineupSide, MatchEvent, PlayerLine, PlayerStat, FixtureStatus, LeagueCode, NormFixture, OddsProvider, QuotaState, H2HItem } from "./types.ts";
+import type { BookOdds, FixtureDetail, FixtureProvider, LineupSide, MatchEvent, PlayerLine, PlayerStat, FixtureStatus, LeagueCode, NormFixture, OddsProvider, QuotaState } from "./types.ts";
 import { ProviderError } from "./types.ts";
 
 export const API_FOOTBALL_LEAGUE_ID: Record<LeagueCode, number> = {
@@ -94,7 +94,7 @@ export function oddsByFixture(items: (RawOddsItem & { fixture?: { id: number } }
 }
 
 // ---- chi tiet tran (fixtures?ids=...) ----
-interface RawPlayerRef { id?: number; name?: string; pos?: string; grid?: string }
+interface RawPlayerRef { id?: number; name?: string; pos?: string; grid?: string; number?: number | null }
 interface RawDetail {
   fixture: { id: number; referee?: string | null; status: { short: string } };
   teams: { home: { name: string }; away: { name: string } };
@@ -104,7 +104,7 @@ interface RawDetail {
   statistics?: { team: { name: string }; statistics: { type: string; value: number | string | null }[] }[];
   players?: { team: { name: string }; players: { player: { id: number; name: string }; statistics: { games?: { minutes?: number | null; position?: string | null; rating?: string | null; substitute?: boolean }; cards?: { yellow?: number; red?: number }; fouls?: { committed?: number | null } }[] }[] }[];
 }
-const toLine = (p: RawPlayerRef): PlayerLine => ({ id: String(p.id ?? ""), name: p.name ?? "", pos: p.pos ?? null, grid: p.grid ?? null });
+const toLine = (p: RawPlayerRef): PlayerLine => ({ id: String(p.id ?? ""), name: p.name ?? "", pos: p.pos ?? null, grid: p.grid ?? null, number: typeof p.number === "number" ? p.number : null });
 const statNum = (v: number | string | null | undefined): number | null => { if (v === null || v === undefined) return null; const n = Number(String(v).replace("%", "")); return Number.isFinite(n) ? n : null; };
 
 export function normalizeDetail(d: RawDetail): FixtureDetail {
@@ -138,22 +138,6 @@ export function normalizeDetail(d: RawDetail): FixtureDetail {
     stats = { foulsHome: get(homeName, "fouls"), foulsAway: get(awayName, "fouls"), cornersHome: get(homeName, "corner kicks"), cornersAway: get(awayName, "corner kicks") };
   }
   return { providerFixtureId: String(d.fixture.id), status: STATUS[d.fixture.status.short] ?? "NS", homeName, awayName, goalsHome: d.goals.home, goalsAway: d.goals.away, lineups, events, players, xg, stats, referee: d.fixture.referee ?? null };
-}
-
-interface RawH2H {
-  fixture: { date: string; status: { short: string } };
-  league?: { name?: string };
-  teams: { home: { name: string }; away: { name: string } };
-  goals: { home: number | null; away: number | null };
-}
-const FINISHED = new Set(["FT", "AET", "PEN"]);
-/** Chi lay tran da ket thuc co ty so, moi nhat truoc, toi da `last` tran. Ham thuan, de test. */
-export function normalizeH2H(items: RawH2H[], last = 5): H2HItem[] {
-  return items
-    .filter((r) => FINISHED.has(r.fixture.status.short) && r.goals.home !== null && r.goals.away !== null)
-    .sort((a, b) => b.fixture.date.localeCompare(a.fixture.date))
-    .slice(0, last)
-    .map((r) => ({ date: r.fixture.date.slice(0, 10), home: r.teams.home.name, away: r.teams.away.name, score: `${r.goals.home}-${r.goals.away}`, competition: r.league?.name ?? null }));
 }
 
 export class ApiFootball implements FixtureProvider, OddsProvider {
@@ -238,21 +222,5 @@ export class ApiFootball implements FixtureProvider, OddsProvider {
       out.push(...(response as RawDetail[]).map(normalizeDetail));
     }
     return out;
-  }
-
-  async teamIdsFor(ids: string[]): Promise<Map<string, { home: number; away: number }>> {
-    const out = new Map<string, { home: number; away: number }>();
-    for (let i = 0; i < ids.length; i += 20) {
-      const { response } = await this.get("/fixtures", { ids: ids.slice(i, i + 20).join("-") });
-      for (const r of response as { fixture: { id: number }; teams: { home: { id: number }; away: { id: number } } }[]) {
-        out.set(String(r.fixture.id), { home: r.teams.home.id, away: r.teams.away.id });
-      }
-    }
-    return out;
-  }
-
-  async headToHead(homeTeamId: number, awayTeamId: number, last = 5): Promise<H2HItem[]> {
-    const { response } = await this.get("/fixtures/headtohead", { h2h: `${homeTeamId}-${awayTeamId}`, last: String(last) });
-    return normalizeH2H(response as RawH2H[], last);
   }
 }

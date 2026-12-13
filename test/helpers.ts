@@ -37,9 +37,9 @@ export class MemoryRepo implements Repo {
   oddsRows: Record<string, unknown>[] = [];
   tracking = new Map<string, Record<string, unknown>>();
   scanRows: ScanStatusRow[] = [];
-  async apiFootballFixtures(league: string, season: string, from: string, to: string) {
+  async apiFootballFixtures(league: string, season: string, from: string, to: string, provider = "apifootball") {
     const a = new Date(from).getTime(), b = new Date(to).getTime();
-    return [...this.fixtures.values()].filter((f) => f.provider === "apifootball" && f.league_code === league && f.season === season && new Date(f.kickoff_utc).getTime() >= a && new Date(f.kickoff_utc).getTime() <= b);
+    return [...this.fixtures.values()].filter((f) => f.provider === provider && f.league_code === league && f.season === season && new Date(f.kickoff_utc).getTime() >= a && new Date(f.kickoff_utc).getTime() <= b);
   }
   async upsertOddsSnapshots(rows: Record<string, unknown>[]) {
     for (const r of rows) {
@@ -58,9 +58,6 @@ export class MemoryRepo implements Repo {
   // ---- GD3 / GD4b ----
   lockins = new Map<string, LockinRow>();
   minutes: MinuteRow[] = [];
-  h2h = new Map<string, { items: { date: string; home: string; away: string; score: string; competition: string | null }[]; source: string }>();
-  async getH2H(k: string) { return this.h2h.get(k) ?? null; }
-  async saveH2H(k: string, items: { date: string; home: string; away: string; score: string; competition: string | null }[], source: string) { this.h2h.set(k, { items, source }); }
   tickets = new Map<string, ParlayTicketRow>();
   legsRows: ParlayLegRow[] = [];
   bankroll = new Map<string, BankrollRow>();

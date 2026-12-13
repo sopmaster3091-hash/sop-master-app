@@ -47,7 +47,7 @@ export interface EvalOutput {
   leg: { marketCode: string; odds: number; pFinal: number; edge: number } | null; pickStake: number;
 }
 
-const strip = (p: LineupPlayer) => ({ id: p.id, name: p.name, pos: p.pos, grid: p.grid, role: p.role });
+const strip = (p: LineupPlayer) => ({ id: p.id, name: p.name, pos: p.pos, grid: p.grid, number: p.number ?? null, role: p.role });
 
 export function evaluateMatch(i: EvalInput): EvalOutput {
   const codes: string[] = [], labels: string[] = [];
@@ -131,6 +131,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
       risk_level_label: risk,
       lfi_home_score: sqH.lfi, lfi_away_score: sqA.lfi,
       lockin_payload: {
+        formation: { home: L.home.formation ?? null, away: L.away.formation ?? null },
         codes, labels, lambda_before: lam, lambda_after: lh !== null && la !== null ? { h: lh, a: la } : null, rqi: { home: sqH.rqi, away: sqA.rqi },
         absent_usual: { home: sqH.absentNames, away: sqA.absentNames }, squad_notes: { home: sqH.notes, away: sqA.notes },
         model_source: i.b.xg_source ?? null, parlay_leg: legCand ? { marketCode: candidateCode(legCand), odds: legCand.odds, pFinal: legCand.pFinal, edge: legCand.edge } : null,
@@ -187,7 +188,7 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
       }
       const fxIds = [...new Set(fxMap.values())];
       if (fxIds.length > 0 && budget.left() < Math.ceil(fxIds.length / 20)) throw new OutOfBudget();
-      const details = new Map((fxIds.length ? await d.odds.fixtureDetails(fxIds) : []).map((x) => [x.providerFixtureId, x]));
+      const details = new Map((fxIds.length ? await d.odds.fixtureDetails(fxIds, { lineupsOnly: true }) : []).map((x) => [x.providerFixtureId, x]));
 
       const clubIds = [...new Set(due.flatMap(({ b }) => { const c = clubIdsFromMatchId(b.match_id, b.league_code); return c ? [c.home, c.away] : []; }))];
       const meta = new Map((await d.repo.clubMeta()).map((m) => [m.club_id, m]));

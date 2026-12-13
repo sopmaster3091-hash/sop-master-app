@@ -1,7 +1,7 @@
 // Dinh dang chuan hoa, doc lap voi nha cung cap du lieu.
 export type LeagueCode = "EPL" | "LALIGA" | "SERIE_A" | "BUNDESLIGA" | "LIGUE_1" | "C1" | "C2" | "C3";
 export type FixtureStatus = "NS" | "LIVE" | "FT" | "PST" | "CANC";
-export type ProviderName = "apifootball" | "footballdata";
+export type ProviderName = "apifootball" | "footballdata" | "livescore" | "sportapi";
 
 export interface NormFixture {
   provider: ProviderName;
@@ -45,7 +45,7 @@ export interface BookOdds {
   ou: { line: number; over: number; under: number }[];
 }
 
-export interface PlayerLine { id: string; name: string; pos: string | null; grid: string | null }
+export interface PlayerLine { id: string; name: string; pos: string | null; grid: string | null; number?: number | null }
 export interface LineupSide { teamName: string; formation: string | null; coach: string | null; starters: PlayerLine[]; subs: PlayerLine[] }
 export interface MatchEvent { minute: number; type: "goal" | "card" | "subst"; detail: string; teamName: string; playerId: string | null; playerName: string | null }
 export interface PlayerStat { id: string; name: string; teamName: string; minutes: number; rating: number | null; position: string | null; started: boolean | null; yellow: number; red: number; fouls: number | null }
@@ -60,13 +60,7 @@ export interface FixtureDetail {
   referee: string | null;
 }
 
-export interface H2HItem { date: string; home: string; away: string; score: string; competition: string | null }
-
 export interface OddsProvider {
-  /** Ma doi cua cac tran (API-Football), de tra lich su doi dau. Khong bat buoc. */
-  teamIdsFor?(providerFixtureIds: string[]): Promise<Map<string, { home: number; away: number }>>;
-  /** 5 tran doi dau gan nhat da ket thuc, moi nhat truoc. Khong bat buoc. */
-  headToHead?(homeTeamId: number, awayTeamId: number, last?: number): Promise<H2HItem[]>;
   readonly name: ProviderName;
   /** Lịch một giải trong một ngày UTC (YYYY-MM-DD), dùng để tìm id trận ở nguồn kèo. */
   fixturesOnDate(league: LeagueCode, season: string, dateUtc: string): Promise<NormFixture[]>;
@@ -75,6 +69,9 @@ export interface OddsProvider {
   /** Kèo trước trận của MỌI trận một giải trong một ngày UTC, gom theo id trận của nguồn (1 lượt cho tối đa 10 trận mỗi trang). */
   oddsForLeagueDate(league: LeagueCode, season: string, dateUtc: string): Promise<Map<string, BookOdds[]>>;
   /** Chi tiết nhiều trận một lượt (tối đa 20): đội hình, sự kiện, thống kê, cầu thủ. */
-  fixtureDetails(providerFixtureIds: string[]): Promise<FixtureDetail[]>;
+  fixtureDetails(providerFixtureIds: string[], opts?: { lineupsOnly?: boolean }): Promise<FixtureDetail[]>;
   quota(): QuotaState;
 }
+
+/** Mot tran doi dau trong lich su (hien o cua so H2H cua giao dien: date, home, score, away). */
+export interface H2HItem { date: string; home: string; away: string; score: string; competition: string | null }

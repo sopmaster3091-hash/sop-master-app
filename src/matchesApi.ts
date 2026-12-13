@@ -21,10 +21,12 @@ const COLUMNS = [
   "trap_odds_warning", "data_status_tracking", "tracking_updated_at", "odds_cross_check_status",
   "odds_1x2_home_current", "odds_1x2_draw_current", "odds_1x2_away_current", "odds_home_current", "odds_away_current", "odds_over_current", "odds_under_current",
   "tier1_line_odds_stakes", "tier2_line_odds_stakes", "tier3_parlay_code_odds_stakes", "tier4_special_code_stakes",
-  "core_axis_sanity", "lineup_depth_rqi", "lfi_home_score", "lfi_away_score", "tactical_synergy_note", "lock_timestamp",
-  "xg_home_actual", "xg_away_actual", "xg_variance", "tier1_result_pnl", "tier2_result_pnl", "tier3_result_pnl", "tier4_result_pnl",
-  "net_pnl_coin", "root_cause_category", "clv_pct", "rcii_index", "model_calibration_action",
+  "lock_timestamp", "lockin_formation", "home_lineup_starters", "away_lineup_starters",
+  "xg_home_actual", "xg_away_actual", "tier1_result_pnl", "tier2_result_pnl", "tier3_result_pnl", "tier4_result_pnl",
+  "net_pnl_coin",
 ].join(",");
+
+export const COLUMNS_FOR_TEST = COLUMNS;
 
 const PARLAY_COLUMNS = "ticket_id,ticket_date,tier,legs,gross_odds,total_edge,stake_coin,status,locked_at,deadline_at,result_pnl,legs_detail";
 

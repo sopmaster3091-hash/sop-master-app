@@ -23,6 +23,26 @@
 
 **P8. Cloudflare:** Workers & Pages → Create → Import a repository → chọn `sop-master-app` → Deploy. Sau đó làm Bước 3 và 4 bên dưới (Variables and Secrets).
 
+
+## NGUỒN DỮ LIỆU MIỄN PHÍ (DATA_SOURCE)
+
+Biến repo `DATA_SOURCE` (Settings → Secrets and variables → Actions → **Variables**). Không đặt thì workflow dùng `free`; đặt `apifootball` để quay lại API-Football.
+
+| Giai đoạn | Nguồn khi `free` | Cần khóa |
+|---|---|---|
+| GĐ1 lịch + xác suất | football-data.org (như cũ) | `FOOTBALL_DATA_TOKEN` |
+| GĐ1 kèo mở cửa | ESPN (một nhà cái, thường DraftKings) | không |
+| GĐ1 lịch sử đối đầu (nút H2H) | SportAPI | `SPORTAPI_KEY` (không có thì để trống, không điền thay) |
+| GĐ2 quét kèo | các cổng kèo chạy song song, gộp nhà cái (hiện có ESPN; thêm cổng mới chỉ cần cài giao diện `OddsFeed`) | không |
+| GĐ3 đội hình | LiveScore và ESPN hỏi **song song**, ưu tiên LiveScore (đủ 11 người mỗi đội mới nhận; cả hai chưa đủ thì chờ lượt 15 phút sau) | không |
+| GĐ4b kết quả, sự kiện, phút thi đấu | SportAPI | `SPORTAPI_KEY` |
+| GĐ4b xG thật | LiveScore (thiếu thì để trống, giao diện ghi «xG sẽ cập nhật») | không |
+
+Lưu ý: ESPN chỉ có **một** nhà cái, nên đồng thuận kèo (consensus) và tín hiệu dòng tiền yếu hơn bản nhiều nhà cái. Mã cầu thủ là «họ:số áo» để nhật ký phút thi đấu (GĐ4b, SportAPI) khớp với đội hình (GĐ3, LiveScore); đổi nguồn giữa chừng thì lịch sử phút thi đấu cũ không khớp.
+
+**Chạy thử trên máy chủ thật, không ghi database:** Actions → Run workflow → `kiem-tra-nguon`. Log in ra: số trận LiveScore, số trận ESPN, số trận ghép được và có kèo, đội hình của 8 trận sắp đá, H2H của SportAPI. Chạy lúc còn khoảng 30 đến 60 phút trước giờ đá để thấy đội hình.
+
+
 ---
 
 Gói này có: giao diện 4 tab, API chỉ đọc, và đường ống dữ liệu 4 giai đoạn:
@@ -106,7 +126,7 @@ Mở giao diện, chọn ngày 31/12/2999 để thấy thẻ trận. Xóa: `dele
 Cả ba tính từ **nhật ký phút thi đấu** (`player_minutes_log`), mà nhật ký chỉ bắt đầu được ghi từ lần GĐ4b đầu tiên chạy. Cần ít nhất 3 trận đã ghi của mỗi đội (và 2 trận trong 14 ngày cho LFI) thì mới tính; chưa đủ thì ghi `null` và nhãn thiếu dữ liệu, **không điền thay**. LFI luôn kèm nhãn `[LFI THIEU PHUT DOI TUYEN]` vì chưa có phút đội tuyển. Vai trò (CB, FB, CM, W, ST) suy ra từ ô lưới sơ đồ nên chỉ là suy đoán.
 
 ## Kiểm thử trên máy tính (tùy chọn)
-Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **64 tests pass**.
+Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **77 tests pass**.
 
 ## Giới hạn thật của gói này
 - **Chưa chạy với bất kỳ khóa hay máy chủ thật nào** (máy mình không có mạng). 44 test dùng dữ liệu giả lập và đúng dạng JSON mà mình biết từ tài liệu của hai nguồn; dạng thật có thể lệch, nếu lệch bạn gửi nhật ký lỗi.
@@ -123,6 +143,10 @@ Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **64 test
 
 - **GĐ1 – Kèo Hôm Nay:** mỗi trận một thẻ gồm giải đấu, giờ đá `dd/MM - HH:mm` theo giờ Việt Nam (GMT+7), kèo 1X2 châu Âu, cược chấp, tài/xỉu và 3 nút Xem H2H / xG Base / Poisson. Trận xếp theo giờ đá tăng dần. Bấm ngôi sao: trận nhảy lên đầu danh sách (lưu trong trình duyệt), bấm lại để bỏ ghim.
 - **GĐ2 – Tracking:** cùng bố cục GĐ1, nhưng các ô kèo (1X2, chấp, tài/xỉu) là **kèo hiện tại** do GĐ2 quét, có dòng "Cập nhật HH:mm". Ba nút cuối là **EV**, **Smart Money**, **Bẫy odds** (bấm để xem giải thích). Trang tự tải lại mỗi 60 giây; dữ liệu mới theo nhịp quét của GĐ2 (15 phút một lần trên GitHub Actions, hai mốc T-3h và T-2h trước giờ đá).
+- **GĐ3 – Lockin:** mỗi trận một thẻ chỉ có trạng thái (CHỜ ĐỘI HÌNH, CÓ ĐỘI HÌNH, ĐÃ CHỐT, PHANH TRẬN) và các nút: **Đội hình** (sân bóng hai đội, đội nhà trên, đội khách dưới), **Top 3**, **Tầng 1**, **Tầng 2**. Dự đoán chỉ hiện khi bấm nút. Cuối trang có **Bảng xiên** với hai nút **Tầng 3** và **Tầng 4**, bấm mới xem phiếu. Các chỉ số thuật toán (LFI, RQI, trục dọc, cảnh báo đá trái sở trường, ghi chú chiến thuật) **không hiện trên giao diện và không có trong view công khai lẫn API**.
+- **Gắn quảng cáo sau này:** trước khi mở Top 3, Tầng 1/2/3/4, trang gọi `window.SopHooks.beforeReveal(kind, id, tiepTuc)` nếu hàm này tồn tại; quảng cáo chỉ cần gọi `tiepTuc()` khi cho xem. Chưa có hàm thì mở ngay.
+- **Code GĐ3 nằm riêng:** `public/gd3.js` (giao diện), `public/gd3.css` (kiểu dáng), `test/gd3.test.ts` (kiểm thử). Sửa GĐ3 chỉ cần mở ba file này, không phải đọc `lib.js`.
+- **GĐ4 – Kiểm toán:** đầu trang có 3 ô tổng kết trong ngày (số trận đã kiểm toán, lãi/lỗ ròng, số trận có lãi). Mỗi thẻ có trạng thái (CHƯA CÓ KẾT QUẢ, ĐANG KIỂM TOÁN, ĐÃ KIỂM TOÁN), tỷ số cuối, lãi/lỗ ròng và hai nút **Kết quả** (tỷ số, xG thực tế) và **Lãi / lỗ** (từng tầng, chỉ xem khi bấm; đi qua `SopHooks.beforeReveal` như GĐ3). xG chính thức chưa có thì ghi rõ sẽ cập nhật sáng hôm sau. Các chỉ số nội bộ (CLV, RCII, mã lỗi gốc, biến thiên xG, hành động hiệu chỉnh mô hình) **không có trong view công khai lẫn API**; dữ liệu vẫn nằm trong cơ sở dữ liệu. Code GĐ4 nằm riêng: `public/gd4.js`, `public/gd4.css`, `test/gd4.test.ts`.
 - EV hiển thị là *edge* = xác suất mô hình trừ xác suất thị trường (điểm %). Smart Money hiện chỉ dựa trên dịch chuyển kèo giữa hai mốc, chưa có dữ liệu khối lượng cược.
 - "Hôm nay" theo giờ Việt Nam: API `/api/matches?day=YYYYMMDD` lọc theo khoảng 00:00–23:59 GMT+7. Match_ID vẫn theo ngày UTC; `?date=` cũ vẫn dùng được.
 - Đổi ngôn ngữ: thêm `?lang=en` (hoặc fr, es, de, it) vào địa chỉ; mặc định tiếng Việt.
@@ -132,10 +156,3 @@ Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **64 test
 
 ### Chưa có dữ liệu
 H2H (`h2h_history`) chưa có nguồn ghi nên cửa sổ H2H ở GĐ1 báo "Chưa có dữ liệu đối đầu".
-
-## Cap nhat gan day (GD1 den GD2)
-- **Cua so quet va hien (gio Viet Nam):** GD1 chi quet cac tran tu 16:30 hom nay den 04:00 sang hom sau (= 09:30 den 21:00 UTC cung mot ngay UTC, nen Match_ID khong lech). Giao dien chi hien tran trong cua so va tu an tran da bat dau; khong co thanh chon ngay. Ham `scanWindowVn` (src/time.ts) va `scanWindow` (public/lib.js) phai giu giong nhau.
-- **H2H theo cap CLB:** bang `h2h_pairs` (migration 000900). Lan dau gap mot cap, GD1 lay 5 tran tu API-Football roi luu; sau do chi doc CSDL. GD4b them ket qua moi khi tran ket thuc.
-- **xG chua du 6 tran:** van tinh bang cung cong thuc voi so tran dang co (`xg_source = goals_based_partial`, `data_status = [XG IT TRAN - THAM KHAO]`), khong dung cho Tang 1. Giai cup (C1/C2/C3) chua tinh duoc, de trong.
-- **GD2 tren giao dien:** the Tracking dung gia hien tai (cot `*_current`), 3 nut EV / Smart Money / Bay odds. Ke chap va tai/xiu luu san kieu Hong Kong, giao dien hien nguyen.
-

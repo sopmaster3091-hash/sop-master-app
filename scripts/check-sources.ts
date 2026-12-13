@@ -1,0 +1,67 @@
+// Kiem tra nguon du lieu mien phi NGOAI database (khong ghi gi). Chay tu Actions (kiem-tra-nguon) de xem tren may chu that.
+// Tat ca cong chay SONG SONG; cong nao loi chi bao dong cua cong do, khong keo cac cong khac.
+import { LiveScore } from "../src/providers/liveScore.ts";
+import { EspnOdds } from "../src/providers/espnOdds.ts";
+import { matchEvents } from "../src/providers/freeSources.ts";
+import { SportApi } from "../src/providers/sportApi.ts";
+import { seasonStartYearUtc } from "../src/time.ts";
+import type { LeagueCode, NormFixture } from "../src/providers/types.ts";
+
+const e = process.env;
+const now = new Date(), season = seasonStartYearUtc(now);
+const days = [now.toISOString().slice(0, 10), new Date(now.getTime() + 86400000).toISOString().slice(0, 10)];
+const leagues: LeagueCode[] = ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1", "C1", "C2", "C3"];
+const ls = new LiveScore(), espn = new EspnOdds();
+const upcoming: NormFixture[] = [];
+const msg = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+// 1) Lich + keo: moi (giai, ngay) mot tac vu, tat ca chay cung luc (LiveScore va ESPN trong tac vu cung song song)
+async function oneLeagueDay(day: string, lg: LeagueCode): Promise<string> {
+  const [fx, ev] = await Promise.allSettled([ls.fixturesOnDate(lg, season, day), espn.eventsOnUtcDate(lg, day)]);
+  const f = fx.status === "fulfilled" ? fx.value : [], v = ev.status === "fulfilled" ? ev.value : [];
+  for (const x of f) if (x.status === "NS" && new Date(x.kickoffUtc).getTime() > now.getTime()) upcoming.push(x);
+  const m = matchEvents(f, v), books = [...m.values()].filter((x) => x.books.length).length;
+  const ah = [...m.values()].filter((x) => x.books.some((b) => b.ah.length)).length;
+  return `${day} ${lg}: LiveScore ${fx.status === "fulfilled" ? f.length : "LOI " + msg((fx as PromiseRejectedResult).reason)} | ESPN ${ev.status === "fulfilled" ? v.length : "LOI " + msg((ev as PromiseRejectedResult).reason)} | ghep ${m.size} | co keo ${books} (co chap ${ah})`;
+}
+const tasks = days.flatMap((d) => leagues.map((lg) => oneLeagueDay(d, lg)));
+
+// 2) BongdaInfo: in cau truc bang ty le chau Au (de viet bo doc dung dinh dang that)
+async function bongdaInfo(): Promise<string> {
+  const r = await fetch("https://bongdainfox.tv/ty-le-chau-au/", { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "vi-VN,vi;q=0.9" } });
+  const html = await r.text();
+  const cells = (html.match(/name=['"]oddsData['"]/g) ?? []).length;
+  const i = html.indexOf("name='oddsData'") >= 0 ? html.indexOf("name='oddsData'") : html.indexOf('name="oddsData"');
+  const start = i < 0 ? 0 : html.lastIndexOf("<tr", i);
+  const snippet = i < 0 ? "(khong thay o oddsData)" : html.slice(Math.max(0, start), start + 1800).replace(/\s+/g, " ");
+  return `BongdaInfo ty-le-chau-au: HTTP ${r.status}, ${html.length} bytes, ${cells} o oddsData\n   DONG DAU TIEN (de viet bo doc): ${snippet}`;
+}
+
+// 3) SportAPI: lich + H2H
+async function sportApi(): Promise<string> {
+  if (!e.SPORTAPI_KEY) return "SportAPI: bo qua (chua co SPORTAPI_KEY)";
+  const sp = new SportApi(e.SPORTAPI_KEY);
+  const fx = await sp.fixturesOnDate("EPL", season, days[0]);
+  let h = "";
+  if (fx[0]) { const ids = (await sp.teamIdsFor([fx[0].providerFixtureId])).get(fx[0].providerFixtureId)!; const items = await sp.headToHead(ids.home, ids.away, 5); h = ` | H2H ${fx[0].homeName}-${fx[0].awayName}: ${items.length} tran ${JSON.stringify(items.slice(0, 2))}`; }
+  return `SportAPI: ${fx.length} tran EPL ngay ${days[0]}${h} | han muc ${JSON.stringify(sp.quota())}`;
+}
+
+const [rows, bdi, spi] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x))]);
+for (const r of rows) console.log(r.status === "fulfilled" ? r.value : "LOI: " + msg(r.reason));
+console.log(bdi); console.log(spi);
+
+// 4) Doi hinh truoc tran: LiveScore va ESPN hoi cung luc, bao tung cong
+upcoming.sort((a, b) => a.kickoffUtc.localeCompare(b.kickoffUtc));
+const pick = upcoming.slice(0, 8);
+console.log(`--- Doi hinh truoc tran cua ${pick.length} tran chua da sap nhat (moi cong bao rieng)`);
+const lines = await Promise.all(pick.map(async (f) => {
+  const mins = Math.round((new Date(f.kickoffUtc).getTime() - now.getTime()) / 60000);
+  const ev = matchEvents([f], await espn.eventsOnUtcDate(f.leagueCode, f.kickoffUtc.slice(0, 10)).catch(() => [])).get(f.providerFixtureId);
+  const [a, b] = await Promise.allSettled([ls.fixtureDetails([f.providerFixtureId], { lineupsOnly: true }), ev ? espn.lineupFor(f.leagueCode, ev.id, f.homeName, f.awayName) : Promise.resolve(null)]);
+  const la = a.status === "fulfilled" ? a.value[0]?.lineups : null, lb = b.status === "fulfilled" ? b.value : null;
+  const tag = (ok: boolean, st: PromiseSettledResult<unknown>) => (ok ? "DU 11" : st.status === "rejected" ? "LOI " + msg(st.reason) : "chua co");
+  return `${f.homeName} - ${f.awayName} (con ${mins} phut): LiveScore ${tag(!!la, a)} | ESPN ${tag(!!lb, b)}${la ? ` | ${la.home.formation ?? "?"} / ${la.away.formation ?? "?"} vd ${la.home.starters[0].name} #${la.home.starters[0].number}` : ""}`;
+}));
+for (const l of lines) console.log(l);
+console.log("Luot goi: LiveScore", ls.quota().used, "| ESPN", espn.used);

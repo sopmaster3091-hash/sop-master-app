@@ -1,19 +1,21 @@
 // GD1: dong bo lich/ket qua, tinh xac suat Poisson theo ban thang, ghi baseline_scans. Moi so deu co nguon (D1).
+import { fillH2H } from "./h2h.ts";
+import type { H2HReport, H2HSource } from "./h2h.ts";
 import { ClubMatcher } from "../clubMatch.ts";
 import type { ClubRef } from "../clubMatch.ts";
 import { matchIdFromClubIds } from "../../engine/index.ts";
-import { ProviderError } from "../providers/types.ts";
 import type { FixtureProvider, LeagueCode, OddsProvider } from "../providers/types.ts";
-import { fetchFixtures, flushUsage } from "./providers.ts";
-import { toFixtureRow } from "../repo.ts";
-import type { BaselineRow, FixtureRow, Repo } from "../repo.ts";
-import { buildLeagueModel, predictWithModel } from "./strength.ts";
-import type { LeagueModel } from "./strength.ts";
-import { scanWindowVn, utcDateDashed } from "../time.ts";
-import { h2hFor, h2hKey, isSeeded } from "./h2h.ts";
+import { ProviderError } from "../providers/types.ts";
+import type { BaselineRow } from "../repo.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { openingColumns, pickOpeningOdds } from "./openingOdds.ts";
+import { fetchFixtures, flushUsage } from "./providers.ts";
+import { toFixtureRow } from "../repo.ts";
+import type { FixtureRow, Repo } from "../repo.ts";
+import { buildLeagueModel, predictWithModel } from "./strength.ts";
+import type { LeagueModel } from "./strength.ts";
+import { utcDateDashed } from "../time.ts";
 
 export const LEAGUE_NAME: Record<LeagueCode, string> = {
   EPL: "Premier League", LALIGA: "La Liga", SERIE_A: "Serie A", BUNDESLIGA: "Bundesliga", LIGUE_1: "Ligue 1",
@@ -22,32 +24,30 @@ export const LEAGUE_NAME: Record<LeagueCode, string> = {
 export const DOMESTIC: LeagueCode[] = ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1"];
 export const MISSING = "[THIEU DU LIEU - CAN BO SUNG THU CONG]";
 export const OK_STATUS = "[DU LIEU CHUAN]";
-const H2H_LAST = 5;
-export const PARTIAL_STATUS = "[XG IT TRAN - THAM KHAO]";
-export const PARTIAL_XG_SOURCE = "goals_based_partial";
 
 export interface BaselineDeps {
   repo: Repo; providers: FixtureProvider[]; now: Date; leagues: LeagueCode[]; season: string;
   windowHours?: number; minGames?: number;
-  /** Nguon ke (API-Football). Co thi GD1 lay ke mo cua that; khong co thi cot ke de trong (D1). */
+  /** Neu co: lay ke mo cua (1X2, chap, tai/xiu) tu API-Football de hien tren the tran GD1. Khong co thi bo qua buoc nay. */
   odds?: OddsProvider & FixtureProvider; dailyLimit?: number;
+  /** Neu co: dien lich su doi dau (h2h_history) cho the tran. */
+  h2h?: H2HSource;
 }
 export interface BaselineReport {
-  fixturesSynced: number; baselines: number; withProbabilities: number; withH2H: number; h2hFromDb: number; h2hFromApi: number; withPartialXg: number;
-  openingOdds?: { filled: number; missing: number; stoppedEarly: string | null };
+  fixturesSynced: number; baselines: number; withProbabilities: number;
   skipped: { fixture: string; reason: string }[]; providerFailures: string[];
+  openingOdds?: { filled: number; missing: number; stoppedEarly: string | null };
+  h2h?: H2HReport;
 }
 
 export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
   const clubs = await d.repo.loadClubs();
   const matcher = new ClubMatcher(clubs, await d.repo.loadAliases());
   const clubById = new Map<string, ClubRef>(clubs.map((c) => [c.club_id, c]));
-  const report: BaselineReport = { fixturesSynced: 0, baselines: 0, withProbabilities: 0, withH2H: 0, h2hFromDb: 0, h2hFromApi: 0, withPartialXg: 0, skipped: [], providerFailures: [] };
+  const report: BaselineReport = { fixturesSynced: 0, baselines: 0, withProbabilities: 0, skipped: [], providerFailures: [] };
   const unknown = new Map<string, { alias: string; provider: string; league_code: string }>();
   const upcoming: { row: FixtureRow; league: LeagueCode }[] = [];
-  // Chi quet cac tran trong cua so 16:30 den 04:00 sang hom sau (gio Viet Nam), tran da da thi bo. windowHours chi dung cho test.
-  const win = d.windowHours !== undefined ? { fromMs: d.now.getTime(), toMs: d.now.getTime() + d.windowHours * 3600_000 } : scanWindowVn(d.now);
-  const from = Math.max(win.fromMs, d.now.getTime()), to = win.toMs;
+  const to = d.now.getTime() + (d.windowHours ?? 24) * 3600 * 1000;
 
   for (const league of d.leagues) {
     const res = await fetchFixtures(d.providers, league, d.season);
@@ -63,7 +63,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     report.fixturesSynced += rows.length;
     for (const r of rows) {
       const t = new Date(r.kickoff_utc).getTime();
-      if (r.status === "NS" && t >= from && t <= to) upcoming.push({ row: r, league });
+      if (r.status === "NS" && t >= d.now.getTime() && t <= to) upcoming.push({ row: r, league });
     }
   }
   if (unknown.size) await d.repo.addPendingAliases([...unknown.values()]);
@@ -86,40 +86,33 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       home_team: home.club_name, away_team: away.club_name, match_date: utcDateDashed(ko),
     };
     let pred = null;
-    let partial = false;
     if (DOMESTIC.includes(league)) {
       if (!models.has(league)) models.set(league, buildLeagueModel(await d.repo.finishedFixtures(league, d.season)));
       const model = models.get(league);
       pred = model ? predictWithModel(model, row.home_club_id, row.away_club_id, d.minGames) : null;
-      // Chua du so tran theo cong thuc day du: van tinh bang cung cong thuc voi nhung tran dang co, danh dau la tham khao.
-      if (!pred && model) { pred = predictWithModel(model, row.home_club_id, row.away_club_id, 1); partial = pred !== null; }
     }
     if (pred) {
       Object.assign(base, {
         xg_home_baseline: pred.lambdaHome, xg_away_baseline: pred.lambdaAway,
         poisson_home_win_prob: pred.homePct, poisson_draw_prob: pred.drawPct, poisson_away_win_prob: pred.awayPct,
-        xg_source: partial ? PARTIAL_XG_SOURCE : "goals_based", data_status: partial ? PARTIAL_STATUS : OK_STATUS,
+        xg_source: "goals_based", data_status: OK_STATUS,
       });
       report.withProbabilities++;
-      if (partial) report.withPartialXg++;
     } else {
-      // Giai cup can Elo/xG de so sanh khac giai (buoc sau); chua co tran nao de tinh thi de trong. Khong dien so thay the (D1).
+      // C1/C2/C3 can Elo hoac xG de so sanh khac giai; thieu du so tran thi cung de trong. Khong dien so thay the (D1).
       Object.assign(base, { xg_source: null, data_status: MISSING });
-      report.skipped.push({ fixture: label, reason: DOMESTIC.includes(league) ? "chua co tran nao de tinh" : "giai cup can Elo/xG (buoc sau)" });
+      report.skipped.push({ fixture: label, reason: DOMESTIC.includes(league) ? "chua du so tran de tinh" : "giai cup can Elo/xG (buoc sau)" });
     }
     baselineRows.push(base);
   }
-  let budget: ApiBudget | null = null;
-  const fxIds = new Map<string, string>();
   if (d.odds && baselineRows.length) {
     const rep = { filled: 0, missing: 0, stoppedEarly: null as string | null };
-    budget = await ApiBudget.create(d.repo, d.odds, d.now, d.dailyLimit, 0);
+    const budget = await ApiBudget.create(d.repo, d.odds, d.now, d.dailyLimit, 0);
     const loc = new FixtureLocator(d.repo, d.odds, matcher, d.season, budget);
     for (const row of baselineRows) {
       if (rep.stoppedEarly) { rep.missing++; continue; }
       try {
         const fx = await loc.locate(row as unknown as BaselineRow);
-        if (fx) fxIds.set(String(row.match_id), fx.provider_fixture_id);
         const books = fx ? await loc.oddsFor(row as unknown as BaselineRow, fx.provider_fixture_id) : null;
         const o = books ? pickOpeningOdds(books) : null;
         if (o) { Object.assign(row, openingColumns(o, d.now.toISOString())); rep.filled++; } else rep.missing++;
@@ -129,37 +122,15 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       }
     }
     report.openingOdds = rep;
+    await flushUsage(d.repo, [d.odds], d.now);
   }
-  // Lich su doi dau theo cap CLB: da luu thi doc CSDL (khong goi nguon); chua co thi lay 5 tran tu nguon dung mot lan roi luu.
-  const needSeed: Record<string, unknown>[] = [];
-  for (const row of baselineRows) {
-    const rec = await d.repo.getH2H(h2hKey(String(row.match_id)));
-    if (isSeeded(rec)) { if (rec!.items.length) { row.h2h_history = rec!.items; report.h2hFromDb++; } continue; }
-    if (rec?.items.length) row.h2h_history = rec.items;
-    needSeed.push(row);
+  if (d.h2h && baselineRows.length) {
+    try { report.h2h = await fillH2H(baselineRows, d.h2h, d.season); }
+    catch (e) { report.h2h = { filled: 0, missing: baselineRows.length, stoppedEarly: String(e) }; }   // H2H la phan bo sung, khong duoc lam hong GD1
   }
-  if (needSeed.length && d.odds?.teamIdsFor && d.odds.headToHead && budget) {
-    try {
-      const ids = [...new Set(needSeed.map((r) => fxIds.get(String(r.match_id))).filter((x): x is string => !!x))];
-      if (ids.length && budget.left() >= Math.ceil(ids.length / 20) + 1) {
-        const teams = await d.odds.teamIdsFor(ids);
-        for (const row of needSeed) {
-          const tid = teams.get(fxIds.get(String(row.match_id)) ?? "");
-          if (!tid) continue;
-          if (budget.left() < 1) { report.providerFailures.push("het han muc API-Football, cac tran sau chua co H2H"); break; }
-          try {
-            const r = await h2hFor(d.repo, h2hKey(String(row.match_id)), () => d.odds!.headToHead!(tid.home, tid.away, H2H_LAST));
-            if (r.items.length) row.h2h_history = r.items;
-            if (r.fromApi) report.h2hFromApi++;
-          } catch (err) { report.providerFailures.push(`h2h ${String(row.match_title)}: ${(err as Error).message}`); }
-        }
-      } else if (ids.length) report.providerFailures.push("khong du han muc API-Football de lay H2H hom nay");
-    } catch (err) { report.providerFailures.push(`h2h: ${(err as Error).message}`); }
-  }
-  report.withH2H = baselineRows.filter((r) => Array.isArray(r.h2h_history) && r.h2h_history.length > 0).length;
   await d.repo.upsertBaseline(baselineRows);
   await d.repo.logScans(baselineRows.map((b) => ({ match_id: String(b.match_id), stage: "G1", ok: b.data_status === OK_STATUS, note: String(b.data_status) })));
   report.baselines = baselineRows.length;
-  await flushUsage(d.repo, d.odds && !d.providers.includes(d.odds) ? [...d.providers, d.odds] : d.providers, d.now);
+  await flushUsage(d.repo, d.providers, d.now);
   return report;
 }

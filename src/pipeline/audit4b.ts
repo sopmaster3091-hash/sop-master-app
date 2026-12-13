@@ -14,7 +14,6 @@ import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { lambdasOf } from "./tracking.ts";
 import { settleSingles, settleTicket } from "./settlement.ts";
-import { recordResult } from "./h2h.ts";
 import { pkey } from "./squad.ts";
 import { flushUsage } from "./providers.ts";
 
@@ -83,7 +82,6 @@ export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
       const det = details.get(fxOf.get(b.match_id) ?? "");
       if (!det) continue;
       if (det.status !== "FT" || det.goalsHome === null || det.goalsAway === null) { rep.skipped.push({ match: String(b.match_title), reason: "tran chua ket thuc theo nguon" }); continue; }
-      try { await recordResult(d.repo, b, det.goalsHome, det.goalsAway); } catch { /* H2H khong chan kiem toan */ }
       try { await finalize(b, det, audits.get(b.match_id), locks.get(b.match_id), recent, rep, d); }
       catch (e) {
         if (e instanceof ProviderError) throw e;
@@ -116,7 +114,7 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
   const minutes = (det.players ?? []).filter((p) => p.minutes > 0).map((p) => ({
     match_ref: b.match_id, match_date: matchDate, club_id: p.teamName === det.homeName ? cl.home : cl.away, player_id: pkey(p.id), player_name: p.name,
     minutes_played: p.minutes, competition_kind: kindOf(b.league_code), is_starter: p.started, rating: p.rating, pos: p.position, role: roleOf.get(pkey(p.id)) ?? null,
-    fouls: p.fouls, yellow_cards: p.yellow, red_cards: p.red, source: "apifootball",
+    fouls: p.fouls, yellow_cards: p.yellow, red_cards: p.red, source: d.odds.name,
   }));
   if (minutes.length) await d.repo.upsertMinutes(minutes);
 

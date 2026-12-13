@@ -6,7 +6,7 @@ import type { MinuteRow } from "../repo.ts";
 import type { PlayerLine } from "../providers/types.ts";
 
 export type RoleCode = "GK" | "CB" | "FB" | "CM" | "W" | "ST" | "OTHER";
-export interface LineupPlayer { id: string; name: string; pos: string | null; grid: string | null; role: RoleCode }
+export interface LineupPlayer { id: string; name: string; pos: string | null; grid: string | null; number?: number | null; role: RoleCode }
 export const pkey = (providerId: string): string => `af:${providerId}`;
 
 /** Vai trò từ vị trí + ô lưới (hàng:cột) của API-Football. Đây là suy đoán theo sơ đồ: cột biên của hàng hậu vệ = bên cánh, v.v. */
@@ -22,7 +22,7 @@ export function withRoles(players: PlayerLine[]): LineupPlayer[] {
     else if (p.pos === "D") role = g ? (edge ? "FB" : "CB") : "CB";
     else if (p.pos === "M") role = g && size >= 4 && edge ? "W" : "CM";
     else if (p.pos === "F") role = g && size >= 3 && edge ? "W" : "ST";
-    return { id: p.id, name: p.name, pos: p.pos, grid: p.grid, role };
+    return { id: p.id, name: p.name, pos: p.pos, grid: p.grid, number: p.number ?? null, role };
   });
 }
 
