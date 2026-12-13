@@ -5,8 +5,8 @@ name: SOP Master van hanh
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
 #   chay-gd2-gd3       : chay GD2 (quet keo) roi GD3 (doi hinh, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
 #   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 09:00 GMT+7.
-#   probe-nguon        : thu 4 cong du lieu mien phi (ESPN, LiveScore, BongdaInfo), tat ca deu gia van tay TLS Chrome (curl_cffi), chay SONG SONG,
-#                        dung header "stealth" + retry de tranh bi chan dia chi may chu GitHub. Chi chay tay, khong ghi vao database.
+#   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
+# Nguon du lieu: bien repo DATA_SOURCE (Settings > Secrets and variables > Actions > Variables). Mac dinh "free"; dat "apifootball" de dung lai API-Football.
 on:
   workflow_dispatch:
     inputs:
@@ -19,7 +19,7 @@ on:
           - chay-gd1
           - chay-gd2-gd3
           - chay-gd4b
-          - probe-nguon
+          - kiem-tra-nguon
         default: giai-nen-zip
   schedule:
     - cron: "0 23 * * *"
@@ -28,12 +28,6 @@ on:
 
 permissions:
   contents: write
-
-# Header gia lap trinh duyet that (chi dung cho cac job probe-*)
-env:
-  UA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
-  SEC_CH_UA: '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"'
-  ACCEPT_LANG: "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
 
 jobs:
   giai-nen-zip:
@@ -98,6 +92,8 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
 
   chay-gd2-gd3:
     if: (github.event_name == 'schedule' && github.event.schedule == '*/15 8-22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3')
@@ -117,6 +113,8 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
 
   chay-gd4b:
     if: (github.event_name == 'schedule' && github.event.schedule == '0 2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
@@ -136,252 +134,19 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
 
-  probe-espn:
-    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
+  kiem-tra-nguon:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-nguon'
     runs-on: ubuntu-latest
     timeout-minutes: 8
     steps:
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Cai curl_cffi
-        run: pip install curl_cffi
-      - name: Thu ESPN voi van tay TLS Chrome (moi lan 1 ngay)
-        run: |
-          python - <<'PY'
-          from curl_cffi import requests
-          import os, json, re
-          os.makedirs("out", exist_ok=True)
-
-          def pick_session(url, hdr):
-              """Thu lan luot cac van tay TLS Chrome; tra ve phien dau tien nhan 200 (neu khong thi phien dau tien khong bi chan 403/429)."""
-              best = None
-              for imp in ("chrome120", "chrome124", "chrome131"):
-                  try:
-                      s = requests.Session(impersonate=imp)
-                      r = s.get(url, headers=hdr, timeout=25)
-                  except Exception as e:
-                      print(f"[{imp}] loi: {e}")
-                      continue
-                  print(f"[{imp}] HTTP {r.status_code}, {len(r.content)} bytes")
-                  if r.status_code == 200:
-                      return s, r, imp
-                  if best is None and r.status_code not in (403, 429):
-                      best = (s, r, imp)
-                  print("   noi dung:", r.text[:150].replace("\n", " "))
-              return best if best else (None, None, None)
-
-          from datetime import datetime, timezone, timedelta
-          now = datetime.now(timezone.utc)
-          days = [(now + timedelta(days=i)).strftime("%Y%m%d") for i in range(3)]
-          hdr = {
-              "Accept": "application/json, text/plain, */*",
-              "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-              "Origin": "https://www.espn.com",
-              "Referer": "https://www.espn.com/",
-          }
-          base = "https://site.api.espn.com/apis/site/v2/sports/soccer"
-          slugs = ["ger.1", "eng.1", "esp.1", "ita.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf"]
-
-          # ESPN tu choi khoang ngay (dates=A-B tra 400), chi nhan MOT ngay moi lan goi -> lap qua tung ngay.
-          sess, r, imp = pick_session(f"{base}/{slugs[0]}/scoreboard?dates={days[0]}", hdr)
-          if sess is None:
-              print("--> ESPN chan o moi van tay TLS.")
-              raise SystemExit(0)
-          print("--> Dung van tay:", imp)
-
-          first = None
-          for slug in slugs:
-              total = 0
-              for d in days:
-                  r = sess.get(f"{base}/{slug}/scoreboard?dates={d}", headers=hdr, timeout=25)
-                  n = 0
-                  if r.status_code == 200:
-                      open(f"out/espn_{slug}_{d}.json", "w", encoding="utf-8").write(r.text)
-                      evs = r.json().get("events", [])
-                      n = len(evs)
-                      if first is None and evs:
-                          first = (slug, evs[0])
-                  else:
-                      print("   loi:", r.status_code, r.text[:150])
-                  total += n
-                  print(f"ESPN {slug} {d}: HTTP {r.status_code}, so tran = {n}")
-              print(f"   => {slug}: tong {total} tran trong 3 ngay")
-
-          if first:
-              slug, ev = first
-              print(f"--- Tran mau: {slug} / {ev.get('id')} / {ev.get('name')} / {ev.get('date')}")
-              print("odds trong lich:", json.dumps(ev["competitions"][0].get("odds"), ensure_ascii=False)[:600])
-              r = sess.get(f"{base}/{slug}/summary?event={ev['id']}", headers=hdr, timeout=25)
-              open("out/espn_summary.json", "w", encoding="utf-8").write(r.text)
-              print(f"ESPN summary: HTTP {r.status_code}, {len(r.content)} bytes")
-              if r.status_code == 200:
-                  j = r.json()
-                  print("pickcenter:", json.dumps(j.get("pickcenter"), ensure_ascii=False)[:900])
-                  print("odds:", json.dumps(j.get("odds"), ensure_ascii=False)[:600])
-                  print("seasonseries (H2H?):", json.dumps(j.get("seasonseries"), ensure_ascii=False)[:600])
-                  print("lastFiveGames:", json.dumps(j.get("lastFiveGames"), ensure_ascii=False)[:400])
-                  print("rosters:", [((x.get("team") or {}).get("displayName"), x.get("formation"), len(x.get("roster") or [])) for x in (j.get("rosters") or [])])
-                  print("gameInfo:", json.dumps(j.get("gameInfo"), ensure_ascii=False)[:400])
-          else:
-              print("Khong co tran nao trong 3 ngay toi tren cac giai da thu.")
-
-          PY
-      - uses: actions/upload-artifact@v4
-        with: { name: probe-espn, path: out, retention-days: 3 }
-
-  probe-livescore:
-    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Cai curl_cffi
-        run: pip install curl_cffi
-      - name: Thu LiveScore voi van tay TLS Chrome
-        run: |
-          python - <<'PY'
-          from curl_cffi import requests
-          import os, json, re
-          os.makedirs("out", exist_ok=True)
-
-          def pick_session(url, hdr):
-              """Thu lan luot cac van tay TLS Chrome; tra ve phien dau tien nhan 200 (neu khong thi phien dau tien khong bi chan 403/429)."""
-              best = None
-              for imp in ("chrome120", "chrome124", "chrome131"):
-                  try:
-                      s = requests.Session(impersonate=imp)
-                      r = s.get(url, headers=hdr, timeout=25)
-                  except Exception as e:
-                      print(f"[{imp}] loi: {e}")
-                      continue
-                  print(f"[{imp}] HTTP {r.status_code}, {len(r.content)} bytes")
-                  if r.status_code == 200:
-                      return s, r, imp
-                  if best is None and r.status_code not in (403, 429):
-                      best = (s, r, imp)
-                  print("   noi dung:", r.text[:150].replace("\n", " "))
-              return best if best else (None, None, None)
-
-          from datetime import datetime, timezone
-          D = datetime.now(timezone.utc).strftime("%Y%m%d")
-          hdr = {
-              "Accept": "application/json, text/plain, */*",
-              "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-              "Origin": "https://www.livescore.com",
-              "Referer": "https://www.livescore.com/",
-          }
-          API = "https://prod-cdn-public-api.livescore.com/v1/api/app"
-          sess, r, imp = pick_session(f"{API}/date/soccer/{D}/7?countryCode=VN&locale=en&MCC=INT", hdr)
-          if sess is None:
-              print("--> LiveScore chan o moi van tay TLS.")
-              raise SystemExit(0)
-          print("--> Dung van tay:", imp)
-          open("out/ls_day.json", "w", encoding="utf-8").write(r.text)
-          j = r.json()
-          stages = j.get("Stages", [])
-          print(f"LiveScore ngay {D}: {len(r.content)} bytes, so giai = {len(stages)}")
-          st = next((x for x in stages if x.get("Events")), None)
-          if not st:
-              print("Khong co tran nao."); raise SystemExit(0)
-          ev = st["Events"][0]
-          eid = ev.get("Eid")
-          print(f"--- Tran mau: {st.get('Snm')} Eid={eid}")
-          # Cac cong da biet co that: scoreboard, lineups, incidents, statistics, info. Doc ky de lam bo doc GD4b.
-          for ep in ("lineups", "incidents", "statistics", "info"):
-              rr = sess.get(f"{API}/{ep}/soccer/{eid}?locale=en", headers=hdr, timeout=25)
-              open(f"out/ls_{ep}.json", "w", encoding="utf-8").write(rr.text)
-              print(f"LiveScore {ep}: HTTP {rr.status_code}, {len(rr.content)} bytes")
-              if rr.status_code == 200:
-                  jj = rr.json()
-                  print("   cac khoa:", sorted(jj.keys()))
-                  if ep == "statistics":
-                      print("   thong ke doi 1:", json.dumps((jj.get("Stat") or [{}])[0], ensure_ascii=False)[:500])
-                  if ep == "info":
-                      print("   info:", rr.text[:500])
-                  if ep == "incidents":
-                      print("   incidents:", rr.text[:500])
-                  if ep == "lineups":
-                      lu = jj.get("Lu") or []
-                      print("   so doi hinh:", len(lu), "| doi 1 co", len((lu[0].get("Ps") if lu else None) or []), "cau thu | khoa doi:", sorted((lu[0] if lu else {}).keys()))
-          # Thu them ten cong kèo / H2H (doan)
-          for ep in ("odds", "h2h", "head2head", "prematch", "markets", "betting"):
-              rr = sess.get(f"{API}/{ep}/soccer/{eid}?locale=en", headers=hdr, timeout=25)
-              print(f"[doan] LiveScore {ep}: HTTP {rr.status_code}, {len(rr.content)} bytes")
-
-          PY
-      - uses: actions/upload-artifact@v4
-        with: { name: probe-livescore, path: out, retention-days: 3 }
-
-  probe-bongdainfo:
-    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Cai curl_cffi
-        run: pip install curl_cffi
-      - name: Thu BongdaInfo voi van tay TLS Chrome (tim nguon keo)
-        run: |
-          python - <<'PY'
-          from curl_cffi import requests
-          import os, json, re
-          os.makedirs("out", exist_ok=True)
-
-          def pick_session(url, hdr):
-              """Thu lan luot cac van tay TLS Chrome; tra ve phien dau tien nhan 200 (neu khong thi phien dau tien khong bi chan 403/429)."""
-              best = None
-              for imp in ("chrome120", "chrome124", "chrome131"):
-                  try:
-                      s = requests.Session(impersonate=imp)
-                      r = s.get(url, headers=hdr, timeout=25)
-                  except Exception as e:
-                      print(f"[{imp}] loi: {e}")
-                      continue
-                  print(f"[{imp}] HTTP {r.status_code}, {len(r.content)} bytes")
-                  if r.status_code == 200:
-                      return s, r, imp
-                  if best is None and r.status_code not in (403, 429):
-                      best = (s, r, imp)
-                  print("   noi dung:", r.text[:150].replace("\n", " "))
-              return best if best else (None, None, None)
-
-          hdr = {
-              "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-              "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-              "Upgrade-Insecure-Requests": "1",
-          }
-          pages = ["ty-le-keo", "ty-le-chau-au", "soi-keo"]
-          sess, r, imp = pick_session(f"https://bongdainfox.tv/{pages[0]}/", hdr)
-          if sess is None:
-              print("--> BongdaInfo chan o moi van tay TLS.")
-              raise SystemExit(0)
-          print("--> Dung van tay:", imp)
-
-          feeds = set()
-          for pg in pages:
-              r = sess.get(f"https://bongdainfox.tv/{pg}/", headers=hdr, timeout=25)
-              open(f"out/bdi_{pg}.html", "w", encoding="utf-8").write(r.text)
-              print(f"=== {pg}: HTTP {r.status_code}, {len(r.content)} bytes")
-              # Cac nguon du lieu ben ngoai (sda-data.api-score.com/bdif.js ...)
-              for u in re.findall(r"https?://[^\"' <>]*api-score\.com[^\"' <>]*", r.text):
-                  feeds.add(u)
-              # Doan script tham chieu oddsData / oddsType
-              for m in list(re.finditer(r"odds(?:Data|Type_1)", r.text))[:3]:
-                  a = max(0, m.start() - 120)
-                  print("   ngu canh:", re.sub(r"\s+", " ", r.text[a:m.end() + 280]))
-          print("--- Nguon du lieu ben ngoai tim thay:", sorted(feeds))
-
-          # Tai thu tung nguon, xem co phai du lieu keo that khong
-          fh = {"Accept": "*/*", "Accept-Language": hdr["Accept-Language"], "Referer": "https://bongdainfox.tv/", "Origin": "https://bongdainfox.tv"}
-          for k, u in enumerate(sorted(feeds)[:5]):
-              rr = sess.get(u, headers=fh, timeout=25)
-              open(f"out/feed_{k}.txt", "w", encoding="utf-8").write(rr.text)
-              print(f"FEED {u}: HTTP {rr.status_code}, {len(rr.content)} bytes")
-              print("   dau:", re.sub(r"\s+", " ", rr.text[:600]))
-
-          PY
-      - uses: actions/upload-artifact@v4
-        with: { name: probe-bongdainfo, path: out, retention-days: 3 }
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Thu LiveScore, ESPN, SportAPI
+        run: node --experimental-strip-types --no-warnings scripts/check-sources.ts
+        env:
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
