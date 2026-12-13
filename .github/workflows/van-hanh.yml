@@ -5,6 +5,8 @@ name: SOP Master van hanh
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
 #   chay-gd2-gd3       : chay GD2 (quet keo) roi GD3 (doi hinh, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
 #   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 09:00 GMT+7.
+#   probe-nguon        : thu 4 cong du lieu mien phi (ESPN, SofaScore, LiveScore, BongdaInfo) + H2H cua API-Football, chay SONG SONG,
+#                        dung header "stealth" + retry de tranh bi chan dia chi may chu GitHub. Chi chay tay, khong ghi vao database.
 on:
   workflow_dispatch:
     inputs:
@@ -17,6 +19,7 @@ on:
           - chay-gd1
           - chay-gd2-gd3
           - chay-gd4b
+          - probe-nguon
         default: giai-nen-zip
   schedule:
     - cron: "0 23 * * *"
@@ -25,6 +28,12 @@ on:
 
 permissions:
   contents: write
+
+# Header gia lap trinh duyet that (chi dung cho cac job probe-*)
+env:
+  UA: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+  SEC_CH_UA: '"Chromium";v="128", "Not;A=Brand";v="24", "Google Chrome";v="128"'
+  ACCEPT_LANG: "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7"
 
 jobs:
   giai-nen-zip:
@@ -127,3 +136,185 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+
+  probe-espn:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Thu ESPN (stealth headers + retry)
+        run: |
+          mkdir -p out
+          D1=$(date -u +%Y%m%d); D2=$(date -u -d "+2 day" +%Y%m%d)
+          first_slug=""; first_id=""
+          for slug in ger.1 eng.1 esp.1 ita.1 fra.1 uefa.champions uefa.europa uefa.europa.conf; do
+            f="out/espn_${slug}.json"
+            code=$(curl -sS -L -m 30 --compressed --retry 3 --retry-delay 2 --retry-all-errors \
+              -A "$UA" \
+              -H "Accept: application/json, text/plain, */*" \
+              -H "Accept-Language: $ACCEPT_LANG" \
+              -H "Origin: https://www.espn.com" \
+              -H "Referer: https://www.espn.com/" \
+              -H "Sec-Ch-Ua: $SEC_CH_UA" \
+              -H "Sec-Ch-Ua-Mobile: ?0" \
+              -H "Sec-Ch-Ua-Platform: \"Windows\"" \
+              -H "Sec-Fetch-Dest: empty" \
+              -H "Sec-Fetch-Mode: cors" \
+              -H "Sec-Fetch-Site: same-site" \
+              -o "$f" -w "%{http_code}" "https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${D1}-${D2}" || echo "LOI")
+            n=$(jq '.events|length' "$f" 2>/dev/null || echo "?")
+            echo "ESPN ${slug}: HTTP ${code}, so tran=${n}, $(stat -c %s "$f" 2>/dev/null || echo 0) bytes"
+            if [ -z "$first_id" ]; then id=$(jq -r '.events[0].id // empty' "$f" 2>/dev/null); if [ -n "$id" ]; then first_id="$id"; first_slug="$slug"; fi; fi
+            sleep 1
+          done
+          if [ -n "$first_id" ]; then
+            echo "--- Tran mau: ${first_slug} / ${first_id}"
+            jq -c '.events[0] | {name, date, status: .status.type.name, odds: .competitions[0].odds}' "out/espn_${first_slug}.json" || true
+            code=$(curl -sS -L -m 30 --compressed --retry 3 --retry-delay 2 --retry-all-errors \
+              -A "$UA" \
+              -H "Accept: application/json, text/plain, */*" \
+              -H "Accept-Language: $ACCEPT_LANG" \
+              -H "Origin: https://www.espn.com" \
+              -H "Referer: https://www.espn.com/" \
+              -H "Sec-Ch-Ua: $SEC_CH_UA" \
+              -H "Sec-Ch-Ua-Mobile: ?0" \
+              -H "Sec-Ch-Ua-Platform: \"Windows\"" \
+              -o out/espn_summary.json -w "%{http_code}" "https://site.api.espn.com/apis/site/v2/sports/soccer/${first_slug}/summary?event=${first_id}" || echo "LOI")
+            echo "ESPN summary: HTTP ${code}"
+            jq -c 'keys' out/espn_summary.json || true
+            echo "headToHeadGames: $(jq '.headToHeadGames|length' out/espn_summary.json 2>/dev/null || echo '?') | pickcenter/odds: $(jq '(.pickcenter // .odds)|length' out/espn_summary.json 2>/dev/null || echo '?') | lineups(rosters): $(jq '.rosters|length' out/espn_summary.json 2>/dev/null || echo '?')"
+          else
+            echo "Khong tim thay tran nao trong 3 ngay toi tren cac giai da thu."
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-espn, path: out, retention-days: 3 }
+
+  probe-sofascore:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Thu SofaScore (stealth headers + retry)
+        run: |
+          mkdir -p out
+          D=$(date -u +%F)
+          H=(
+            -A "$UA" --compressed --retry 3 --retry-delay 2 --retry-all-errors
+            -H "Accept: application/json, text/plain, */*"
+            -H "Accept-Language: $ACCEPT_LANG"
+            -H "Referer: https://www.sofascore.com/"
+            -H "Origin: https://www.sofascore.com"
+            -H "Sec-Ch-Ua: $SEC_CH_UA"
+            -H "Sec-Ch-Ua-Mobile: ?0"
+            -H "Sec-Ch-Ua-Platform: \"Windows\""
+            -H "Sec-Fetch-Dest: empty"
+            -H "Sec-Fetch-Mode: cors"
+            -H "Sec-Fetch-Site: same-site"
+            -H "Cache-Control: no-cache"
+          )
+          code=$(curl -sS -L -m 30 "${H[@]}" -o out/sofa_events.json -w "%{http_code}" "https://api.sofascore.com/api/v1/sport/football/scheduled-events/${D}" || echo "LOI")
+          echo "SofaScore lich ${D}: HTTP ${code}, so tran=$(jq '.events|length' out/sofa_events.json 2>/dev/null || echo '?')"
+          head -c 300 out/sofa_events.json; echo
+          id=$(jq -r '[.events[]? | select(.status.type=="notstarted")][0].id // empty' out/sofa_events.json 2>/dev/null)
+          if [ -n "$id" ]; then
+            echo "--- Tran mau: $(jq -r --argjson i "$id" '.events[]|select(.id==$i)|"\(.homeTeam.name) - \(.awayTeam.name) (\(.tournament.name))"' out/sofa_events.json)"
+            for ep in "odds/1/all" "h2h/events" "lineups" "h2h"; do
+              f="out/sofa_$(echo $ep | tr '/' '_').json"
+              c=$(curl -sS -L -m 30 "${H[@]}" -o "$f" -w "%{http_code}" "https://api.sofascore.com/api/v1/event/${id}/${ep}" || echo "LOI")
+              echo "SofaScore ${ep}: HTTP ${c}, $(stat -c %s "$f" 2>/dev/null || echo 0) bytes"
+              head -c 300 "$f"; echo
+              sleep 2
+            done
+          else
+            echo "Khong lay duoc danh sach tran de thu tiep (xem HTTP o tren)."
+          fi
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-sofascore, path: out, retention-days: 3 }
+
+  probe-livescore:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Thu LiveScore (stealth headers + retry)
+        run: |
+          mkdir -p out
+          D=$(date -u +%Y%m%d)
+          code=$(curl -sS -L -m 30 --compressed --retry 3 --retry-delay 2 --retry-all-errors \
+            -A "$UA" \
+            -H "Accept: application/json, text/plain, */*" \
+            -H "Accept-Language: $ACCEPT_LANG" \
+            -H "Origin: https://www.livescore.com" \
+            -H "Referer: https://www.livescore.com/" \
+            -H "Sec-Ch-Ua: $SEC_CH_UA" \
+            -H "Sec-Ch-Ua-Mobile: ?0" \
+            -H "Sec-Ch-Ua-Platform: \"Windows\"" \
+            -H "Sec-Fetch-Dest: empty" \
+            -H "Sec-Fetch-Mode: cors" \
+            -H "Sec-Fetch-Site: cross-site" \
+            -o out/ls_day.json -w "%{http_code}" "https://prod-cdn-public-api.livescore.com/v1/api/app/date/soccer/${D}/7?countryCode=VN&locale=en&MCC=INT" || echo "LOI")
+          echo "LiveScore ngay ${D}: HTTP ${code}, $(stat -c %s out/ls_day.json 2>/dev/null || echo 0) bytes"
+          echo "so giai: $(jq '.Stages|length' out/ls_day.json 2>/dev/null || echo '?')"
+          head -c 400 out/ls_day.json; echo
+          jq -c '.Stages[0] | {Snm, Cnm, trandau: (.Events|length), mau: .Events[0]}' out/ls_day.json 2>/dev/null | head -c 700 || true
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-livescore, path: out, retention-days: 3 }
+
+  probe-bongdainfo:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Thu BongdaInfo (stealth headers + retry)
+        run: |
+          mkdir -p out
+          code=$(curl -sS -L -m 30 --compressed --retry 3 --retry-delay 2 --retry-all-errors \
+            -A "$UA" \
+            -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8" \
+            -H "Accept-Language: $ACCEPT_LANG" \
+            -H "Sec-Ch-Ua: $SEC_CH_UA" \
+            -H "Sec-Ch-Ua-Mobile: ?0" \
+            -H "Sec-Ch-Ua-Platform: \"Windows\"" \
+            -H "Sec-Fetch-Dest: document" \
+            -H "Sec-Fetch-Mode: navigate" \
+            -H "Sec-Fetch-Site: none" \
+            -H "Sec-Fetch-User: ?1" \
+            -H "Upgrade-Insecure-Requests: 1" \
+            -o out/bdi_home.html -w "%{http_code}" "https://bongdainfo.com/" || echo "LOI")
+          echo "BongdaInfo trang chu: HTTP ${code}, $(stat -c %s out/bdi_home.html 2>/dev/null || echo 0) bytes"
+          grep -oE '<title>[^<]*</title>' out/bdi_home.html | head -1 || true
+          echo "--- Cac duong dan co chu keo / ty le:"
+          grep -oiE 'href="[^"]*(keo|ty-le|odds|nhan-dinh|lich-thi-dau)[^"]*"' out/bdi_home.html | sort -u | head -25 || true
+          echo "--- Co du lieu JSON nhung san trong trang khong:"
+          grep -c "__NEXT_DATA__\|application/json" out/bdi_home.html || true
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-bongdainfo, path: out, retention-days: 3 }
+
+  probe-apifootball-h2h:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Thu H2H cua API-Football (goi mien phi, 3 luot)
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+        run: |
+          mkdir -p out
+          call() {
+            curl -sS -m 30 --compressed --retry 3 --retry-delay 2 --retry-all-errors \
+              -A "$UA" \
+              -H "Accept: application/json, text/plain, */*" \
+              -H "Accept-Language: $ACCEPT_LANG" \
+              -H "x-apisports-key: ${API_FOOTBALL_KEY}" \
+              -D out/h.txt -o "$2" "$1"
+            echo "$1"
+            echo "  con lai hom nay: $(grep -i 'x-ratelimit-requests-remaining' out/h.txt | tr -d '\r')"
+            echo "  errors: $(jq -c '.errors' "$2")  results: $(jq '.results' "$2")"
+            sleep 2
+          }
+          call "https://v3.football.api-sports.io/fixtures/headtohead?h2h=541-529&last=5" out/h2h.json
+          jq -c '.response[0:2][] | {date: .fixture.date, home: .teams.home.name, away: .teams.away.name, ft: .goals}' out/h2h.json || true
+          call "https://v3.football.api-sports.io/fixtures?league=78&season=2026&next=3" out/fx2026.json
+          call "https://v3.football.api-sports.io/fixtures?league=78&season=2024&next=3" out/fx2024.json
+      - uses: actions/upload-artifact@v4
+        with: { name: probe-apifootball, path: out, retention-days: 3 }
