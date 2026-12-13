@@ -98,6 +98,18 @@ export class SupabaseRepo implements Repo {
   }
   private async upsert(table: string, rows: Record<string, unknown>[], onConflict: string): Promise<void> {
     if (rows.length === 0) return;
+    // PostgREST bao PGRST102 neu cac dong trong mot lan gui co tap cot khac nhau (vd dong co keo mo cua, dong khong).
+    // Gom theo tap cot, moi nhom gui mot lan: giu nguyen y nghia "chi cap nhat cac cot co mat", khong ghi de null.
+    const groups = new Map<string, Record<string, unknown>[]>();
+    for (const row of rows) {
+      const k = Object.keys(row).sort().join(",");
+      const g = groups.get(k);
+      if (g) g.push(row); else groups.set(k, [row]);
+    }
+    if (groups.size > 1) {
+      for (const g of groups.values()) await this.upsert(table, g, onConflict);
+      return;
+    }
     const r = await this.fetchImpl(`${this.url.replace(/\/$/, "")}/rest/v1/${table}?on_conflict=${encodeURIComponent(onConflict)}`, {
       method: "POST", headers: this.h({ prefer: "resolution=merge-duplicates,return=minimal" }), body: JSON.stringify(rows),
     });

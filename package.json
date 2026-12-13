@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --experimental-strip-types --no-warnings --test test/app.test.ts test/pipeline.test.ts test/ui.test.ts test/sql.test.ts test/openingOdds.test.ts test/gd3.test.ts test/gd4.test.ts test/tracking.test.ts test/engine_g3.test.ts test/g3.test.ts test/g4b.test.ts test/freeSources.test.ts test/sportApi.test.ts",
+    "test": "node --experimental-strip-types --no-warnings --test test/app.test.ts test/pipeline.test.ts test/ui.test.ts test/sql.test.ts test/openingOdds.test.ts test/gd3.test.ts test/gd4.test.ts test/tracking.test.ts test/engine_g3.test.ts test/g3.test.ts test/g4b.test.ts test/freeSources.test.ts test/sportApi.test.ts test/regress_g1.test.ts",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {

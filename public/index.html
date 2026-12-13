@@ -18,11 +18,15 @@
   .tile { width:46px; height:46px; border-radius:14px; background:var(--teal); color:#fff; display:flex; align-items:center; justify-content:center; flex:none; }
   .logo { font-size:1.45rem; font-weight:800; letter-spacing:-.01em; line-height:1.1; display:flex; align-items:center; }
   /* Qua bong thay chu "O": duong kinh ~0.8em (anh rong 1.47em x cao 1.36em). Tam qua bong cao hon tam anh 0.27em nen ha xuong de ngang hang voi chu. */
-  .logo .ball { width:1.47em; height:1.36em; margin:0 .02em 0 -.08em; flex:none; overflow:visible; transform:translateY(.27em); }
+  /* Anh 240x222: vong tron bong chiem ~52% chieu rong (tam o 71% ngang, 38% cao). Rong 1.19em => bong ~0.62em, ngang chieu cao chu thuong (p a t e r).
+     margin am keo bong sat chu S (duoi bay ngoai trai de len khoang trong cua S); translateY ha tam bong ngang tam chu thuong. */
+  .logo .ball { width:1.19em; height:1.1em; margin:0 .02em 0 -.27em; flex:none; overflow:visible; transform:translateY(.35em); }
   .season { font-size:.9rem; color:#475569; margin-top:2px; }
 
   .titlebar { padding:18px 16px 4px; max-width:760px; margin:0 auto; }
   .trow { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+  .ctrl { background:#f8fafc; display:flex; gap:8px; padding:0 14px 10px; }
+  .ctrl select { flex:1; min-width:0; padding:8px 10px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:var(--ink); font:inherit; font-size:.85rem; }
   .titlebar h1 { margin:0; font-size:1.3rem; color:#fff; white-space:nowrap; }
   .daynav { display:flex; align-items:center; gap:6px; flex:none; }
   .daynav button { background:var(--card); border:1px solid var(--line); border-radius:10px; padding:4px 9px; color:#fff; font-size:.78rem; min-height:30px; }
@@ -99,6 +103,11 @@
     <div class="season" id="season"></div>
   </div>
 </header>
+<div class="ctrl">
+  <select id="lang" aria-label="Language"></select>
+  <select id="tz" aria-label="Time zone"></select>
+</div>
+
 <section class="titlebar">
   <div class="trow"><h1 id="title"></h1>
     <div class="daynav" id="daynav"><button type="button" id="prev">‹</button><button type="button" id="todaybtn"></button><button type="button" id="next">›</button></div>

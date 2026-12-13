@@ -19,7 +19,8 @@ export function americanToDecimal(v: unknown): number | null {
 interface RawSide { favorite?: boolean; moneyLine?: unknown; spreadOdds?: unknown }
 interface RawOdds { provider?: { name?: string; displayName?: string }; overUnder?: unknown; spread?: unknown; overOdds?: unknown; underOdds?: unknown; homeTeamOdds?: RawSide; awayTeamOdds?: RawSide; drawOdds?: { moneyLine?: unknown } }
 
-export function bookFromEspn(o: RawOdds): BookOdds | null {
+export function bookFromEspn(o: RawOdds | null | undefined): BookOdds | null {
+  if (!o) return null;   // ESPN co luc tra odds: [null]; truoc day gay "Cannot read properties of null (reading 'provider')"
   const rec: BookOdds = { name: o.provider?.displayName ?? o.provider?.name ?? "ESPN", ah: [], ou: [] };
   const h = americanToDecimal(o.homeTeamOdds?.moneyLine), d = americanToDecimal(o.drawOdds?.moneyLine), a = americanToDecimal(o.awayTeamOdds?.moneyLine);
   if (h && d && a) rec.x12 = { home: h, draw: d, away: a };

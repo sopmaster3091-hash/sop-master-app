@@ -1,6 +1,6 @@
 (function () {
   var S = window.SopLib, G3 = window.SopGd3, G4 = window.SopGd4;
-  var VN = "Asia/Ho_Chi_Minh";   // gio hien thi co dinh: Viet Nam (GMT+7)
+  var VN = "Asia/Ho_Chi_Minh";   // ngay van hanh (nut Hom nay, truoc/sau) luon theo Viet Nam (GMT+7); mui gio nguoi dung chon chi doi GIO HIEN THI cua tran
   var $ = function (id) { return document.getElementById(id); };
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
@@ -10,10 +10,16 @@
     var q = ""; try { q = new URLSearchParams(location.search).get("lang") || ""; } catch (e) { q = ""; }
     var ok = function (c) { return S.LANGS.some(function (l) { return l.code === c; }); };
     if (ok(q)) { store.set("sm_lang", q); return q; }
-    var saved = store.get("sm_lang", "vi");
-    return ok(saved) ? saved : "vi";
+    var saved = store.get("sm_lang", "");
+    if (ok(saved)) return saved;
+    var d = S.detectLang(typeof navigator !== "undefined" ? navigator.language : "");
+    return ok(d) ? d : "vi";
   }
-  var state = { lang: pickLang(), tab: 1, day: S.todayVn(), matches: [], parlays: [], status: "loading", errorMsg: "", pins: [] };
+  function pickTz() {
+    var v = store.get("sm_tz", "auto");
+    return S.TIMEZONES.indexOf(v) >= 0 ? v : "auto";
+  }
+  var state = { lang: pickLang(), tz: pickTz(), tab: 1, day: S.todayVn(), matches: [], parlays: [], status: "loading", errorMsg: "", pins: [] };
   try { state.pins = JSON.parse(store.get("sm_pins", "[]")); } catch (e) { state.pins = []; }
   var reqId = 0;
 
@@ -21,8 +27,19 @@
   function isPinned(id) { return state.pins.indexOf(id) >= 0; }
   function ms(iso) { var v = new Date(iso).getTime(); return isNaN(v) ? Infinity : v; }
 
+  function fillControls() {
+    var now = new Date();
+    $("lang").innerHTML = S.LANGS.map(function (l) { return '<option value="' + l.code + '">' + S.escapeHtml(l.short + " · " + l.name) + "</option>"; }).join("");
+    $("lang").value = state.lang;
+    $("tz").innerHTML = S.TIMEZONES.map(function (z) { return '<option value="' + S.escapeHtml(z) + '">' + S.escapeHtml(S.tzOptionLabel(z, state.lang, now)) + "</option>"; }).join("");
+    $("tz").value = state.tz;
+  }
   function applyTexts() {
     document.documentElement.lang = state.lang;
+    $("lang").setAttribute("aria-label", t("langLabel"));
+    $("tz").setAttribute("aria-label", t("tzLabel"));
+    var opts = $("tz").options, now = new Date();
+    for (var i = 0; i < opts.length; i++) opts[i].textContent = S.tzOptionLabel(opts[i].value, state.lang, now);
     $("tile").innerHTML = S.svg("clipboard", 26);
     $("logo").innerHTML = S.logoHtml();
     $("season").textContent = t("season");
@@ -63,9 +80,9 @@
     if (!state.matches.length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("empty")) + "</div>"; return; }
     var make = state.tab === 4 ? G4.auditCardHtml : state.tab === 3 ? G3.lockCardHtml : state.tab === 2 ? S.trackCardHtml : S.cardHtml;
     var html = (state.tab === 4 ? G4.summaryHtml(state.matches, { lang: state.lang }) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
-      return make(m, { lang: state.lang, tz: VN, pinned: isPinned(m.match_id) });
+      return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
-    if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: VN });
+    if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz });
     el.innerHTML = html;
   }
 
@@ -110,7 +127,7 @@
     if ((G3.GATED.indexOf(kind) >= 0 || G4.GATED.indexOf(kind) >= 0) && hooks && typeof hooks.beforeReveal === "function") hooks.beforeReveal(kind, id, go); else go();
   }
   function openModal(kind, id) {
-    var ctx = { lang: state.lang, tz: VN, parlays: state.parlays };
+    var ctx = { lang: state.lang, tz: state.tz, parlays: state.parlays };
     if (G3.KINDS.indexOf(kind) >= 0) {
       var m = state.matches.filter(function (x) { return x.match_id === id; })[0];
       if (!m && kind !== "p3" && kind !== "p4") return;
@@ -143,6 +160,9 @@
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
 
+  $("lang").addEventListener("change", function () { state.lang = this.value; store.set("sm_lang", state.lang); applyTexts(); render(); });
+  $("tz").addEventListener("change", function () { state.tz = this.value; store.set("sm_tz", state.tz); render(); });
+
   $("prev").addEventListener("click", function () { goDay(S.shiftDay(state.day, -1)); });
   $("next").addEventListener("click", function () { goDay(S.shiftDay(state.day, 1)); });
   $("todaybtn").addEventListener("click", function () { goDay(S.todayVn()); });
@@ -150,5 +170,5 @@
   // GD2 doi lien tuc: lam moi am tham moi 60 giay khi dang xem GD1/GD2 va tab dang hien.
   setInterval(function () { if (state.tab <= 4 && !document.hidden && $("modal").hidden) load(true); }, 60000);
 
-  applyTexts(); load(false);
+  fillControls(); applyTexts(); load(false);
 })();
