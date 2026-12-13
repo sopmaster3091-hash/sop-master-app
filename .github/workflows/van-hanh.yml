@@ -5,7 +5,7 @@ name: SOP Master van hanh
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
 #   chay-gd2-gd3       : chay GD2 (quet keo) roi GD3 (doi hinh, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
 #   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 09:00 GMT+7.
-#   probe-nguon        : thu 4 cong du lieu mien phi (ESPN, LiveScore, BongdaInfo, SofaScore), tat ca deu gia van tay TLS Chrome (curl_cffi), chay SONG SONG,
+#   probe-nguon        : thu 4 cong du lieu mien phi (ESPN, LiveScore, BongdaInfo), tat ca deu gia van tay TLS Chrome (curl_cffi), chay SONG SONG,
 #                        dung header "stealth" + retry de tranh bi chan dia chi may chu GitHub. Chi chay tay, khong ghi vao database.
 on:
   workflow_dispatch:
@@ -146,7 +146,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: Cai curl_cffi
         run: pip install curl_cffi
-      - name: Thu ESPN voi van tay TLS Chrome
+      - name: Thu ESPN voi van tay TLS Chrome (moi lan 1 ngay)
         run: |
           python - <<'PY'
           from curl_cffi import requests
@@ -173,7 +173,7 @@ jobs:
 
           from datetime import datetime, timezone, timedelta
           now = datetime.now(timezone.utc)
-          d1 = now.strftime("%Y%m%d"); d2 = (now + timedelta(days=2)).strftime("%Y%m%d")
+          days = [(now + timedelta(days=i)).strftime("%Y%m%d") for i in range(3)]
           hdr = {
               "Accept": "application/json, text/plain, */*",
               "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
@@ -183,7 +183,8 @@ jobs:
           base = "https://site.api.espn.com/apis/site/v2/sports/soccer"
           slugs = ["ger.1", "eng.1", "esp.1", "ita.1", "fra.1", "uefa.champions", "uefa.europa", "uefa.europa.conf"]
 
-          sess, r, imp = pick_session(f"{base}/{slugs[0]}/scoreboard?dates={d1}-{d2}", hdr)
+          # ESPN tu choi khoang ngay (dates=A-B tra 400), chi nhan MOT ngay moi lan goi -> lap qua tung ngay.
+          sess, r, imp = pick_session(f"{base}/{slugs[0]}/scoreboard?dates={days[0]}", hdr)
           if sess is None:
               print("--> ESPN chan o moi van tay TLS.")
               raise SystemExit(0)
@@ -191,34 +192,37 @@ jobs:
 
           first = None
           for slug in slugs:
-              for q in (f"?dates={d1}-{d2}", f"?dates={d1}", ""):
-                  r = sess.get(f"{base}/{slug}/scoreboard{q}", headers=hdr, timeout=25)
-                  print(f"ESPN {slug} [{q or 'khong-tham-so'}]: HTTP {r.status_code}, {len(r.content)} bytes")
+              total = 0
+              for d in days:
+                  r = sess.get(f"{base}/{slug}/scoreboard?dates={d}", headers=hdr, timeout=25)
+                  n = 0
                   if r.status_code == 200:
-                      break
-                  print("   noi dung loi:", r.text[:200].replace("\n", " "))
-              open(f"out/espn_{slug}.json", "w", encoding="utf-8").write(r.text)
-              n = 0
-              if r.status_code == 200:
-                  evs = r.json().get("events", [])
-                  n = len(evs)
-                  if first is None and evs:
-                      first = (slug, evs[0])
-              print("   so tran =", n)
+                      open(f"out/espn_{slug}_{d}.json", "w", encoding="utf-8").write(r.text)
+                      evs = r.json().get("events", [])
+                      n = len(evs)
+                      if first is None and evs:
+                          first = (slug, evs[0])
+                  else:
+                      print("   loi:", r.status_code, r.text[:150])
+                  total += n
+                  print(f"ESPN {slug} {d}: HTTP {r.status_code}, so tran = {n}")
+              print(f"   => {slug}: tong {total} tran trong 3 ngay")
 
           if first:
               slug, ev = first
               print(f"--- Tran mau: {slug} / {ev.get('id')} / {ev.get('name')} / {ev.get('date')}")
-              print("   odds trong lich:", json.dumps(ev["competitions"][0].get("odds"), ensure_ascii=False)[:400])
+              print("odds trong lich:", json.dumps(ev["competitions"][0].get("odds"), ensure_ascii=False)[:600])
               r = sess.get(f"{base}/{slug}/summary?event={ev['id']}", headers=hdr, timeout=25)
               open("out/espn_summary.json", "w", encoding="utf-8").write(r.text)
               print(f"ESPN summary: HTTP {r.status_code}, {len(r.content)} bytes")
               if r.status_code == 200:
                   j = r.json()
-                  print("   cac khoa:", sorted(j.keys()))
-                  print("   headToHeadGames:", len(j.get("headToHeadGames") or []),
-                        "| pickcenter/odds:", len(j.get("pickcenter") or j.get("odds") or []),
-                        "| rosters(doi hinh):", len(j.get("rosters") or []))
+                  print("pickcenter:", json.dumps(j.get("pickcenter"), ensure_ascii=False)[:900])
+                  print("odds:", json.dumps(j.get("odds"), ensure_ascii=False)[:600])
+                  print("seasonseries (H2H?):", json.dumps(j.get("seasonseries"), ensure_ascii=False)[:600])
+                  print("lastFiveGames:", json.dumps(j.get("lastFiveGames"), ensure_ascii=False)[:400])
+                  print("rosters:", [((x.get("team") or {}).get("displayName"), x.get("formation"), len(x.get("roster") or [])) for x in (j.get("rosters") or [])])
+                  print("gameInfo:", json.dumps(j.get("gameInfo"), ensure_ascii=False)[:400])
           else:
               print("Khong co tran nao trong 3 ngay toi tren cac giai da thu.")
 
@@ -275,9 +279,6 @@ jobs:
               raise SystemExit(0)
           print("--> Dung van tay:", imp)
           open("out/ls_day.json", "w", encoding="utf-8").write(r.text)
-          if r.status_code != 200:
-              print("--> Khong phai 200:", r.text[:300]); raise SystemExit(0)
-
           j = r.json()
           stages = j.get("Stages", [])
           print(f"LiveScore ngay {D}: {len(r.content)} bytes, so giai = {len(stages)}")
@@ -285,17 +286,29 @@ jobs:
           if not st:
               print("Khong co tran nao."); raise SystemExit(0)
           ev = st["Events"][0]
-          print("--- Cac khoa cua 1 tran:", sorted(ev.keys()))
-          print("--- Tran mau:", st.get("Snm"), "/", st.get("Cnm"), json.dumps({k: v for k, v in ev.items() if k != "Media"}, ensure_ascii=False)[:900])
-          print("--- Khoa co chu odd trong ca ngay:", sorted(set(re.findall(r'"([A-Za-z]*[Oo]dd[A-Za-z]*)"', r.text)))[:10])
-
           eid = ev.get("Eid")
-          print(f"--- Do cac cong chi tiet cho tran Eid={eid} (ten cong la doan, xem HTTP)")
-          for ep in ("scoreboard", "lineups", "incidents", "statistics", "stats", "h2h", "odds", "info"):
+          print(f"--- Tran mau: {st.get('Snm')} Eid={eid}")
+          # Cac cong da biet co that: scoreboard, lineups, incidents, statistics, info. Doc ky de lam bo doc GD4b.
+          for ep in ("lineups", "incidents", "statistics", "info"):
               rr = sess.get(f"{API}/{ep}/soccer/{eid}?locale=en", headers=hdr, timeout=25)
               open(f"out/ls_{ep}.json", "w", encoding="utf-8").write(rr.text)
               print(f"LiveScore {ep}: HTTP {rr.status_code}, {len(rr.content)} bytes")
-              print("   ", rr.text[:250].replace("\n", " "))
+              if rr.status_code == 200:
+                  jj = rr.json()
+                  print("   cac khoa:", sorted(jj.keys()))
+                  if ep == "statistics":
+                      print("   thong ke doi 1:", json.dumps((jj.get("Stat") or [{}])[0], ensure_ascii=False)[:500])
+                  if ep == "info":
+                      print("   info:", rr.text[:500])
+                  if ep == "incidents":
+                      print("   incidents:", rr.text[:500])
+                  if ep == "lineups":
+                      lu = jj.get("Lu") or []
+                      print("   so doi hinh:", len(lu), "| doi 1 co", len((lu[0].get("Ps") if lu else None) or []), "cau thu | khoa doi:", sorted((lu[0] if lu else {}).keys()))
+          # Thu them ten cong kèo / H2H (doan)
+          for ep in ("odds", "h2h", "head2head", "prematch", "markets", "betting"):
+              rr = sess.get(f"{API}/{ep}/soccer/{eid}?locale=en", headers=hdr, timeout=25)
+              print(f"[doan] LiveScore {ep}: HTTP {rr.status_code}, {len(rr.content)} bytes")
 
           PY
       - uses: actions/upload-artifact@v4
@@ -310,7 +323,7 @@ jobs:
         with: { python-version: "3.12" }
       - name: Cai curl_cffi
         run: pip install curl_cffi
-      - name: Thu BongdaInfo voi van tay TLS Chrome
+      - name: Thu BongdaInfo voi van tay TLS Chrome (tim nguon keo)
         run: |
           python - <<'PY'
           from curl_cffi import requests
@@ -340,91 +353,35 @@ jobs:
               "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
               "Upgrade-Insecure-Requests": "1",
           }
-          pages = ["ty-le-keo", "ty-le-chau-au", "soi-keo", "lich-thi-dau"]
+          pages = ["ty-le-keo", "ty-le-chau-au", "soi-keo"]
           sess, r, imp = pick_session(f"https://bongdainfox.tv/{pages[0]}/", hdr)
           if sess is None:
               print("--> BongdaInfo chan o moi van tay TLS.")
               raise SystemExit(0)
           print("--> Dung van tay:", imp)
+
+          feeds = set()
           for pg in pages:
               r = sess.get(f"https://bongdainfox.tv/{pg}/", headers=hdr, timeout=25)
               open(f"out/bdi_{pg}.html", "w", encoding="utf-8").write(r.text)
-              t = re.search(r"<title>([^<]*)</title>", r.text)
-              print(f"=== {pg}: HTTP {r.status_code}, {len(r.content)} bytes | title: {t.group(1) if t else '?'}")
-              print("so <table>:", r.text.count("<table"), "| so <tr>:", r.text.count("<tr"))
-              apis = sorted(set(re.findall(r'"([^" ]*(?:api|ajax|\.ashx|\.json|odds)[^" ]*)"', r.text)))[:12]
-              print("duong dan du lieu nhung trong trang:", apis)
-              body = re.sub(r"<script[^>]*>.*?</script>", " ", r.text, flags=re.S)
-              body = re.sub(r"<[^>]+>", " ", body)
-              print("doan chu dau:", re.sub(r"\s+", " ", body)[:500])
+              print(f"=== {pg}: HTTP {r.status_code}, {len(r.content)} bytes")
+              # Cac nguon du lieu ben ngoai (sda-data.api-score.com/bdif.js ...)
+              for u in re.findall(r"https?://[^\"' <>]*api-score\.com[^\"' <>]*", r.text):
+                  feeds.add(u)
+              # Doan script tham chieu oddsData / oddsType
+              for m in list(re.finditer(r"odds(?:Data|Type_1)", r.text))[:3]:
+                  a = max(0, m.start() - 120)
+                  print("   ngu canh:", re.sub(r"\s+", " ", r.text[a:m.end() + 280]))
+          print("--- Nguon du lieu ben ngoai tim thay:", sorted(feeds))
+
+          # Tai thu tung nguon, xem co phai du lieu keo that khong
+          fh = {"Accept": "*/*", "Accept-Language": hdr["Accept-Language"], "Referer": "https://bongdainfox.tv/", "Origin": "https://bongdainfox.tv"}
+          for k, u in enumerate(sorted(feeds)[:5]):
+              rr = sess.get(u, headers=fh, timeout=25)
+              open(f"out/feed_{k}.txt", "w", encoding="utf-8").write(rr.text)
+              print(f"FEED {u}: HTTP {rr.status_code}, {len(rr.content)} bytes")
+              print("   dau:", re.sub(r"\s+", " ", rr.text[:600]))
 
           PY
       - uses: actions/upload-artifact@v4
         with: { name: probe-bongdainfo, path: out, retention-days: 3 }
-
-  probe-sofascore-tls:
-    if: github.event_name == 'workflow_dispatch' && inputs.task == 'probe-nguon'
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/setup-python@v5
-        with: { python-version: "3.12" }
-      - name: Cai curl_cffi
-        run: pip install curl_cffi
-      - name: Thu SofaScore voi van tay TLS Chrome (JA3/JA4) - tran mau, kèo, H2H, doi hinh
-        run: |
-          mkdir -p out
-          python - <<'PY'
-          from curl_cffi import requests
-          from datetime import datetime, timezone
-          import json, os
-
-          today = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-          base = "https://api.sofascore.com/api/v1"
-          # Khong ghi de User-Agent / Sec-Ch-Ua: impersonate tu gan bo header khop voi van tay TLS cua phien ban Chrome do.
-          hdr = {
-              "Accept": "application/json, text/plain, */*",
-              "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-              "Referer": "https://www.sofascore.com/",
-              "Origin": "https://www.sofascore.com",
-              "Cache-Control": "no-cache",
-          }
-
-          sess, res = None, None
-          for imp in ("chrome120", "chrome124", "chrome131"):
-              try:
-                  s = requests.Session(impersonate=imp)
-                  r = s.get(f"{base}/sport/football/scheduled-events/{today}", headers=hdr, timeout=20)
-              except Exception as e:
-                  print(f"[{imp}] loi: {e}")
-                  continue
-              print(f"[{imp}] HTTP {r.status_code}, {len(r.content)} bytes")
-              if r.status_code == 200:
-                  sess, res = s, r
-                  break
-              print("   noi dung:", r.text[:200])
-
-          if res is None:
-              print("--> Bi chan o moi van tay TLS (SofaScore chan dia chi may chu GitHub).")
-              raise SystemExit(0)
-
-          open("out/sofa_events.json", "w", encoding="utf-8").write(res.text)
-          events = res.json().get("events", [])
-          print(f"--> Thanh cong! Tim thay {len(events)} tran dau ngay {today}.")
-
-          ev = next((e for e in events if e.get("status", {}).get("type") == "notstarted"), None)
-          if not ev:
-              print("Khong co tran chua da de thu tiep.")
-              raise SystemExit(0)
-          eid = ev["id"]
-          print(f"--- Tran mau: {ev['homeTeam']['name']} - {ev['awayTeam']['name']} ({ev['tournament']['name']}) id={eid}")
-
-          for ep in ("odds/1/all", "h2h/events", "h2h", "lineups"):
-              r = sess.get(f"{base}/event/{eid}/{ep}", headers=hdr, timeout=20)
-              fn = "out/sofa_" + ep.replace("/", "_") + ".json"
-              open(fn, "w", encoding="utf-8").write(r.text)
-              print(f"SofaScore {ep}: HTTP {r.status_code}, {len(r.content)} bytes")
-              print("   ", r.text[:300].replace("\n", " "))
-          PY
-      - uses: actions/upload-artifact@v4
-        with: { name: probe-sofascore, path: out, retention-days: 3 }
