@@ -6,7 +6,7 @@ import { LiveScore } from "../src/providers/liveScore.ts";
 import { EspnOdds } from "../src/providers/espnOdds.ts";
 import { matchEvents } from "../src/providers/freeSources.ts";
 import { BONGDAINFO_URL, BongdaInfo, ODDS_PAGE_PATHS, parseBongdaInfoHtml, parseBongdaMatchPage } from "../src/providers/bongdaInfo.ts";
-import { probeBfFeeds } from "../src/providers/bongdaFeed.ts";
+import { loadFeedEvents, probeBfFeeds } from "../src/providers/bongdaFeed.ts";
 import { SportApi } from "../src/providers/sportApi.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
 import type { LeagueCode, NormFixture } from "../src/providers/types.ts";
@@ -78,6 +78,15 @@ async function bongdaInfo(): Promise<string> {
     const hrefs = [...new Set([...html.matchAll(/href=['"]([^'"#]*(?:ty-le|odds?|lich|ket-qua|date|ngay)[^'"]*)['"]/gi)].map((m) => m[1]))].slice(0, 14);
     lines.push(`   (a) so dong tran trong trang: ${(html.match(/<tr[^>]*id=['"]tr_\d+['"]/g) ?? []).length}; link loc/ngay: ${hrefs.join(" , ") || "(khong thay)"}`);
   }
+  try {   // Kenh feed that: ghep voi LiveScore + thong ke ten giai cua cac tran co keo
+    const fe = await loadFeedEvents(fetch, new URL(BONGDAINFO_URL).origin, 0);
+    const m = matchEvents(allFx, fe);
+    lines.push(`   (feed) ${fe.length} tran co keo (kickoff ${fe.map((e) => e.kickoffUtc).sort()[0] ?? "?"} .. ${fe.map((e) => e.kickoffUtc).sort().at(-1) ?? "?"}); GHEP DUOC ${m.size}/${allFx.length} tran LiveScore`);
+    for (const [k, ev] of [...m.entries()].slice(0, 4)) { const f = allFx.find((x) => x.providerFixtureId === k)!; lines.push(`   (feed) ghep ${f.homeName}-${f.awayName} <-> ${ev.homeName}-${ev.awayName} [${ev.leagueId}:${ev.leagueLabel}] ${JSON.stringify(ev.books[0])}`); }
+    const byLg = new Map<string, number>(); for (const e of fe) byLg.set(`${e.leagueId}:${e.leagueLabel}`, (byLg.get(`${e.leagueId}:${e.leagueLabel}`) ?? 0) + 1);
+    lines.push(`   (feed) giai cua cac tran co keo: ${[...byLg.entries()].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, n]) => `${k} x${n}`).join(" ; ")}`);
+    lines.push(`   (feed) tran co keo (10 dau): ${fe.slice(0, 10).map((e) => `${e.homeName}-${e.awayName} ${e.kickoffUtc.slice(5, 16)}`).join(" ; ")}`);
+  } catch (x) { lines.push(`   (feed) LOI ${msg(x)}`); }
   sample ??= parseBongdaInfoHtml(html, 0)[0] ?? null;
   if (!sample) return lines.join("\n") + "\n   (b) khong co tran de thu trang chi tiet";
   const feed = new BongdaInfo(fetch);
