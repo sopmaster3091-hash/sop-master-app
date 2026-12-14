@@ -9,14 +9,19 @@ import { SportApi } from "../providers/sportApi.ts";
 import type { FixtureProvider, OddsProvider } from "../providers/types.ts";
 import type { H2HSource } from "./h2h.ts";
 
-export interface SourceEnv { DATA_SOURCE?: string; API_FOOTBALL_KEY?: string; SPORTAPI_KEY?: string; API_FOOTBALL_DAILY_LIMIT?: string; BONGDAINFO?: string }
+export interface SourceEnv { DATA_SOURCE?: string; API_FOOTBALL_KEY?: string; SPORTAPI_KEY?: string; API_FOOTBALL_DAILY_LIMIT?: string; BONGDAINFO?: string; BONGDAINFO_UTC_OFFSET?: string }
 export type Source = OddsProvider & FixtureProvider;
 
 export const isFree = (e: SourceEnv): boolean => (e.DATA_SOURCE ?? "").trim().toLowerCase() === "free";
 
 /** GD1 (keo mo cua), GD2, GD3: lich + doi hinh + keo. Moi giai doan tao ban rieng de ghi dung so luot. */
+/** BongdaInfo (kèo + lich phu): BAT mac dinh, tat bang BONGDAINFO=0. Gio showtime la UTC (BONGDAINFO_UTC_OFFSET chi de chinh neu trang doi). */
+export function bongdaFeed(e: SourceEnv, fetchImpl: typeof fetch = fetch): BongdaInfo | null {
+  return e.BONGDAINFO === "0" ? null : new BongdaInfo(fetchImpl, undefined, undefined, Number(e.BONGDAINFO_UTC_OFFSET) || 0);
+}
+
 export function liveSource(e: SourceEnv, fetchImpl?: typeof fetch): Source | null {
-  if (isFree(e)) return new FreeSources(new LiveScore(fetchImpl), new EspnOdds(fetchImpl), e.BONGDAINFO === "1" ? [new BongdaInfo(fetchImpl)] : []);   // BONGDAINFO=1 bat cong thu hai (mac dinh tat vi chua doi chieu HTML that)
+  if (isFree(e)) { const bd = bongdaFeed(e, fetchImpl); return new FreeSources(new LiveScore(fetchImpl), new EspnOdds(fetchImpl), bd ? [bd] : []); }
   return e.API_FOOTBALL_KEY ? new ApiFootball(e.API_FOOTBALL_KEY, fetchImpl) : null;
 }
 /** GD4b: ket qua, su kien, phut thi dau, xG. */

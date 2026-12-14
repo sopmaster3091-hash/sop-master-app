@@ -22,7 +22,8 @@ test("chuan hoa ten: bo hau to, dau, 'FC', 'de', ky tu dac biet", () => {
 });
 
 test("ghep CLB: ten kieu nha cung cap ve dung club_id; mo ho thi tra null", () => {
-  const m = new ClubMatcher(CLUBS);
+  // Ten khac ten chuan (Olympique de Marseille...) di qua bang team_aliases; ten thua token khong con duoc doan (xem aliases.test.ts).
+  const m = new ClubMatcher(CLUBS, { "Olympique de Marseille": "marseille" });
   const cases: [string, string, string | null][] = [
     ["Manchester United FC", "EPL", "manchester-united"], ["Man United", "EPL", "manchester-united"],
     ["Brighton & Hove Albion FC", "EPL", "brighton-hove-albion"], ["Tottenham Hotspur FC", "EPL", "tottenham-hotspur"],

@@ -3,6 +3,7 @@
 import { LiveScore } from "../src/providers/liveScore.ts";
 import { EspnOdds } from "../src/providers/espnOdds.ts";
 import { matchEvents } from "../src/providers/freeSources.ts";
+import { BONGDAINFO_URL, BongdaInfo, ODDS_PAGE_PATHS, parseBongdaInfoHtml, parseBongdaMatchPage } from "../src/providers/bongdaInfo.ts";
 import { SportApi } from "../src/providers/sportApi.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
 import type { LeagueCode, NormFixture } from "../src/providers/types.ts";
@@ -12,13 +13,14 @@ const now = new Date(), season = seasonStartYearUtc(now);
 const days = [now.toISOString().slice(0, 10), new Date(now.getTime() + 86400000).toISOString().slice(0, 10)];
 const leagues: LeagueCode[] = ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1", "C1", "C2", "C3"];
 const ls = new LiveScore(), espn = new EspnOdds();
-const upcoming: NormFixture[] = [];
+const upcoming: NormFixture[] = [], allFx: NormFixture[] = [];
 const msg = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
 // 1) Lich + keo: moi (giai, ngay) mot tac vu, tat ca chay cung luc (LiveScore va ESPN trong tac vu cung song song)
 async function oneLeagueDay(day: string, lg: LeagueCode): Promise<string> {
   const [fx, ev] = await Promise.allSettled([ls.fixturesOnDate(lg, season, day), espn.eventsOnUtcDate(lg, day)]);
   const f = fx.status === "fulfilled" ? fx.value : [], v = ev.status === "fulfilled" ? ev.value : [];
+  allFx.push(...f);
   for (const x of f) if (x.status === "NS" && new Date(x.kickoffUtc).getTime() > now.getTime()) upcoming.push(x);
   const m = matchEvents(f, v), books = [...m.values()].filter((x) => x.books.length).length;
   const ah = [...m.values()].filter((x) => x.books.some((b) => b.ah.length)).length;
@@ -26,15 +28,34 @@ async function oneLeagueDay(day: string, lg: LeagueCode): Promise<string> {
 }
 const tasks = days.flatMap((d) => leagues.map((lg) => oneLeagueDay(d, lg)));
 
-// 2) BongdaInfo: in cau truc bang ty le chau Au (de viet bo doc dung dinh dang that)
+// 2) BongdaInfo: (a) danh sach 1X2 + doi chieu gio voi LiveScore, (b) trang chi tiet SBOBET (chap, tai/xiu) cua tran dau tien ghep duoc
 async function bongdaInfo(): Promise<string> {
-  const r = await fetch("https://bongdainfox.tv/ty-le-chau-au/", { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "vi-VN,vi;q=0.9" } });
+  await Promise.allSettled(tasks);   // can danh sach tran LiveScore (allFx) de doi chieu
+  const H = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "vi-VN,vi;q=0.9" };
+  const r = await fetch(BONGDAINFO_URL, { headers: H });
   const html = await r.text();
-  const cells = (html.match(/name=['"]oddsData['"]/g) ?? []).length;
-  const i = html.indexOf("name='oddsData'") >= 0 ? html.indexOf("name='oddsData'") : html.indexOf('name="oddsData"');
-  const start = i < 0 ? 0 : html.lastIndexOf("<tr", i);
-  const snippet = i < 0 ? "(khong thay o oddsData)" : html.slice(Math.max(0, start), start + 1800).replace(/\s+/g, " ");
-  return `BongdaInfo ty-le-chau-au: HTTP ${r.status}, ${html.length} bytes, ${cells} o oddsData\n   DONG DAU TIEN (de viet bo doc): ${snippet}`;
+  const lines = [`BongdaInfo ty-le-chau-au: HTTP ${r.status}, ${html.length} bytes, ${(html.match(/name=['"]oddsData['"]/g) ?? []).length} o oddsData; ${allFx.length} tran LiveScore cua 8 giai de doi chieu`];
+  let sample: { id: string } | null = null;
+  for (const off of [0, 7]) {
+    const ev = parseBongdaInfoHtml(html, off), m = matchEvents(allFx, ev);
+    lines.push(`   (a) showtime = UTC+${off}: doc ${ev.length} tran, GHEP DUOC ${m.size}/${allFx.length} tran LiveScore` + (m.size ? ` (vd ${[...m.keys()].slice(0, 2).map((k) => { const f = allFx.find((x) => x.providerFixtureId === k)!; return `${f.homeName}-${f.awayName}`; }).join("; ")})` : ""));
+    if (off === 0 && m.size) sample = [...m.values()][0];
+  }
+  sample ??= parseBongdaInfoHtml(html, 0)[0] ?? null;
+  if (!sample) return lines.join("\n") + "\n   (b) khong co tran de thu trang chi tiet";
+  const feed = new BongdaInfo(fetch);
+  const id = sample.id.replace("bdi:", "");
+  for (const p of ODDS_PAGE_PATHS) {
+    const url = `https://bongdainfox.tv/match/${p}-${id}/`;
+    const rr = await fetch(url, { headers: H });
+    const t = await rr.text();
+    const b = rr.ok ? parseBongdaMatchPage(t) : null;
+    lines.push(`   (b) ${url} -> HTTP ${rr.status}, ${t.length} bytes, ${b ? `DOC DUOC: chap ${JSON.stringify(b.ah[0] ?? null)} | tai/xiu ${JSON.stringify(b.ou[0] ?? null)} | 1X2 ${JSON.stringify(b.x12 ?? null)}` : "chua doc duoc"}`);
+    if (rr.ok && !b) { const i = t.search(/HDP/i); lines.push(`      DOAN QUANH 'HDP': ${(i < 0 ? t.slice(0, 600) : t.slice(Math.max(0, i - 200), i + 900)).replace(/\s+/g, " ")}`); }
+    if (b) break;
+  }
+  void feed;
+  return lines.join("\n");
 }
 
 // 3) SportAPI: lich + H2H

@@ -1,7 +1,7 @@
 // Dinh dang chuan hoa, doc lap voi nha cung cap du lieu.
 export type LeagueCode = "EPL" | "LALIGA" | "SERIE_A" | "BUNDESLIGA" | "LIGUE_1" | "C1" | "C2" | "C3";
 export type FixtureStatus = "NS" | "LIVE" | "FT" | "PST" | "CANC";
-export type ProviderName = "apifootball" | "footballdata" | "livescore" | "sportapi";
+export type ProviderName = "apifootball" | "footballdata" | "livescore" | "sportapi" | "espn" | "bongdainfo";
 
 export interface NormFixture {
   provider: ProviderName;

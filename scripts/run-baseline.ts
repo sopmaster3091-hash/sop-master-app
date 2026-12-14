@@ -4,7 +4,7 @@ import { SupabaseRepo } from "../src/repo.ts";
 import { buildProviders } from "../src/pipeline/providers.ts";
 import { runBaseline } from "../src/pipeline/baseline.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
-import { dailyLimitOf, h2hSource, liveSource } from "../src/pipeline/sources.ts";
+import { bongdaFeed, dailyLimitOf, h2hSource, liveSource } from "../src/pipeline/sources.ts";
 import { DEFAULT_LEAGUES } from "../src/leagues.ts";
 import type { LeagueCode } from "../src/providers/types.ts";
 
@@ -18,7 +18,8 @@ const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 // Ke mo cua (1X2, chap, tai/xiu) cho the tran GD1: nguon free (ESPN) hoac API-Football neu co khoa. Lich su doi dau tu SportAPI neu co SPORTAPI_KEY.
 const odds = liveSource(e) ?? undefined;
 const h2h = h2hSource(e);
-const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, dailyLimit: dailyLimitOf(e, 5000) });
+const extraSchedule = bongdaFeed(e) ?? undefined;   // BONGDAINFO=1: them lich/kèo tu BongdaInfo
+const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, extraSchedule, dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
 if (report.baselines === 0 && report.providerFailures.length > 0) {
   console.error("Khong ghi duoc tran nao va co loi nguon du lieu.");

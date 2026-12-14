@@ -19,7 +19,11 @@ export function matchEvents(fixtures: NormFixture[], events: EspnEvent[]): Map<s
 }
 
 /** Mot cong keo: tra cac tran trong ngay UTC kem keo. ESPN la cong dau tien; them cong moi (vd BongdaInfo) chi can cai dat giao dien nay. */
-export interface OddsFeed { readonly name: string; eventsOnUtcDate(league: LeagueCode, dateUtc: string): Promise<EspnEvent[]> }
+export interface OddsFeed {
+  readonly name: string; eventsOnUtcDate(league: LeagueCode, dateUtc: string): Promise<EspnEvent[]>;
+  /** Tuy chon: kèo day du (chap, tai/xiu) cua MOT tran da ghep; khong co thi dung ev.books. */
+  detail?(ev: EspnEvent): Promise<BookOdds[]>;
+}
 
 /** Chay tat ca cong SONG SONG; cong loi (ProviderError) bi bo qua, khong keo cac cong khac. Loi lap trinh (khac ProviderError) van nem ra. */
 async function settle<T>(jobs: Promise<T>[]): Promise<T[]> {
@@ -36,12 +40,31 @@ const mergeBooks = (lists: BookOdds[][]): BookOdds[] => { const seen = new Set<s
 export class FreeSources implements FixtureProvider, OddsProvider {
   readonly name = "livescore" as const;
   private ls: LiveScore; private espn: EspnOdds; private feeds: OddsFeed[];
-  constructor(ls: LiveScore, espn: EspnOdds, extraFeeds: OddsFeed[] = []) { this.ls = ls; this.espn = espn; this.feeds = [espn, ...extraFeeds]; }
+  private now: () => number;
+  constructor(ls: LiveScore, espn: EspnOdds, extraFeeds: OddsFeed[] = [], now: () => number = Date.now) { this.ls = ls; this.espn = espn; this.feeds = [espn, ...extraFeeds]; this.now = now; }
+
+  private async booksOf(feed: OddsFeed, ev: EspnEvent | undefined): Promise<BookOdds[]> {
+    if (!ev) return [];
+    if (!feed.detail) return ev.books;
+    const d = await feed.detail(ev).catch((e) => { if (e instanceof ProviderError) return [] as BookOdds[]; throw e; });
+    return d.length ? d : ev.books;
+  }
 
   covers(_league: LeagueCode): boolean { return true; }
   quota(): QuotaState { return { remaining: null, limit: null, used: this.ls.quota().used + this.espn.used }; }
   async fixturesForSeason(): Promise<NormFixture[]> { throw new ProviderError("livescore", "shape", "khong co lich ca mua; chi lay theo ngay"); }
-  fixturesOnDate(league: LeagueCode, season: string, dateUtc: string): Promise<NormFixture[]> { return this.ls.fixturesOnDate(league, season, dateUtc); }
+  /** Lich theo ngay UTC: LiveScore va ESPN SONG SONG, gop lai (tran chi ESPN co thi them vao, id "espn:..."). Mot nguon loi thi dung nguon con lai. */
+  async fixturesOnDate(league: LeagueCode, season: string, dateUtc: string): Promise<NormFixture[]> {
+    const [lsr, esr] = await Promise.allSettled([this.ls.fixturesOnDate(league, season, dateUtc), this.espn.eventsOnUtcDate(league, dateUtc)]);
+    for (const r of [lsr, esr]) if (r.status === "rejected" && !(r.reason instanceof ProviderError)) throw r.reason;
+    if (lsr.status === "rejected" && esr.status === "rejected") throw lsr.reason;
+    const base = lsr.status === "fulfilled" ? lsr.value : [];
+    if (esr.status !== "fulfilled") return base;
+    const used = new Set([...matchEvents(base, esr.value).values()].map((e) => e.id));
+    const extra: NormFixture[] = esr.value.filter((e) => !used.has(e.id) && new Date(e.kickoffUtc).getTime() >= this.now())
+      .map((e) => ({ provider: "espn" as const, providerFixtureId: `espn:${e.id}`, leagueCode: league, season, kickoffUtc: e.kickoffUtc, status: "NS" as const, homeName: e.homeName, awayName: e.awayName, goalsHome: null, goalsAway: null }));
+    return [...base, ...extra];
+  }
 
   /** Lich LiveScore va moi cong keo chay song song; kèo cua tung tran gom tu moi cong ghep duoc (nhieu nha cai hon -> dong thuan keo manh hon). */
   async oddsForLeagueDate(league: LeagueCode, season: string, dateUtc: string): Promise<Map<string, BookOdds[]>> {
@@ -49,17 +72,17 @@ export class FreeSources implements FixtureProvider, OddsProvider {
     const out = new Map<string, BookOdds[]>();
     if (!fx.length) return out;
     const per = feedEvents.map((evs) => matchEvents(fx, evs));
-    for (const f of fx) {
-      const books = mergeBooks(per.map((m) => m.get(f.providerFixtureId)?.books ?? []));
+    await Promise.all(fx.map(async (f) => {
+      const books = mergeBooks(await Promise.all(per.map((m, i) => this.booksOf(this.feeds[i], m.get(f.providerFixtureId)))));
       if (books.length) out.set(f.providerFixtureId, books);
-    }
+    }));
     return out;
   }
 
   async oddsForFixture(providerFixtureId: string): Promise<BookOdds[]> {
     const f = this.ls.known(providerFixtureId);
     if (!f) return [];
-    const lists = await settle(this.feeds.map(async (feed) => matchEvents([f], await feed.eventsOnUtcDate(f.leagueCode, f.kickoffUtc.slice(0, 10))).get(providerFixtureId)?.books ?? []));
+    const lists = await settle(this.feeds.map(async (feed) => this.booksOf(feed, matchEvents([f], await feed.eventsOnUtcDate(f.leagueCode, f.kickoffUtc.slice(0, 10))).get(providerFixtureId))));
     return mergeBooks(lists);
   }
 

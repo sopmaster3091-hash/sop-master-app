@@ -66,7 +66,10 @@ export class ClubMatcher {
       this.byId.set(c.club_id, c);
       this.exact.set(normalizeName(c.club_name).join(" "), c.club_id);
     }
-    this.aliases = { ...BASE_ALIASES, ...aliases };
+    // Bang team_aliases (Supabase) co the ghi ten tho ("RCD Espanyol de Barcelona"): chuan hoa khoa giong ten nha cung cap truoc khi tra.
+    const fromDb: Record<string, string> = {};
+    for (const [k, v] of Object.entries(aliases)) fromDb[normalizeName(k).join(" ")] = v;
+    this.aliases = { ...BASE_ALIASES, ...fromDb };
   }
 
   /** leagueCode dung de thu hep ung vien (competition_tags chua ma giai). */
@@ -95,7 +98,9 @@ export class ClubMatcher {
       const ct = normalizeName(c.club_name);
       if (ct.length === 0) return false;
       const cs = new Set(ct);
-      const oursInTheirs = ct.every((t) => set.has(t)) && ct.some((t) => t.length >= 4);
+      // KHONG doan: ten nguon thua token so voi ten chuan (vd "Barcelona B", "Real Madrid Castilla", "Chelsea Women", "Paris Zorro") la doi khac => khong ghep.
+      // Ten hop le khac ten chuan (Man City, Olympique Lyonnais, ...) di qua bang team_aliases (supabase/migrations/...team_aliases_sources.sql).
+      const oursInTheirs = ct.every((t) => set.has(t)) && ct.some((t) => t.length >= 4) && toks.every((t) => cs.has(t));
       const theirsInOurs = toks.every((t) => cs.has(t)) && toks.some((t) => t.length >= 3 && !GENERIC.has(t));
       return oursInTheirs || theirsInOurs;
     });

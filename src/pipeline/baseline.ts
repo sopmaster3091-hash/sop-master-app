@@ -4,7 +4,10 @@ import type { H2HReport, H2HSource } from "./h2h.ts";
 import { ClubMatcher } from "../clubMatch.ts";
 import type { ClubRef } from "../clubMatch.ts";
 import { matchIdFromClubIds } from "../../engine/index.ts";
-import type { FixtureProvider, LeagueCode, OddsProvider } from "../providers/types.ts";
+import type { FixtureProvider, LeagueCode, NormFixture, OddsProvider } from "../providers/types.ts";
+import type { OddsFeed } from "../providers/freeSources.ts";
+import type { EspnEvent } from "../providers/espnOdds.ts";
+import { normalizeName } from "../clubMatch.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { BaselineRow } from "../repo.ts";
 import { ApiBudget } from "./apiBudget.ts";
@@ -32,12 +35,28 @@ export interface BaselineDeps {
   odds?: OddsProvider & FixtureProvider; dailyLimit?: number;
   /** Neu co: dien lich su doi dau (h2h_history) cho the tran. */
   h2h?: H2HSource;
+  /** Nguon lich/kèo phu theo ngay UTC khong chia giai (BongdaInfo): chi dung lap cho trong khi cac nguon khac thieu tran, giai duoc suy tu CLB. */
+  extraSchedule?: OddsFeed;
 }
 export interface BaselineReport {
   fixturesSynced: number; baselines: number; withProbabilities: number;
   skipped: { fixture: string; reason: string }[]; providerFailures: string[];
   openingOdds?: { filled: number; missing: number; stoppedEarly: string | null };
   h2h?: H2HReport;
+}
+
+/** Bo tran trung giua cac nguon: cung cap CLB (hoac cung cap ten khi chua ghep duoc) va gio da lech <= 3 gio. Giu ban dau tien (uu tien nguon xep truoc). */
+export function dedupeFixtureRows(rows: FixtureRow[]): FixtureRow[] {
+  const key = (r: FixtureRow): string => r.home_club_id && r.away_club_id ? `${r.home_club_id}|${r.away_club_id}` : `n:${normalizeName(r.home_name).join(" ")}|${normalizeName(r.away_name).join(" ")}`;
+  const seen = new Map<string, number[]>();
+  const out: FixtureRow[] = [];
+  for (const r of rows) {
+    const k = key(r), t = new Date(r.kickoff_utc).getTime();
+    if ((seen.get(k) ?? []).some((x) => Math.abs(x - t) <= 3 * 3600_000)) continue;
+    seen.set(k, [...(seen.get(k) ?? []), t]);
+    out.push(r);
+  }
+  return out;
 }
 
 export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
@@ -51,19 +70,44 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
   const win = d.windowHours !== undefined ? { fromMs: d.now.getTime(), toMs: d.now.getTime() + d.windowHours * 3600_000 } : scanWindowUtc(d.now);
   const from = Math.max(win.fromMs, d.now.getTime()), to = win.toMs;
 
+  const bongdaCache = new Map<string, Promise<EspnEvent[]>>();
+  const bongdaDay = (day: string): Promise<EspnEvent[]> => {
+    if (!bongdaCache.has(day)) bongdaCache.set(day, d.extraSchedule!.eventsOnUtcDate(d.leagues[0], day).catch((e) => { if (e instanceof ProviderError) { report.providerFailures.push(`${d.extraSchedule!.name} ngay ${day}: ${e.message}`); return []; } throw e; }));
+    return bongdaCache.get(day)!;
+  };
+
   for (const league of d.leagues) {
     const res = await fetchFixtures(d.providers, league, d.season);
     report.providerFailures.push(...res.failures);
-    const rows = res.fixtures.map((f) => {
+    // LICH TU NHIEU NGUON SONG SONG: nguon theo mua (football-data, API-Football) + lich theo ngay UTC (LiveScore va ESPN, qua d.odds) + BongdaInfo.
+    // Giai nao nguon nay thieu (vd C2, C3 goi free) thi nguon khac bu; tran trung (cung 2 CLB, lech <= 3 gio) chi giu mot.
+    const days = [...new Set([from, to - 1].map((ms) => new Date(ms).toISOString().slice(0, 10)))];
+    const dayFx: NormFixture[][] = d.odds ? await Promise.all(days.map(async (day) => {
+      try { return await d.odds!.fixturesOnDate(league, d.season, day); }
+      catch (e) { if (e instanceof ProviderError) { report.providerFailures.push(`${d.odds!.name} ngay ${day} ${league}: ${e.message}`); return []; } throw e; }
+    })) : [];
+    const extra: NormFixture[] = [];
+    if (d.extraSchedule) for (const day of days) {
+      const evs = await bongdaDay(day);
+      for (const e of evs) {
+        const hid = matcher.match(e.homeName), aid = matcher.match(e.awayName);
+        if (!hid || !aid) continue;
+        const shared = clubById.get(hid)!.competition_tags.filter((t) => clubById.get(aid)!.competition_tags.includes(t) && d.leagues.includes(t as LeagueCode));
+        if (shared.length === 1 && shared[0] === league) extra.push({ provider: "bongdainfo", providerFixtureId: e.id, leagueCode: league, season: d.season, kickoffUtc: e.kickoffUtc, status: "NS", homeName: e.homeName, awayName: e.awayName, goalsHome: null, goalsAway: null });
+      }
+    }
+    const fixtures = [...res.fixtures, ...dayFx.flat(), ...extra];
+    const rows = fixtures.map((f) => {
       const hid = matcher.match(f.homeName, league);
       const aid = matcher.match(f.awayName, league);
       if (!hid) unknown.set(`${f.homeName}|${f.provider}`, { alias: f.homeName, provider: f.provider, league_code: league });
       if (!aid) unknown.set(`${f.awayName}|${f.provider}`, { alias: f.awayName, provider: f.provider, league_code: league });
       return toFixtureRow(f, hid, aid);
     });
-    await d.repo.upsertFixtures(rows);
-    report.fixturesSynced += rows.length;
-    for (const r of rows) {
+    const uniq = dedupeFixtureRows(rows);
+    await d.repo.upsertFixtures(uniq.filter((r) => r.provider !== "bongdainfo"));   // id BongdaInfo khong on dinh qua cac lan: khong luu vao fixtures_cache
+    report.fixturesSynced += uniq.length;
+    for (const r of uniq) {
       const t = new Date(r.kickoff_utc).getTime();
       if (r.status === "NS" && t >= from && t <= to) upcoming.push({ row: r, league });
     }
