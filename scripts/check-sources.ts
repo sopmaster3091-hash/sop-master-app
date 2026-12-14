@@ -1,6 +1,7 @@
 // Kiem tra nguon du lieu mien phi NGOAI database (khong ghi gi). Chay tu Actions (kiem-tra-nguon) de xem tren may chu that.
 // Tat ca cong chay SONG SONG; cong nao loi chi bao dong cua cong do, khong keo cac cong khac.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { LiveScore } from "../src/providers/liveScore.ts";
 import { EspnOdds } from "../src/providers/espnOdds.ts";
 import { matchEvents } from "../src/providers/freeSources.ts";
@@ -32,7 +33,7 @@ const tasks = days.flatMap((d) => leagues.map((lg) => oneLeagueDay(d, lg)));
 /** Luu HTML tho vao debug/ (workflow commit lai) de doi chieu bo doc voi trang that. Chi chay khi SAVE_DEBUG=1. */
 function saveDebug(name: string, body: string): void {
   if (process.env.SAVE_DEBUG !== "1") return;
-  mkdirSync("debug", { recursive: true }); writeFileSync(`debug/${name}`, body);
+  const f = `debug/${name}`; mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, body);
 }
 
 
@@ -102,6 +103,30 @@ async function bongdaInfo(): Promise<string> {
   return lines.join("\n");
 }
 
+
+// 2b) Tim ten that cua C1/C2/C3 tren BongdaInfo: doc bo loc giai (leagueStr) cua cac ngay co cup (mac dinh 9-11/12/2026, doi bang CUP_DAYS=YYYY-MM-DD,...)
+async function cupDays(): Promise<string> {
+  const H = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "vi-VN,vi;q=0.9" };
+  const dates = (process.env.CUP_DAYS ?? "2026-12-09,2026-12-10,2026-12-11").split(",").map((x) => x.trim()).filter(Boolean);
+  const wide = /champion|europa|conference|uefa|chau au|châu âu|\bC[123]\b|\bUCL\b|\bUEL\b|\bUECL\b|c[uú]p|cup|league/i;
+  const out: string[] = [];
+  for (const d of dates) {
+    try {
+      const r = await fetch(`${BONGDAINFO_URL}?matchdate=${d}`, { headers: H });
+      const html = await r.text();
+      const ls = /leagueStr\s*=\s*"([^"]*)"/.exec(html)?.[1] ?? "";
+      const all = ls.split(";").filter(Boolean);
+      const hit = all.filter((x) => wide.test(x));
+      const rows = parseBongdaInfoHtml(html, 0).map((x) => `${x.leagueId ?? "?"}:${x.leagueLabel ?? "?"}`);
+      out.push(`[cup ${d}] HTTP ${r.status}, ${html.length} bytes, ${all.length} giai trong bo loc, recordcount ${/recordcount\s*=\s*(\d+)/.exec(html)?.[1] ?? "?"}, dong tran doc duoc ${rows.length}`);
+      out.push(`   giai nghi la cup/Champions/Europa/Conference (id,nhan,ten,,co): ${hit.join(" ; ") || "(khong thay)"}`);
+      if (rows.length) out.push(`   nhan giai cua cac dong tran doc duoc: ${[...new Set(rows)].join(" ; ")}`);
+      saveDebug(`leagues-${d}.txt`, all.join("\n"));
+    } catch (x) { out.push(`[cup ${d}] LOI ${msg(x)}`); }
+  }
+  return out.join("\n");
+}
+
 // 3) SportAPI: lich + H2H
 async function sportApi(): Promise<string> {
   if (!e.SPORTAPI_KEY) return "SportAPI: bo qua (chua co SPORTAPI_KEY)";
@@ -112,9 +137,9 @@ async function sportApi(): Promise<string> {
   return `SportAPI: ${fx.length} tran EPL ngay ${days[0]}${h} | han muc ${JSON.stringify(sp.quota())}`;
 }
 
-const [rows, bdi, spi] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x))]);
+const [rows, bdi, cupd, spi] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), cupDays().catch((x) => "cupDays LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x))]);
 for (const r of rows) console.log(r.status === "fulfilled" ? r.value : "LOI: " + msg(r.reason));
-console.log(bdi); console.log(spi);
+console.log(bdi); console.log(cupd); console.log(spi);
 
 // 4) Doi hinh truoc tran: LiveScore va ESPN hoi cung luc, bao tung cong
 upcoming.sort((a, b) => a.kickoffUtc.localeCompare(b.kickoffUtc));
