@@ -3,8 +3,8 @@ name: SOP Master van hanh
 #   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo, xoa ban cu va xoa file zip sau khi xong
 #   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
-#   chay-gd2-gd3       : chay GD2 (quet keo) roi GD3 (doi hinh, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
-#   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 09:00 GMT+7.
+#   chay-gd2-gd3       : chay GD2 (quet keo: 2 lan, T-3h va T-2h) roi GD3 (doi hinh: 2 lan, T-1h va T-30p, roi len keo, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
+#   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 22:30 UTC = 05:30 GMT+7, TRUOC GD1 (23:00 UTC = 06:00 GMT+7).
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
 # Nguon du lieu: bien repo DATA_SOURCE (Settings > Secrets and variables > Actions > Variables). Mac dinh "free"; dat "apifootball" de dung lai API-Football.
 on:
@@ -24,7 +24,7 @@ on:
   schedule:
     - cron: "0 23 * * *"
     - cron: "*/15 8-22 * * *"
-    - cron: "0 2 * * *"
+    - cron: "30 22 * * *"
 
 permissions:
   contents: write
@@ -94,6 +94,7 @@ jobs:
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
           DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
+          BONGDAINFO: ${{ vars.BONGDAINFO }}
 
   chay-gd2-gd3:
     if: (github.event_name == 'schedule' && github.event.schedule == '*/15 8-22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3')
@@ -115,9 +116,10 @@ jobs:
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
           DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
+          BONGDAINFO: ${{ vars.BONGDAINFO }}
 
   chay-gd4b:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 2 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
+    if: (github.event_name == 'schedule' && github.event.schedule == '30 22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -136,6 +138,7 @@ jobs:
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
           DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
+          BONGDAINFO: ${{ vars.BONGDAINFO }}
 
   kiem-tra-nguon:
     if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-nguon'
