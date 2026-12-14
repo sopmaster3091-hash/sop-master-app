@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 export interface BfLeague { index: number; id: string; label: string; name: string; raw: string[] }
 export interface BfMatch { id: string; leagueIndex: number; home: string; away: string; time: string; state: string }
-export interface BfFeed { matchcount: number; leagues: BfLeague[]; matches: BfMatch[] }
+export interface BfFeed { matchcount: number; leagues: BfLeague[]; matches: BfMatch[]; err?: string }
 
 const s = (x: unknown): string => (x == null ? "" : String(x));
 
@@ -13,16 +13,16 @@ const s = (x: unknown): string => (x == null ? "" : String(x));
 export function evalBfFeed(js: string): BfFeed | null {
   const ctx: Record<string, unknown> = { Array, Object, String, Number, Date, Math, parseInt, parseFloat, console: { log() {} } };
   vm.createContext(ctx);
-  try {
-    vm.runInContext(js + "\n;this.__r={A:typeof A!=='undefined'?A:null,B:typeof B!=='undefined'?B:null,mc:typeof matchcount!=='undefined'?matchcount:null};", ctx, { timeout: 3000 });
-  } catch { return null; }
-  const r = ctx.__r as { A: unknown[][] | null; B: unknown[][] | null; mc: number | null } | undefined;
+  let err = "";
+  try { vm.runInContext(js, ctx, { timeout: 3000 }); } catch (x) { err = x instanceof Error ? x.message : String(x); }   // file co the goi ham cua trang sau khi gan A/B: van doc phan da gan
+  let r: { A: unknown[][] | null; B: unknown[][] | null; mc: number | null } | undefined;
+  try { vm.runInContext("this.__r={A:typeof A!=='undefined'?A:null,B:typeof B!=='undefined'?B:null,mc:typeof matchcount!=='undefined'?matchcount:null};", ctx); r = ctx.__r as typeof r; } catch { return null; }
   if (!r || (!r.A && !r.B)) return null;
   const leagues: BfLeague[] = [];
   (r.B ?? []).forEach((b, i) => { if (Array.isArray(b)) leagues.push({ index: i, id: s(b[0]), label: s(b[1]), name: s(b[2]), raw: b.map(s) }); });
   const matches: BfMatch[] = [];
   (r.A ?? []).forEach((a) => { if (Array.isArray(a)) matches.push({ id: s(a[0]), leagueIndex: Number(a[1]), home: s(a[4]).replace(/<[^>]*>/g, ""), away: s(a[5]).replace(/<[^>]*>/g, ""), time: s(a[6]), state: s(a[8]) }); });
-  return { matchcount: Number(r.mc ?? matches.length), leagues, matches };
+  return { matchcount: Number(r.mc ?? matches.length), leagues, matches, ...(err ? { err } : {}) };
 }
 
 export type OddsRow = { first: [number, number, number]; live: [number, number, number] } | null;
@@ -57,22 +57,23 @@ export async function probeBfFeeds(fetchImpl: typeof fetch, save: (name: string,
   };
   const v = Math.floor(Date.now() / 10000);
   let firstId = "";
-  for (const [tag, path] of [["live-time", "bf_vn_nt.js"], ["live-league", "bf_vn1_nt.js"], ["finish-time", "finish/bf_vn_nt.js"]] as const) {
+  let liveIds: string[] = [];
+  for (const [tag, path] of [["live-time", "bf_vn_nt.js"], ["live-league", "bf_vn1_nt.js"]] as const) {
     const url = `https://bongdainfox.tv/gf/data/${path}?v=${v}`;
     const r = await get(url);
     if (typeof r === "string") { out.push(`[feed ${tag}] ${url} -> ${r}`); continue; }
     save(`feed-${tag}.js`, r.text.slice(0, 900000));
     const f = r.status === 200 ? evalBfFeed(r.text) : null;
-    out.push(`[feed ${tag}] ${url} -> HTTP ${r.status}, ${r.text.length} bytes${f ? `, ${f.matches.length} tran/${f.matchcount}, ${f.leagues.length} giai` : r.status === 200 ? ", KHONG doc duoc A/B" : ""}`);
+    out.push(`[feed ${tag}] ${url} -> HTTP ${r.status}, ${r.text.length} bytes${f ? `, ${f.matches.length} tran/${f.matchcount}, ${f.leagues.length} giai${f.err ? ` (file bao loi khi chay: ${f.err})` : ""}` : r.status === 200 ? ", KHONG doc duoc A/B" : ""}`);
     if (!f) { if (r.status === 200) out.push(`   dau file: ${r.text.slice(0, 300).replace(/\s+/g, " ")}`); continue; }
-    if (f.matches[0]) { out.push(`   tran dau: ${JSON.stringify(f.matches[0])}; gio cuoi: ${f.matches[f.matches.length - 1]?.time}`); if (tag === "live-time") firstId = f.matches[0].id; }
+    if (f.matches[0]) { out.push(`   tran dau: ${JSON.stringify(f.matches[0])}; gio cuoi: ${f.matches[f.matches.length - 1]?.time}`); if (tag === "live-time") { firstId = f.matches[0].id; liveIds = f.matches.map((m) => m.id); } }
     if (f.leagues[0]) out.push(`   giai dau (tat ca cot): ${f.leagues[0].raw.join(" | ")}`);
     const per = new Map<number, number>(); for (const m of f.matches) per.set(m.leagueIndex, (per.get(m.leagueIndex) ?? 0) + 1);
     const cups = f.leagues.filter((l) => CUP.test(l.raw.join(" ")));
     out.push(`   giai kieu cup/Champions/Europa/Conference (id | nhan | ten | so tran): ${cups.map((l) => `${l.id} | ${l.label} | ${l.name} | ${per.get(l.index) ?? 0}`).join(" ;; ") || "(khong thay)"}`);
     for (const l of cups.filter((l) => (per.get(l.index) ?? 0) > 0).slice(0, 6)) out.push(`      ${l.name}: ${f.matches.filter((m) => m.leagueIndex === l.index).slice(0, 4).map((m) => `${m.home}-${m.away} (${m.time}, id ${m.id})`).join("; ")}`);
   }
-  for (const [tag, url] of [["goal", `https://data1.sportflowlivez.com/gf/data/odds/en/goal${company}.xml?${v}`], ["ch_goal", `https://data1.sportflowlivez.com/gf/data/odds/en/ch_goal${company}.xml?${v}`], ["runOddsData", `https://data1.sportflowlivez.com/gf/data/odds/en/runOddsData_${company}.txt`]] as const) {
+  for (const [tag, url] of [["goal@bongdainfox", `https://bongdainfox.tv/gf/data/odds/en/goal${company}.xml?${v}`], ["goal@data1", `https://data1.sportflowlivez.com/gf/data/odds/en/goal${company}.xml?${v}`], ["ch_goal", `https://data1.sportflowlivez.com/gf/data/odds/en/ch_goal${company}.xml?${v}`], ["runOddsData", `https://data1.sportflowlivez.com/gf/data/odds/en/runOddsData_${company}.txt`]] as const) {
     const r = await get(url);
     if (typeof r === "string") { out.push(`[keo ${tag}] ${url} -> ${r}`); continue; }
     save(`feed-odds-${tag}.txt`, r.text.slice(0, 600000));
@@ -80,7 +81,8 @@ export async function probeBfFeeds(fetchImpl: typeof fetch, save: (name: string,
     if (tag === "runOddsData" && r.status === 200) {
       const m = parseRunOddsData(r.text);
       const pick = (firstId && m.get(firstId) ? firstId : [...m.keys()][0]) ?? "";
-      out.push(`   ${m.size} tran co keo; vi du ${pick}: ${JSON.stringify(m.get(pick) ?? null)}`);
+      out.push(`   ${m.size} tran co keo; ${liveIds.filter((id) => m.has(id)).length}/${liveIds.length} tran trong feed co keo; vi du ${pick}: ${JSON.stringify(m.get(pick) ?? null)}`);
+      const withOdds = liveIds.find((id) => m.get(id)?.ah); if (withOdds) out.push(`   tran trong feed co keo chap dau tien: ${withOdds} ${JSON.stringify(m.get(withOdds))}`);
     }
   }
   return out.join("\n");
