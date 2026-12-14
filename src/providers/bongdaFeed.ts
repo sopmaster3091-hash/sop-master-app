@@ -2,6 +2,8 @@
 // Cau truc suy ra tu soccer.js cua trang: A[i]=tran ([0]=id,[1]=chi so giai trong B,[4]=nha,[5]=khach,[6]=gio "nam,thang(0-11),ngay,gio,phut,giay",[8]=trang thai), B[i]=giai ([0]=id giai,[1]=nhan,[2]=ten,[7]=phu),
 // C[i]=quoc gia. runOddsData: "id!hang1!hang2...$id!..." — hang 1=chap, 2=1X2, 3=tai/xiu (sau do la hiep 1); moi hang [dau0,muc0,cuoi0 | dau1,muc1,cuoi1 | ...] (3 so dau = keo dau, 3 so tiep = keo hien tai).
 import vm from "node:vm";
+import type { BookOdds } from "./types.ts";
+import type { EspnEvent } from "./espnOdds.ts";
 
 export interface BfLeague { index: number; id: string; label: string; name: string; raw: string[] }
 export interface BfMatch { id: string; leagueIndex: number; home: string; away: string; time: string; state: string }
@@ -66,7 +68,7 @@ export async function probeBfFeeds(fetchImpl: typeof fetch, save: (name: string,
     const f = r.status === 200 ? evalBfFeed(r.text) : null;
     out.push(`[feed ${tag}] ${url} -> HTTP ${r.status}, ${r.text.length} bytes${f ? `, ${f.matches.length} tran/${f.matchcount}, ${f.leagues.length} giai${f.err ? ` (file bao loi khi chay: ${f.err})` : ""}` : r.status === 200 ? ", KHONG doc duoc A/B" : ""}`);
     if (!f) { if (r.status === 200) out.push(`   dau file: ${r.text.slice(0, 300).replace(/\s+/g, " ")}`); continue; }
-    if (f.matches[0]) { out.push(`   tran dau: ${JSON.stringify(f.matches[0])}; gio cuoi: ${f.matches[f.matches.length - 1]?.time}`); if (tag === "live-time") { firstId = f.matches[0].id; liveIds = f.matches.map((m) => m.id); } }
+    if (f.matches[0]) { out.push(`   tran dau: ${JSON.stringify(f.matches[0])}; gio cuoi: ${f.matches[f.matches.length - 1]?.time}`); if (!liveIds.length) { firstId = f.matches[0].id; liveIds = f.matches.map((m) => m.id); } }
     if (f.leagues[0]) out.push(`   giai dau (tat ca cot): ${f.leagues[0].raw.join(" | ")}`);
     const per = new Map<number, number>(); for (const m of f.matches) per.set(m.leagueIndex, (per.get(m.leagueIndex) ?? 0) + 1);
     const cups = f.leagues.filter((l) => CUP.test(l.raw.join(" ")));
@@ -86,4 +88,71 @@ export async function probeBfFeeds(fetchImpl: typeof fetch, save: (name: string,
     }
   }
   return out.join("\n");
+}
+
+// ---- Chuyen feed thanh EspnEvent (co san kèo) de cong vao OddsFeed ----
+export const FEED_ODDS_ORIGIN = "https://data1.sportflowlivez.com";
+export const FEED_COMPANY = "31";   // 31 = Sbobet (CompanySel cua trang)
+
+const inMargin = (a: number, b: number): boolean => { const m = 1 / a + 1 / b; return m >= 0.97 && m <= 1.12; };
+/** Gia chap/tai-xiu cua feed viet kieu HK/Malay: duong x -> 1+x, am x -> 1+1/|x|. Kiem bang bien loi nhuan; neu khong khop thu coi la thap phan san. */
+function pairDecimal(a: number, b: number): [number, number] | null {
+  const hk = (x: number): number => (x >= 0 ? 1 + x : 1 + 1 / Math.abs(x));
+  const tries: [number, number][] = [[hk(a), hk(b)], [a, b]];
+  for (const [x, y] of tries) if (x > 1 && y > 1 && inMargin(x, y)) return [Math.round(x * 100) / 100, Math.round(y * 100) / 100];
+  return null;
+}
+const pick3 = (r: OddsRow): [number, number, number] | null => { const c = r?.live.every(Number.isFinite) ? r.live : r?.first.every(Number.isFinite) ? r.first : null; return c ?? null; };
+
+/** Mot tran trong feed + kèo -> BookOdds (kèo truoc tran; uu tien cot "kèo hien tai", khong co thi "kèo dau"). null neu khong co thi truong nao. */
+export function bookFromRunOdds(o: RunOdds | undefined): BookOdds | null {
+  if (!o) return null;
+  const book: BookOdds = { name: "BongdaInfo", ah: [], ou: [] };
+  const ah = pick3(o.ah); if (ah) { const d = pairDecimal(ah[0], ah[2]); if (d) book.ah.push({ line: ah[1] === 0 ? 0 : -ah[1], home: d[0], away: d[1] }); }
+  const ou = pick3(o.ou); if (ou && ou[1] > 0) { const d = pairDecimal(ou[0], ou[2]); if (d) book.ou.push({ line: ou[1], over: d[0], under: d[1] }); }
+  const x = pick3(o.x12); if (x && x.every((v) => v >= 1.01 && v <= 60)) book.x12 = { home: x[0], draw: x[1], away: x[2] };
+  return book.ah.length || book.ou.length || book.x12 ? book : null;
+}
+
+/** "2026-12-13 13:00:00" (UTC) hoac "2026,11,13,13,0,0" (thang tinh tu 0) -> ISO. */
+export function feedTimeToIso(t: string, utcOffsetHours = 0): string | null {
+  let m = /^(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2}))?/.exec(t.trim());
+  let ms: number;
+  if (m) ms = Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4] - utcOffsetHours, +m[5], +(m[6] ?? 0));
+  else { m = /^(\d{4}),(\d{1,2}),(\d{1,2}),(\d{1,2}),(\d{1,2})(?:,(\d{1,2}))?/.exec(t.trim()); if (!m) return null; ms = Date.UTC(+m[1], +m[2], +m[3], +m[4] - utcOffsetHours, +m[5], +(m[6] ?? 0)); }
+  return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
+}
+
+/** Ghep feed tran (A/B) voi runOddsData. Chi giu tran co it nhat mot thi truong; id = "bdf:<id>". */
+export function feedToEvents(feed: BfFeed, odds: Map<string, RunOdds>, utcOffsetHours = 0): EspnEvent[] {
+  const out: EspnEvent[] = [];
+  for (const m of feed.matches) {
+    const book = bookFromRunOdds(odds.get(m.id));
+    const iso = feedTimeToIso(m.time, utcOffsetHours);
+    if (!book || !iso || !m.home || !m.away) continue;
+    const lg = feed.leagues.find((l) => l.index === m.leagueIndex);
+    out.push({ id: `bdf:${m.id}`, homeName: m.home, awayName: m.away, kickoffUtc: iso, books: [book], ...(lg ? { leagueId: lg.id, leagueLabel: lg.name || lg.label } : {}) });
+  }
+  return out;
+}
+
+/** Tai feed that. Thu bf_vn1_nt.js roi bf_vn_nt.js (file nao cung duoc); kèo tu runOddsData. Ném Error khi khong doc duoc gi. */
+export async function loadFeedEvents(fetchImpl: typeof fetch, origin: string, utcOffsetHours = 0, oddsOrigin = FEED_ODDS_ORIGIN, company = FEED_COMPANY): Promise<EspnEvent[]> {
+  const H = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36", "Accept": "*/*", "Referer": `${origin}/`, "Origin": origin };
+  const text = async (url: string): Promise<string> => {
+    let last = "";
+    for (let i = 0; i < 3; i++) {
+      try { const r = await fetchImpl(url, { headers: H }); if (r.ok) return await r.text(); last = `HTTP ${r.status}`; } catch (x) { last = x instanceof Error ? x.message : String(x); }
+      await new Promise((res) => setTimeout(res, 800 * (i + 1)));
+    }
+    throw new Error(`${url} -> ${last}`);
+  };
+  const v = Math.floor(Date.now() / 10000);
+  let feed: BfFeed | null = null; const errs: string[] = [];
+  for (const f of ["bf_vn1_nt.js", "bf_vn_nt.js"]) {
+    try { feed = evalBfFeed(await text(`${origin}/gf/data/${f}?v=${v}`)); if (feed?.matches.length) break; errs.push(`${f}: khong doc ra tran`); } catch (x) { errs.push(x instanceof Error ? x.message : String(x)); }
+  }
+  if (!feed?.matches.length) throw new Error(`feed tran: ${errs.join(" | ")}`);
+  const odds = parseRunOddsData(await text(`${oddsOrigin}/gf/data/odds/en/runOddsData_${company}.txt`));
+  return feedToEvents(feed, odds, utcOffsetHours);
 }

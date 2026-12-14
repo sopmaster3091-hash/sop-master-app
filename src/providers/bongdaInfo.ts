@@ -8,6 +8,7 @@
 import type { BookOdds, LeagueCode } from "./types.ts";
 import { ProviderError } from "./types.ts";
 import type { EspnEvent } from "./espnOdds.ts";
+import { loadFeedEvents } from "./bongdaFeed.ts";
 
 export const BONGDAINFO_URL = "https://bongdainfox.tv/ty-le-chau-au/";
 const LIST_PATH = "/ty-le-chau-au/";
@@ -116,6 +117,8 @@ export class BongdaInfo {
   readonly name = "bongdainfo";
   private cache: Promise<EspnEvent[]> | null = null;
   private details = new Map<string, Promise<BookOdds[]>>();
+  /** Bat kenh feed that (sources.ts bat mac dinh, BONGDAINFO_FEED=0 de tat); test cu dung HTML nen mac dinh tat o day. */
+  useFeed = false;
   private fetchImpl: typeof fetch; private urls: string[]; private sleep: (ms: number) => Promise<void>; private offset: number;
   /** Tên miền đã đọc được (sau chuyển hướng); dùng làm gốc khi một hàng không có link chi tiết. */
   private origin: string;
@@ -143,7 +146,11 @@ export class BongdaInfo {
   }
   /** Thu lan luot cac ten mien; ten mien nao doc ra it nhat 1 tran thi dung. Moi ten mien deu hong -> nem ProviderError ghi ro tung ten mien (baseline dua vao providerFailures, ESPN va LiveScore van chay). */
   private async load(): Promise<EspnEvent[]> {
+    // 1) Kenh du lieu that (/gf/data/bf_*.js + runOddsData): co du tran va kèo. Hong thi roi ve HTML (chi co vai dong, thuong khong co kèo).
     const problems: string[] = [];
+    if (this.useFeed) {
+      try { const ev = await loadFeedEvents(this.fetchImpl, this.origin, this.offset); if (ev.length) return ev; problems.push("feed: doc duoc nhung khong tran nao co kèo"); } catch (e) { problems.push(`feed: ${e instanceof Error ? e.message : String(e)}`); }
+    }
     let lastErr: ProviderError | null = null;
     for (const url of this.urls) {
       try {
@@ -158,7 +165,7 @@ export class BongdaInfo {
         problems.push(`${new URL(url).host}: ${e.message}`); lastErr = e;
       }
     }
-    if (this.urls.length === 1 && lastErr) throw lastErr;
+    if (this.urls.length === 1 && lastErr && !this.useFeed) throw lastErr;
     throw new ProviderError("livescore", "http", `bongdainfo: moi ten mien deu loi - ${problems.join(" | ")}`);
   }
   async eventsOnUtcDate(_league: LeagueCode, dateUtc: string): Promise<EspnEvent[]> {
