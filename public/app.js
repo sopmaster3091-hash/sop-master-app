@@ -1,6 +1,5 @@
 (function () {
   var S = window.SopLib, G3 = window.SopGd3, G4 = window.SopGd4;
-  var VN = "Asia/Ho_Chi_Minh";   // ngay van hanh (nut Hom nay, truoc/sau) luon theo Viet Nam (GMT+7); mui gio nguoi dung chon chi doi GIO HIEN THI cua tran
   var $ = function (id) { return document.getElementById(id); };
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem(k); return v === null ? d : v; } catch (e) { return d; } },
@@ -19,7 +18,7 @@
     var v = store.get("sm_tz", "auto");
     return S.TIMEZONES.indexOf(v) >= 0 ? v : "auto";
   }
-  var state = { lang: pickLang(), tz: pickTz(), tab: 1, day: S.todayVn(), matches: [], parlays: [], status: "loading", errorMsg: "", pins: [] };
+  var state = { lang: pickLang(), tz: pickTz(), tab: 1, matches: [], parlays: [], status: "loading", errorMsg: "", pins: [] };
   try { state.pins = JSON.parse(store.get("sm_pins", "[]")); } catch (e) { state.pins = []; }
   var reqId = 0;
 
@@ -45,12 +44,8 @@
     $("season").textContent = t("season");
     var stageTab = state.tab;
     $("title").textContent = t("stage") + stageTab + " - " + t("title" + stageTab);
-    $("subtitle").textContent = stageTab === 1 ? t("sub1") : stageTab === 2 ? t("sub2") : stageTab === 3 ? t("sub3") : t("sub4");
+    $("subtitle").textContent = stageTab === 1 ? "" : stageTab === 2 ? t("sub2") : stageTab === 3 ? t("sub3") : t("sub4");
     $("evnote").textContent = stageTab === 2 ? t("evNote") : stageTab >= 3 ? t("simNote") : "";
-    $("daynav").style.display = "flex";
-    $("todaybtn").textContent = state.day === S.todayVn() ? t("todayBtn") : S.dayLabel(state.day);
-    $("prev").setAttribute("aria-label", t("prev"));
-    $("next").setAttribute("aria-label", t("next"));
     $("disclaimer").textContent = t("disclaimer");
     $("attr").textContent = S.ATTRIBUTION;
     var icons = ["flag", "activity", "lock", "audit"];
@@ -60,9 +55,12 @@
     }).join("");
   }
 
+  /** GD1/GD2: chi tran trong cua so hien tai va chua da (tran rang sang da da tu an, tran rang sang hom sau tu hien khi cua so doi).
+   *  GD3/GD4 can xem lai tran da da (khoa keo, kiem toan) nen giu ca hai ngay bong da vua tai. */
+  function shown() { return state.tab <= 2 ? S.visibleMatches(state.matches, Date.now()) : state.matches; }
   /** Ghim len dau, con lai xep theo gio da tang dan. */
   function sortedMatches() {
-    var arr = state.matches.slice();
+    var arr = shown().slice();
     arr.sort(function (a, b) {
       var pa = isPinned(a.match_id) ? 0 : 1, pb = isPinned(b.match_id) ? 0 : 1;
       if (pa !== pb) return pa - pb;
@@ -77,7 +75,7 @@
     var el = $("main");
     if (state.status === "loading") { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("loading")) + "</div>"; return; }
     if (state.status === "error") { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("errorLoad")) + (state.errorMsg ? ": " + S.escapeHtml(state.errorMsg) : "") + "</div>"; return; }
-    if (!state.matches.length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("empty")) + "</div>"; return; }
+    if (!shown().length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("empty")) + "</div>"; return; }
     var make = state.tab === 4 ? G4.auditCardHtml : state.tab === 3 ? G3.lockCardHtml : state.tab === 2 ? S.trackCardHtml : S.cardHtml;
     var html = (state.tab === 4 ? G4.summaryHtml(state.matches, { lang: state.lang }) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
@@ -86,18 +84,18 @@
     el.innerHTML = html;
   }
 
-  /** Phieu xien (Tang 3, 4): ticket_date theo ngay bong da UTC, nen lay ngay hom nay va ngay truoc roi loc theo chan co gio da nam trong ngay GMT+7 dang xem. */
+  /** Ngay bong da (UTC) can tai: chi ngay UTC hien tai. Het ngay UTC thi sang ngay moi. */
+  function dayKeys() { return [S.toApiDate(S.windowDay(Date.now()))]; }
+
+  /** Phieu xien (Tang 3, 4): ticket_date theo ngay bong da UTC. */
   function loadParlays() {
-    var my = reqId, day = state.day, prev = S.toApiDate(S.shiftDay(day, -1)), cur = S.toApiDate(day);
+    var my = reqId;
     var get = function (d) { return fetch("/api/parlays?date=" + d).then(function (r) { return r.ok ? r.json() : { tickets: [] }; }).catch(function () { return { tickets: [] }; }); };
-    Promise.all([get(prev), get(cur)]).then(function (arr) {
+    Promise.all(dayKeys().map(get)).then(function (arr) {
       if (my !== reqId) return;
       var seen = {}, list = [];
       arr.forEach(function (j) { (j.tickets || []).forEach(function (k) { if (!seen[k.ticket_id]) { seen[k.ticket_id] = 1; list.push(k); } }); });
-      var start = Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10))) - 7 * 3600 * 1000, end = start + 24 * 3600 * 1000;
-      state.parlays = list.filter(function (k) {
-        return (k.legs_detail || []).some(function (l) { var v = new Date(l.kickoff_time_gmt7).getTime(); return v >= start && v < end; });
-      });
+      state.parlays = list;
       if (state.tab === 3) render();
     });
   }
@@ -105,8 +103,14 @@
   function load(silent) {
     var my = ++reqId;
     if (!silent) { state.status = "loading"; render(); }
-    fetch("/api/matches?day=" + S.toApiDate(state.day))
-      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+    Promise.all(dayKeys().map(function (d) { return fetch("/api/matches?date=" + d).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); }); }))
+      .then(function (arr) {
+        var bad = arr.filter(function (x) { return !x.ok; })[0];
+        if (bad) return bad;
+        var seen = {}, list = [];
+        arr.forEach(function (x) { (x.j.matches || []).forEach(function (m) { if (!seen[m.match_id]) { seen[m.match_id] = 1; list.push(m); } }); });
+        return { ok: true, j: { matches: list } };
+      })
       .then(function (x) {
         if (my !== reqId) return;
         if (!x.ok) { if (silent) return; state.status = "error"; state.errorMsg = x.j && x.j.error ? String(x.j.error) : ""; }
@@ -143,7 +147,6 @@
     if (m2) showSheet(S.modalHtml(kind, m2, ctx));
   }
   function closeModal() { $("modal").hidden = true; }
-  function goDay(d) { state.day = d; applyTexts(); load(false); }
 
   document.addEventListener("click", function (e) {
     var el = e.target.closest ? e.target.closest("[data-pin],[data-modal],[data-tab],#closebtn,#modal") : null;
@@ -162,10 +165,6 @@
 
   $("lang").addEventListener("change", function () { state.lang = this.value; store.set("sm_lang", state.lang); applyTexts(); render(); });
   $("tz").addEventListener("change", function () { state.tz = this.value; store.set("sm_tz", state.tz); render(); });
-
-  $("prev").addEventListener("click", function () { goDay(S.shiftDay(state.day, -1)); });
-  $("next").addEventListener("click", function () { goDay(S.shiftDay(state.day, 1)); });
-  $("todaybtn").addEventListener("click", function () { goDay(S.todayVn()); });
 
   // GD2 doi lien tuc: lam moi am tham moi 60 giay khi dang xem GD1/GD2 va tab dang hien.
   setInterval(function () { if (state.tab <= 4 && !document.hidden && $("modal").hidden) load(true); }, 60000);

@@ -9,7 +9,6 @@ import { gamesByTeam, leagueStats, predictMatch } from "../src/pipeline/strength
 import { runBaseline, MISSING, OK_STATUS } from "../src/pipeline/baseline.ts";
 import { runResults } from "../src/pipeline/results.ts";
 import { dueJobs, dueStages } from "../src/scheduler.ts";
-import { seasonStartYear, toGmt7Iso, dateGmt7Dashed } from "../src/time.ts";
 import { toFixtureRow } from "../src/repo.ts";
 import { CLUBS, MemoryRepo, epLeagueRaw } from "./helpers.ts";
 
@@ -185,8 +184,8 @@ test("GD4a: ghi ti so that va ket qua du doan 1X2; tran chua ket thuc thi doi", 
 test("lich: 23:00 UTC la giai thu 0, 23:05 la giai thu 5, 23:06 khong chay GD1; GD4a moi 15 phut", () => {
   const at = (hhmm: string) => new Date(`2026-12-05T${hhmm}:00Z`);
   assert.deepEqual(dueJobs("* * * * *", at("23:00")), [{ kind: "baseline", leagueIndex: 0 }]);
-  assert.deepEqual(dueJobs("* * * * *", at("23:05")), [{ kind: "baseline", leagueIndex: 5 }]);
-  assert.deepEqual(dueJobs("* * * * *", at("23:06")), []);
+  assert.deepEqual(dueJobs("* * * * *", at("23:07")), [{ kind: "baseline", leagueIndex: 7 }]);   // 8 giai: chi so 0..7
+  assert.deepEqual(dueJobs("* * * * *", at("23:08")), []);
   assert.deepEqual(dueJobs("* * * * *", at("23:15")), [{ kind: "results" }]);
   assert.deepEqual(dueJobs("* * * * *", at("10:30")), [{ kind: "results" }]);
   assert.deepEqual(dueJobs("* * * * *", at("10:07")), []);
@@ -199,10 +198,3 @@ test("lich: 23:00 UTC la giai thu 0, 23:05 la giai thu 5, 23:06 khong chay GD1; 
   assert.deepEqual(dueStages(ko, new Date("2026-12-06T14:10:00Z")), []);
 });
 
-test("thoi gian: mua giai, ISO +07:00, ngay gach noi", () => {
-  assert.equal(seasonStartYear(new Date("2026-12-05T23:00:00Z")), "2026");
-  assert.equal(seasonStartYear(new Date("2027-03-01T00:00:00Z")), "2026");
-  assert.equal(seasonStartYear(new Date("2027-07-02T00:00:00Z")), "2027");
-  assert.equal(toGmt7Iso(new Date("2026-12-06T12:30:00Z")), "2026-12-06T19:30:00+07:00");
-  assert.equal(dateGmt7Dashed(new Date("2026-12-06T20:00:00Z")), "2026-12-07");
-});

@@ -8,7 +8,7 @@
   function L(en, fr, es, de, it, vi) { return { en: en, fr: fr, es: es, de: de, it: it, vi: vi }; }
 
   var STR = {
-    sub4: L("Results after full time: final score, real xG and simulated profit or loss per tier (GMT+7).", "Résultats après le match : score final, xG réel et gain ou perte simulé par niveau (GMT+7).", "Resultados tras el partido: marcador final, xG real y ganancia o pérdida simulada por nivel (GMT+7).", "Ergebnisse nach Spielende: Endstand, echtes xG und simulierter Gewinn oder Verlust je Stufe (GMT+7).", "Risultati a fine partita: punteggio finale, xG reale e guadagno o perdita simulati per livello (GMT+7).", "Kết quả sau trận: tỷ số cuối, xG thực tế và lãi lỗ mô phỏng theo từng tầng (GMT+7)"),
+    sub4: L("Results after full time: final score, real xG and simulated profit or loss per tier.", "Résultats après le match : score final, xG réel et gain ou perte simulé par niveau.", "Resultados tras el partido: marcador final, xG real y ganancia o pérdida simulada por nivel.", "Ergebnisse nach Spielende: Endstand, echtes xG und simulierter Gewinn oder Verlust je Stufe.", "Risultati a fine partita: punteggio finale, xG reale e guadagno o perdita simulati per livello.", "Kết quả sau trận: tỷ số cuối, xG thực tế và lãi lỗ mô phỏng theo từng tầng"),
     auNone: L("NO RESULT YET", "PAS DE RÉSULTAT", "SIN RESULTADO", "NOCH KEIN ERGEBNIS", "NESSUN RISULTATO", "CHƯA CÓ KẾT QUẢ"),
     auDoing: L("AUDITING", "AUDIT EN COURS", "AUDITANDO", "PRÜFUNG LÄUFT", "VERIFICA IN CORSO", "ĐANG KIỂM TOÁN"),
     auDone: L("AUDITED", "AUDITÉ", "AUDITADO", "GEPRÜFT", "VERIFICATO", "ĐÃ KIỂM TOÁN"),

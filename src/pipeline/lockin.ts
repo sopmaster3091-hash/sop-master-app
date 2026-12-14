@@ -1,6 +1,7 @@
 // GD3 Lock-in: khoảng T-110 đến T-15 phút. G3A (khi đội hình hiện ra, T-110..T-45): xác minh đội hình, tính Edge, ra Tầng 1/2 tạm.
 // G3B (T-45..T-15, khoảng T-30): chốt FINAL_LOCKED. Tầng 3/4 (xiên) chốt ngay khi mọi chân có đội hình, trước giờ đá chân đầu 5 phút.
 // Nguyên tắc: thiếu dữ liệu thì ghi thiếu, không điền thay (D1). Dòng đã FINAL_LOCKED không bị ghi đè (bất biến).
+import { STAGE_OFFSETS_MIN } from "../scheduler.ts";
 import { ClubMatcher } from "../clubMatch.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { FixtureDetail, FixtureProvider, OddsProvider } from "../providers/types.ts";
@@ -22,13 +23,18 @@ import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocato
 import { flushUsage } from "./providers.ts";
 
 export type G3Stage = "G3A" | "G3B";
-export const G3_WINDOW = { minBefore: 15, g3bFrom: 45, maxBefore: 110, horizonAfter: 240 } as const;
+// GĐ3 (file đề xuất, mục 18): ĐÚNG 2 lần quét, T-1h (G3A) và T-30p (G3B), rồi lên kèo. Cửa sổ sau mỗi mốc để cron còn thử lại.
+export const G3_WINDOW = { horizonAfter: 240 } as const;
+const G3_SLACK_MIN: Record<G3Stage, number> = { G3A: 25, G3B: 20 };
 export const RETRY_G3_MIN = 10;
 export const G3_SNAPSHOT: Record<G3Stage, "T1H" | "T30M"> = { G3A: "T1H", G3B: "T30M" };
 
 export function pickStageG3(minutesToKickoff: number): G3Stage | null {
-  if (minutesToKickoff <= G3_WINDOW.minBefore || minutesToKickoff > G3_WINDOW.maxBefore) return null;
-  return minutesToKickoff <= G3_WINDOW.g3bFrom ? "G3B" : "G3A";
+  for (const st of ["G3A", "G3B"] as const) {
+    const off = STAGE_OFFSETS_MIN[st];
+    if (minutesToKickoff <= off && minutesToKickoff > off - G3_SLACK_MIN[st]) return st;
+  }
+  return null;
 }
 
 export interface LockinDeps { repo: Repo; odds: OddsProvider & FixtureProvider; now: Date; season: string; dailyLimit?: number; reserve?: number }

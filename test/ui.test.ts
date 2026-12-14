@@ -46,7 +46,6 @@ test("gio da hien thi theo mui gio nguoi dung chon, khong doi ngay bong da", () 
   assert.equal(S.formatKickoff(iso, "UTC", "en"), "07/12 - 17:30");
   assert.equal(S.formatKickoff(iso, "Europe/Paris", "fr"), "07/12 - 18:30");
   assert.equal(S.formatKickoff(iso, "Asia/Ho_Chi_Minh", "vi"), "08/12 - 00:30");   // sang ngay 8/12 theo gio Viet Nam
-  assert.equal(S.todayVn(new Date("2026-12-07T18:00:00Z")), "2026-12-08");   // hom nay theo GMT+7
   assert.equal(S.footballDayOf(iso), "2026-12-07");                         // nhung ngay bong da van la 7/12
   assert.equal(S.tzOffsetLabel("Europe/Paris", new Date("2026-12-07T12:00:00Z")), "UTC+1");
   assert.equal(S.tzOffsetLabel("UTC", new Date("2026-12-07T12:00:00Z")), "UTC");

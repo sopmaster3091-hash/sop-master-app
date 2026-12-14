@@ -8,6 +8,7 @@ import { SportApi } from "../src/providers/sportApi.ts";
 import { canonPlayerId } from "../src/providers/playerKey.ts";
 import { sameClub } from "../src/providers/nameMatch.ts";
 import { fillH2H } from "../src/pipeline/h2h.ts";
+import { MemoryRepo } from "./helpers.ts";
 import { auditSource, dailyLimitOf, h2hSource, isFree, liveSource } from "../src/pipeline/sources.ts";
 import { ProviderError } from "../src/providers/types.ts";
 
@@ -215,17 +216,17 @@ test("SportAPI: vi tri chuan G/D/M/F va ma cau thu khong dinh ben nha/khach", as
 
 // ---- GD1: H2H ----
 test("fillH2H: ghi h2h_history cho tran ghep duoc; het han muc thi dung som va khong lam hong GD1", async () => {
-  const rows = [{ league_code: "EPL", kickoff_time_gmt7: "2026-12-12T17:30:00.000Z", home_team: "Manchester City", away_team: "Chelsea" },
-    { league_code: "EPL", kickoff_time_gmt7: "2026-12-12T17:30:00.000Z", home_team: "Wolves", away_team: "Spurs" }] as Record<string, unknown>[];
+  const rows = [{ match_id: "20261212_EPL_man-city_chelsea", league_code: "EPL", kickoff_time_gmt7: "2026-12-12T17:30:00.000Z", home_team: "Manchester City", away_team: "Chelsea" },
+    { match_id: "20261212_EPL_wolves_spurs", league_code: "EPL", kickoff_time_gmt7: "2026-12-12T17:30:00.000Z", home_team: "Wolves", away_team: "Spurs" }] as Record<string, unknown>[];
   const h2hItems = [{ date: "2026-01-08", home: "Chelsea", away: "Man City", score: "1-1", competition: "Premier League" }];
   let rem: number | null = 500;
   const src = { quota: () => ({ remaining: rem, used: 0 }),
     fixturesOnDate: async () => [{ provider: "sportapi" as const, providerFixtureId: "13596176", leagueCode: "EPL" as const, season: "2026", kickoffUtc: "2026-12-12T17:30:00Z", status: "NS" as const, homeName: "Man City", awayName: "Chelsea", goalsHome: null, goalsAway: null }],
     teamIdsFor: async () => new Map([["13596176", { home: 311, away: 352 }]]), headToHead: async () => h2hItems };
-  const rep = await fillH2H(rows, src, "2026");
+  const rep = await fillH2H(rows, src, "2026", new MemoryRepo());
   assert.deepEqual([rep.filled, rep.missing, rep.stoppedEarly], [1, 1, null]);
   assert.deepEqual(rows[0].h2h_history, h2hItems); assert.equal(rows[1].h2h_history, undefined);
-  rem = 5; const r2 = await fillH2H([{ ...rows[0], h2h_history: undefined }], src, "2026");
+  rem = 5; const r2 = await fillH2H([{ ...rows[0], h2h_history: undefined }], src, "2026", new MemoryRepo());
   assert.deepEqual([r2.filled, r2.missing, typeof r2.stoppedEarly], [0, 1, "string"]);
 });
 

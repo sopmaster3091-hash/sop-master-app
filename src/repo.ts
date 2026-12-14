@@ -1,4 +1,5 @@
 // Lop truy cap du lieu cho duong ong. Co ban Supabase (that) va ban bo nho (kiem thu).
+import type { H2HItem } from "./providers/types.ts";
 import type { NormFixture } from "./providers/types.ts";
 import type { ClubRef } from "./clubMatch.ts";
 import { supabaseAuthHeaders } from "./keys.ts";
@@ -20,6 +21,9 @@ export interface Repo {
   logScans(rows: { match_id: string; stage: string; ok: boolean; note?: string }[]): Promise<void>;
   baselinesSince(isoFrom: string, isoTo: string): Promise<BaselineRow[]>;
   auditedMatchIds(ids: string[]): Promise<Set<string>>;
+  // ---- H2H theo cap CLB (bang h2h_pairs) ----
+  getH2H(pairKey: string): Promise<{ items: H2HItem[]; source: string } | null>;
+  saveH2H(pairKey: string, items: H2HItem[], source: string): Promise<void>;
   upsertAudits(rows: Record<string, unknown>[]): Promise<void>;
   upsertOutcomes(rows: Record<string, unknown>[]): Promise<void>;
   bumpUsage(provider: string, requests: number, usageDateUtc: string): Promise<void>;
@@ -138,6 +142,11 @@ export class SupabaseRepo implements Repo {
       return (await r.json()) as BaselineRow[];
     });
   }
+  async getH2H(pairKey: string) {
+    const rows = await this.select<{ items: H2HItem[] | null; source: string | null }>("h2h_pairs", { select: "items,source", pair_key: `eq.${pairKey}` });
+    return rows[0] ? { items: rows[0].items ?? [], source: rows[0].source ?? "" } : null;
+  }
+  saveH2H(pairKey: string, items: H2HItem[], source: string) { return this.upsert("h2h_pairs", [{ pair_key: pairKey, items, source, updated_at: new Date().toISOString() }], "pair_key"); }
   async auditedMatchIds(ids: string[]) {
     if (ids.length === 0) return new Set<string>();
     const rows = await this.select<{ match_id: string }>("closed_loop_audits", { select: "match_id", match_id: `in.(${ids.join(",")})`, audit_verified: "eq.true" });

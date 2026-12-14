@@ -4,7 +4,7 @@ export interface ClubRef { club_id: string; club_name: string; competition_tags:
 const STOP = new Set([
   "fc", "cf", "afc", "sc", "ac", "as", "ssc", "ss", "us", "cd", "ud", "rc", "rcd", "ca", "sd", "sv", "vfb", "vfl", "tsg", "fsv",
   "acf", "bc", "cfc", "kv", "sk", "fk", "gnk", "ogc", "aj", "es", "sco", "club", "de", "la", "del", "the", "of", "calcio",
-  "futbol", "balompie", "sad", "a", "1", "04", "05", "07", "29", "1899", "1907", "1909", "1913", "1846", "losc",
+  "futbol", "balompie", "sad", "a", "1", "04", "05", "07", "29", "1899", "1901", "1907", "1909", "1913", "1846", "losc",
 ]);
 
 /** Token qua chung chung: chi mot minh no khong du de nhan ra CLB. */

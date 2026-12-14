@@ -22,13 +22,14 @@ function seed(repo: MemoryRepo, n: number, lam: [number, number], src = "goals_b
   }
 }
 const ID1 = "20261206_EPL_arsenal_everton";
-const T_A = new Date("2026-12-06T13:50:00Z");   // 70 phut -> G3A
+const T_A = new Date("2026-12-06T14:00:00Z");   // 60 phut (T-1h) -> G3A
 const T_B = new Date("2026-12-06T14:30:00Z");   // 30 phut -> G3B
 const mk = (cfg: Parameters<typeof fakeApiFootball>[0]) => { const f = fakeApiFootball(cfg); return { odds: new ApiFootball("k", f.fetch), calls: f.calls }; };
 
 test("chon moc GD3: G3A T-110..T-45, G3B T-45..T-15, ngoai cua so thi khong quet", () => {
-  assert.equal(pickStageG3(111), null); assert.equal(pickStageG3(110), "G3A"); assert.equal(pickStageG3(46), "G3A");
-  assert.equal(pickStageG3(45), "G3B"); assert.equal(pickStageG3(16), "G3B"); assert.equal(pickStageG3(15), null);
+  // GD3 dung 2 lan: T-1h (35 < m <= 60) va T-30p (10 < m <= 30)
+  assert.equal(pickStageG3(61), null); assert.equal(pickStageG3(60), "G3A"); assert.equal(pickStageG3(36), "G3A"); assert.equal(pickStageG3(35), null);
+  assert.equal(pickStageG3(31), null); assert.equal(pickStageG3(30), "G3B"); assert.equal(pickStageG3(11), "G3B"); assert.equal(pickStageG3(10), null);
 });
 
 test("GD3: G3A ra Tang tam thoi, G3B chot FINAL_LOCKED va BAT BIEN; goals_based thi khong co Tang 1 nhung co Tang 2", async () => {
@@ -66,7 +67,7 @@ test("GD3: chua co doi hinh thi E-02, khong co du doan cuoc, thu lai o lan sau",
   assert.equal(lock.execution_status, "PENDING"); assert.equal(lock.official_lineup_check, false);
   assert.equal(lock.risk_level_label, "NO_SIGNAL"); assert.equal(lock.tier2_line_odds_stakes, undefined);
   assert.equal(repo.scans.find((s) => s.stage === "G3A")!.ok, false);
-  const later = new Date(T_A.getTime() + 15 * 60000);   // 55 phut con lai, doi hinh da co
+  const later = new Date(T_A.getTime() + 15 * 60000);   // 45 phut con lai (van G3A), doi hinh da co
   await runLockin({ repo, odds: mk({ fixtures: FX, books }).odds, now: later, season: "2026" });
   assert.equal(repo.lockins.get(ID1)!.execution_status, "T1H_LINEUP_VERIFIED");
 });

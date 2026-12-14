@@ -15,7 +15,7 @@ import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
 import { buildLeagueModel, predictWithModel } from "./strength.ts";
 import type { LeagueModel } from "./strength.ts";
-import { utcDateDashed } from "../time.ts";
+import { scanWindowUtc, utcDateDashed } from "../time.ts";
 
 export const LEAGUE_NAME: Record<LeagueCode, string> = {
   EPL: "Premier League", LALIGA: "La Liga", SERIE_A: "Serie A", BUNDESLIGA: "Bundesliga", LIGUE_1: "Ligue 1",
@@ -47,7 +47,9 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
   const report: BaselineReport = { fixturesSynced: 0, baselines: 0, withProbabilities: 0, skipped: [], providerFailures: [] };
   const unknown = new Map<string, { alias: string; provider: string; league_code: string }>();
   const upcoming: { row: FixtureRow; league: LeagueCode }[] = [];
-  const to = d.now.getTime() + (d.windowHours ?? 24) * 3600 * 1000;
+  // Chi quet cac tran trong ngay UTC (23:00Z thi la ngay UTC ke tiep); tran da da thi bo. windowHours chi dung cho test.
+  const win = d.windowHours !== undefined ? { fromMs: d.now.getTime(), toMs: d.now.getTime() + d.windowHours * 3600_000 } : scanWindowUtc(d.now);
+  const from = Math.max(win.fromMs, d.now.getTime()), to = win.toMs;
 
   for (const league of d.leagues) {
     const res = await fetchFixtures(d.providers, league, d.season);
@@ -63,7 +65,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     report.fixturesSynced += rows.length;
     for (const r of rows) {
       const t = new Date(r.kickoff_utc).getTime();
-      if (r.status === "NS" && t >= d.now.getTime() && t <= to) upcoming.push({ row: r, league });
+      if (r.status === "NS" && t >= from && t <= to) upcoming.push({ row: r, league });
     }
   }
   if (unknown.size) await d.repo.addPendingAliases([...unknown.values()]);
@@ -125,8 +127,8 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     await flushUsage(d.repo, [d.odds], d.now);
   }
   if (d.h2h && baselineRows.length) {
-    try { report.h2h = await fillH2H(baselineRows, d.h2h, d.season); }
-    catch (e) { report.h2h = { filled: 0, missing: baselineRows.length, stoppedEarly: String(e) }; }   // H2H la phan bo sung, khong duoc lam hong GD1
+    try { report.h2h = await fillH2H(baselineRows, d.h2h, d.season, d.repo); }
+    catch (e) { report.h2h = { filled: 0, missing: baselineRows.length, fromDb: 0, fromApi: 0, stoppedEarly: String(e) }; }   // H2H la phan bo sung, khong duoc lam hong GD1
   }
   await d.repo.upsertBaseline(baselineRows);
   await d.repo.logScans(baselineRows.map((b) => ({ match_id: String(b.match_id), stage: "G1", ok: b.data_status === OK_STATUS, note: String(b.data_status) })));

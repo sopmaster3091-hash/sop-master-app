@@ -5,6 +5,7 @@ import { buildProviders } from "../src/pipeline/providers.ts";
 import { runBaseline } from "../src/pipeline/baseline.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
 import { dailyLimitOf, h2hSource, liveSource } from "../src/pipeline/sources.ts";
+import { DEFAULT_LEAGUES } from "../src/leagues.ts";
 import type { LeagueCode } from "../src/providers/types.ts";
 
 const e = process.env;
@@ -12,7 +13,7 @@ if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_
 const providers = buildProviders({ FOOTBALL_DATA_TOKEN: e.FOOTBALL_DATA_TOKEN, API_FOOTBALL_KEY: e.API_FOOTBALL_KEY });
 if (providers.length === 0) throw new Error("chua co khoa nguon du lieu (FOOTBALL_DATA_TOKEN hoac API_FOOTBALL_KEY)");
 const now = new Date();
-const leagues = (e.LEAGUES || "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1").split(",").map((s) => s.trim()).filter(Boolean) as LeagueCode[];
+const leagues = (e.LEAGUES || DEFAULT_LEAGUES).split(",").map((s) => s.trim()).filter(Boolean) as LeagueCode[];
 const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 // Ke mo cua (1X2, chap, tai/xiu) cho the tran GD1: nguon free (ESPN) hoac API-Football neu co khoa. Lich su doi dau tu SportAPI neu co SPORTAPI_KEY.
 const odds = liveSource(e) ?? undefined;

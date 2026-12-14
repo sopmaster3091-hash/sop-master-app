@@ -25,7 +25,6 @@
     tab3: L("Lock-in", "Verrouillage", "Cierre", "Festlegung", "Blocco", "Lockin"),
     tab4: L("Audit", "Audit", "Auditoría", "Prüfung", "Verifica", "Audit"),
     title1: L("Today's odds", "Cotes du jour", "Cuotas de hoy", "Quoten heute", "Quote di oggi", "Kèo Hôm Nay"),
-    sub1: L("Today's matches in Vietnam time (GMT+7).", "Matchs du jour à l'heure du Vietnam (GMT+7).", "Partidos de hoy en hora de Vietnam (GMT+7).", "Heutige Spiele in vietnamesischer Zeit (GMT+7).", "Partite di oggi in ora del Vietnam (GMT+7).", "Trận đấu hôm nay theo giờ Việt Nam (GMT+7)"),
     title2: L("Market tracking", "Suivi du marché", "Seguimiento del mercado", "Marktverlauf", "Monitoraggio del mercato", "Tracking"),
     title3: L("Line-up lock-in", "Verrouillage des compositions", "Cierre de alineaciones", "Aufstellungen festlegen", "Blocco delle formazioni", "Lockin"),
     title4: L("Post-match audit", "Audit après match", "Auditoría posterior al partido", "Prüfung nach dem Spiel", "Verifica post-partita", "Kiểm toán sau trận"),
@@ -40,7 +39,7 @@
     btnH2H: L("H2H", "H2H", "H2H", "H2H", "H2H", "Xem H2H"),
     btnXg: L("xG Base", "xG Base", "xG Base", "xG Base", "xG Base", "xG Base"),
     btnPoisson: L("Poisson", "Poisson", "Poisson", "Poisson", "Poisson", "Poisson"),
-    sub2: L("Current lines, EV, smart money and odds traps (GMT+7).", "Lignes actuelles, EV, smart money et pièges de cotes (GMT+7).", "Líneas actuales, EV, smart money y trampas de cuotas (GMT+7).", "Aktuelle Linien, EV, Smart Money und Quoten-Fallen (GMT+7).", "Linee attuali, EV, smart money e trappole quote (GMT+7).", "Kèo hiện tại, EV, Smart Money, bẫy odds (GMT+7)"),
+    sub2: L("Current lines, EV, smart money and odds traps.", "Lignes actuelles, EV, smart money et pièges de cotes.", "Líneas actuales, EV, smart money y trampas de cuotas.", "Aktuelle Linien, EV, Smart Money und Quoten-Fallen.", "Linee attuali, EV, smart money e trappole quote.", "Kèo hiện tại, EV, Smart Money, bẫy odds"),
     ev: L("EV", "EV", "EV", "EV", "EV", "EV"),
     smartMoney: L("Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money"),
     trapOdds: L("Odds trap", "Piège de cotes", "Trampa de cuotas", "Quoten-Falle", "Trappola quote", "Bẫy odds"),
@@ -71,13 +70,9 @@
     errorNet: L("No connection to the server.", "Pas de connexion au serveur.", "Sin conexión con el servidor.", "Keine Verbindung zum Server.", "Nessuna connessione al server.", "Không kết nối được máy chủ."),
     empty: L("No matches for this day.", "Aucun match ce jour-là.", "No hay partidos este día.", "Keine Spiele an diesem Tag.", "Nessuna partita in questo giorno.", "Chưa có trận nào cho ngày này."),
     missing: L("Data missing: no prediction shown.", "Données manquantes : aucune prédiction affichée.", "Faltan datos: no se muestra predicción.", "Daten fehlen: keine Vorhersage angezeigt.", "Dati mancanti: nessuna previsione mostrata.", "Thiếu dữ liệu: chưa có dự đoán."),
-    dayLabel: L("Football day (UTC)", "Journée (UTC)", "Jornada (UTC)", "Spieltag (UTC)", "Giornata (UTC)", "Ngày bóng đá (UTC)"),
     tzLabel: L("Time zone", "Fuseau horaire", "Zona horaria", "Zeitzone", "Fuso orario", "Múi giờ"),
     langLabel: L("Language", "Langue", "Idioma", "Sprache", "Lingua", "Ngôn ngữ"),
     tzAuto: L("My device", "Mon appareil", "Mi dispositivo", "Mein Gerät", "Il mio dispositivo", "Theo thiết bị"),
-    prev: L("Previous day", "Jour précédent", "Día anterior", "Vortag", "Giorno precedente", "Ngày trước"),
-    next: L("Next day", "Jour suivant", "Día siguiente", "Folgetag", "Giorno successivo", "Ngày sau"),
-    todayBtn: L("Today", "Aujourd'hui", "Hoy", "Heute", "Oggi", "Hôm nay"),
     close: L("Close", "Fermer", "Cerrar", "Schließen", "Chiudi", "Đóng"),
     h2hTitle: L("Head-to-head", "Confrontations directes", "Enfrentamientos directos", "Direkter Vergleich", "Scontri diretti", "Lịch sử đối đầu"),
     h2hNone: L("No head-to-head data yet.", "Pas encore de données de confrontations.", "Aún no hay datos de enfrentamientos.", "Noch keine Daten zum direkten Vergleich.", "Ancora nessun dato sugli scontri diretti.", "Chưa có dữ liệu đối đầu."),
@@ -141,10 +136,7 @@
     parts.forEach(function (p) { o[p.type] = p.value; });
     return o.day + "/" + o.month + " - " + o.hour + ":" + o.minute;
   }
-  /** Ngay hom nay theo gio Viet Nam (GMT+7), dang YYYY-MM-DD. */
-  function todayVn(now) { return footballDayOf(new Date((now || new Date()).getTime() + 7 * 3600 * 1000)); }
   /** Ngay dang YYYY-MM-DD thanh dd/mm/yyyy. */
-  function dayLabel(dashed) { var p = String(dashed).split("-"); return p.length === 3 ? p[2] + "/" + p[1] + "/" + p[0] : String(dashed); }
   function tzOffsetLabel(tz, now) {
     try {
       var parts = new Intl.DateTimeFormat("en", { timeZone: resolveTz(tz), timeZoneName: "shortOffset" }).formatToParts(now || new Date());
@@ -164,6 +156,15 @@
     return Math.round(v <= 1 ? v * 100 : v) + "%";
   }
   function fmtOdd(x) { return x === null || x === undefined || x === "" || isNaN(Number(x)) ? "—" : Number(x).toFixed(2); }
+  // Cua so van hanh = ca ngay UTC (trung ngay trong Match_ID). Gio VN chi de hien thi gio da. Phai khop src/time.ts.
+  function scanWindow(nowMs) { var d0 = Math.floor(nowMs / 86400000) * 86400000; return { from: d0, to: d0 + 86400000 }; }
+  /** Ngay bong da (UTC, dang YYYY-MM-DD): chi doi khi qua 00:00 UTC. */
+  function windowDay(nowMs) { return footballDayOf(new Date(nowMs)); }
+  /** Chi giu tran cua ngay UTC hien tai. Tran da da xong VAN HIEN, het ngay UTC moi mat. */
+  function visibleMatches(rows, nowMs) {
+    var w = scanWindow(nowMs);
+    return (rows || []).filter(function (m) { var k = Date.parse(m.kickoff_time_gmt7); return isFinite(k) && k >= w.from && k < w.to; });
+  }
   function fmtLine(x) {
     if (x === null || x === undefined || x === "" || isNaN(Number(x))) return "—";
     var v = Number(x);
@@ -364,6 +365,6 @@
     poissonPmf: poissonPmf, topScorelines: topScorelines,
     svg: svg, logoHtml: logoHtml, cardHtml: cardHtml, trackCardHtml: trackCardHtml, modalHtml: modalHtml,
     isBlank: isBlank, isMissingText: isMissingText,
-    todayVn: todayVn, dayLabel: dayLabel, evView: evView, smartMoneyView: smartMoneyView, trapView: trapView,
+    scanWindow: scanWindow, windowDay: windowDay, visibleMatches: visibleMatches, evView: evView, smartMoneyView: smartMoneyView, trapView: trapView,
   };
 });

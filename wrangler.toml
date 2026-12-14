@@ -16,5 +16,5 @@ crons = ["* * * * *"]
 
 # Bien khong bi mat (khong phai khoa). Khoa dat o Settings > Variables and Secrets.
 [vars]
-LEAGUES = "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1"
+LEAGUES = "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1,C2,C3"   # 5 giai + 3 cup = 8
 # SEASON = "2026"   # de trong thi tu tinh theo thang

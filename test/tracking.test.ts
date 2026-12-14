@@ -71,8 +71,9 @@ test("bien dong: 1 moc thi chua so sanh; R5: chap giam nhung gia cua tren tang =
 });
 
 test("chon moc GD2: cua so 80-195 phut, G2A tu T-3h, G2B tu T-135 phut; tach club_id tu match_id", () => {
-  assert.equal(pickStage(196), null); assert.equal(pickStage(195), "G2A"); assert.equal(pickStage(136), "G2A");
-  assert.equal(pickStage(135), "G2B"); assert.equal(pickStage(81), "G2B"); assert.equal(pickStage(80), null);
+  // GD2 dung 2 lan: T-3h (150 < m <= 180) va T-2h (90 < m <= 120)
+  assert.equal(pickStage(181), null); assert.equal(pickStage(180), "G2A"); assert.equal(pickStage(151), "G2A"); assert.equal(pickStage(150), null);
+  assert.equal(pickStage(121), null); assert.equal(pickStage(120), "G2B"); assert.equal(pickStage(91), "G2B"); assert.equal(pickStage(90), null);
   assert.deepEqual(clubIdsFromMatchId("20261206_SERIE_A_inter_ac-milan", "SERIE_A"), { home: "inter", away: "ac-milan" });
   assert.equal(clubIdsFromMatchId("20261206_EPL_arsenal", "EPL"), null);
 });

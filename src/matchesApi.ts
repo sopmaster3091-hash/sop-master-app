@@ -1,5 +1,5 @@
 // Doc VIEW cong khai v_public_matches tu Supabase (chi doc, khong bao gio ghi).
-import { isYyyymmdd, todayGmt7, todayUtc } from "./time.ts";
+import { isYyyymmdd, todayUtc, windowDayUtc } from "./time.ts";
 import { supabaseAuthHeaders } from "./keys.ts";
 
 export interface Env {
@@ -47,16 +47,6 @@ export function buildMatchesUrl(supabaseUrl: string, date: string): string {
   return `${supabaseUrl.replace(/\/$/, "")}/rest/v1/v_public_matches?${q.toString()}`;
 }
 
-/** Ngay theo gio Viet Nam (GMT+7): tran co gio da tu 00:00 den 23:59 GMT+7. Match_ID van theo ngay UTC, chi viec HIEN THI theo GMT+7. */
-export function buildMatchesByDayUrl(supabaseUrl: string, dayGmt7: string): string {
-  if (!isYyyymmdd(dayGmt7)) throw new Error("day phai la YYYYMMDD");
-  const startMs = Date.UTC(Number(dayGmt7.slice(0, 4)), Number(dayGmt7.slice(4, 6)) - 1, Number(dayGmt7.slice(6, 8))) - 7 * 3600 * 1000;
-  const q = new URLSearchParams({ select: COLUMNS, order: "kickoff_time_gmt7.asc", limit: "200" });
-  q.append("kickoff_time_gmt7", `gte.${new Date(startMs).toISOString()}`);
-  q.append("kickoff_time_gmt7", `lt.${new Date(startMs + 24 * 3600 * 1000).toISOString()}`);
-  return `${supabaseUrl.replace(/\/$/, "")}/rest/v1/v_public_matches?${q.toString()}`;
-}
-
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=30" };
 
 export async function handleApi(req: Request, env: Env, fetchImpl: typeof fetch = fetch): Promise<Response> {
@@ -68,18 +58,15 @@ export async function handleApi(req: Request, env: Env, fetchImpl: typeof fetch 
   }
 
   if (url.pathname === "/api/matches") {
-    // ?day=YYYYMMDD: ngay theo gio Viet Nam (GMT+7), mac dinh la hom nay. ?date=YYYYMMDD: ngay bong da UTC (theo Match_ID), giu de tuong thich.
-    const byDate = url.searchParams.get("date");
-    const day = url.searchParams.get("day") ?? (byDate === null ? todayGmt7() : null);
-    const key = byDate ?? day ?? "";
-    if (!isYyyymmdd(key)) return new Response(JSON.stringify({ error: "date/day phai la YYYYMMDD" }), { status: 400, headers: JSON_HEADERS });
+    // ?date=YYYYMMDD: ngay bong da UTC (theo Match_ID). Mac dinh la ngay cua cua so van hanh hien tai (16:30 den 04:00 gio Viet Nam).
+    const date = url.searchParams.get("date") ?? windowDayUtc();
+    if (!isYyyymmdd(date)) return new Response(JSON.stringify({ error: "date phai la YYYYMMDD" }), { status: 400, headers: JSON_HEADERS });
     if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY)
       return new Response(JSON.stringify({ error: "chua cau hinh SUPABASE_URL / SUPABASE_ANON_KEY" }), { status: 500, headers: JSON_HEADERS });
-    const target = day !== null && byDate === null ? buildMatchesByDayUrl(env.SUPABASE_URL, key) : buildMatchesUrl(env.SUPABASE_URL, key);
-    const r = await fetchImpl(target, { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
+    const r = await fetchImpl(buildMatchesUrl(env.SUPABASE_URL, date), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
     if (!r.ok) return new Response(JSON.stringify({ error: "supabase tra loi loi", status: r.status }), { status: 502, headers: JSON_HEADERS });
     const rows = await r.json();
-    return new Response(JSON.stringify({ date: key, count: Array.isArray(rows) ? rows.length : 0, matches: rows }), { headers: JSON_HEADERS });
+    return new Response(JSON.stringify({ date, count: Array.isArray(rows) ? rows.length : 0, matches: rows }), { headers: JSON_HEADERS });
   }
 
   if (url.pathname === "/api/parlays") {

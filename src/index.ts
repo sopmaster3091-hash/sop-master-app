@@ -7,6 +7,7 @@ import { runResults } from "./pipeline/results.ts";
 import { dueJobs } from "./scheduler.ts";
 import type { Job } from "./scheduler.ts";
 import { seasonStartYearUtc } from "./time.ts";
+import { DEFAULT_LEAGUES } from "./leagues.ts";
 import type { LeagueCode } from "./providers/types.ts";
 
 export interface Env extends ApiEnv {
@@ -14,11 +15,10 @@ export interface Env extends ApiEnv {
   FOOTBALL_DATA_TOKEN?: string;      // SECRET
   API_FOOTBALL_KEY?: string;         // SECRET
   BASELINE_IN_WORKER?: string;       // "1" de GD1 chay trong Worker (can goi tra phi hoac chay thu). Mac dinh: GD1 chay o GitHub Actions
-  LEAGUES?: string;                  // vd "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1"
+  LEAGUES?: string;                  // vd "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1,C2,C3" (mac dinh 8 giai)
   SEASON?: string;                   // vd "2026"; de trong thi tu tinh
 }
 
-const DEFAULT_LEAGUES = "EPL,LALIGA,SERIE_A,BUNDESLIGA,LIGUE_1,C1";
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {

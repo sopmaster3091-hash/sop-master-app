@@ -2,6 +2,9 @@ import type { ClubRef } from "../src/clubMatch.ts";
 import type { AuditRow, BankrollRow, BaselineRow, ClubMeta, FixtureRow, LockinRow, MinuteRow, OddsSnapshotRow, ParlayLegRow, ParlayTicketRow, Repo, ScanStatusRow, TrackingRow } from "../src/repo.ts";
 
 export class MemoryRepo implements Repo {
+  h2h = new Map<string, { items: { date: string; home: string; away: string; score: string; competition: string | null }[]; source: string }>();
+  async getH2H(k: string) { return this.h2h.get(k) ?? null; }
+  async saveH2H(k: string, items: { date: string; home: string; away: string; score: string; competition: string | null }[], source: string) { this.h2h.set(k, { items, source }); }
   clubs: ClubRef[]; aliases: Record<string, string> = {};
   fixtures = new Map<string, FixtureRow>();
   baselines = new Map<string, Record<string, unknown>>();

@@ -2,6 +2,7 @@
 // Lấy kèo nhiều nhà cái từ API-Football (theo lô giải+ngày), gom thành dòng đồng thuận, tính Edge đa thị trường
 // (1X2, Chấp, Tài/Xỉu) so với Poisson GĐ1, so sánh hai mốc để ra tín hiệu biến động và bẫy odds R5.
 // Số liệu thiếu ghi rõ là thiếu, không điền thay (D1). Chạy ở GitHub Actions (scripts/run-live.ts).
+import { STAGE_OFFSETS_MIN } from "../scheduler.ts";
 import { ClubMatcher } from "../clubMatch.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { FixtureProvider, OddsProvider } from "../providers/types.ts";
@@ -19,16 +20,20 @@ export { clubIdsFromMatchId };
 export type G2Stage = "G2A" | "G2B";
 export const SNAPSHOT_STAGE: Record<G2Stage, "T3H" | "T2H"> = { G2A: "T3H", G2B: "T2H" };
 export const CONSENSUS = "CONSENSUS";
-// Cửa sổ GĐ2: từ T-3h đến T-80 phút, nới 15 phút ở đầu cửa sổ để chịu độ trễ của cron.
-export const WINDOW_MIN = { stopBeforeKickoff: 80, maxBeforeKickoff: 195, g2bFrom: 135 } as const;
+// GĐ2 (file đề xuất, mục 18): ĐÚNG 2 lần quét, T-3h (G2A) và T-2h (G2B). Mỗi mốc có cửa sổ 30 phút phía sau mốc để cron 15 phút còn thử lại.
+export const WINDOW_MIN = { stopBeforeKickoff: 90, maxBeforeKickoff: 180 } as const;
+const G2_SLACK_MIN = 30;
 export const RETRY_AFTER_MIN = 15;
 
 export interface TrackingDeps { repo: Repo; odds: OddsProvider & FixtureProvider; now: Date; season: string; dailyLimit?: number; reserve?: number }
 export interface TrackingReport { considered: number; tracked: number; skipped: { match: string; reason: string }[]; stoppedEarly: string | null }
 
 export function pickStage(minutesToKickoff: number): G2Stage | null {
-  if (minutesToKickoff <= WINDOW_MIN.stopBeforeKickoff || minutesToKickoff > WINDOW_MIN.maxBeforeKickoff) return null;
-  return minutesToKickoff <= WINDOW_MIN.g2bFrom ? "G2B" : "G2A";
+  for (const st of ["G2A", "G2B"] as const) {
+    const off = STAGE_OFFSETS_MIN[st];
+    if (minutesToKickoff <= off && minutesToKickoff > off - G2_SLACK_MIN) return st;
+  }
+  return null;
 }
 
 export const lambdasOf = (b: BaselineRow): { h: number; a: number } | null => {

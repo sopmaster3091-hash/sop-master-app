@@ -32,7 +32,7 @@ Biến repo `DATA_SOURCE` (Settings → Secrets and variables → Actions → **
 |---|---|---|
 | GĐ1 lịch + xác suất | football-data.org (như cũ) | `FOOTBALL_DATA_TOKEN` |
 | GĐ1 kèo mở cửa | ESPN (một nhà cái, thường DraftKings) | không |
-| GĐ1 lịch sử đối đầu (nút H2H) | SportAPI | `SPORTAPI_KEY` (không có thì để trống, không điền thay) |
+| GĐ1 lịch sử đối đầu (nút H2H) | SportAPI, lần đầu gặp mỗi cặp CLB; sau đó đọc từ bảng `h2h_pairs` | `SPORTAPI_KEY` (không có thì để trống, không điền thay) |
 | GĐ2 quét kèo | các cổng kèo chạy song song, gộp nhà cái (hiện có ESPN; thêm cổng mới chỉ cần cài giao diện `OddsFeed`) | không |
 | GĐ3 đội hình | LiveScore và ESPN hỏi **song song**, ưu tiên LiveScore (đủ 11 người mỗi đội mới nhận; cả hai chưa đủ thì chờ lượt 15 phút sau) | không |
 | GĐ4b kết quả, sự kiện, phút thi đấu | SportAPI | `SPORTAPI_KEY` |
@@ -46,11 +46,11 @@ Lưu ý: ESPN chỉ có **một** nhà cái, nên đồng thuận kèo (consensu
 ---
 
 Gói này có: giao diện 4 tab, API chỉ đọc, và đường ống dữ liệu 4 giai đoạn:
-- **GĐ1** (06:00 GMT+7 mỗi ngày): lịch từ football-data.org / API-Football, xác suất Poisson theo bàn thắng.
+- **GĐ1** (06:00 GMT+7 mỗi ngày): lịch từ football-data.org / API-Football, xác suất Poisson theo bàn thắng. Chỉ quét các trận trong **cửa sổ vận hành** (xem mục dưới) và ghi lịch sử đối đầu theo cặp CLB.
 - **GĐ2** (mỗi 15 phút, chỉ quét khi có trận cách giờ đá 80 đến 195 phút; 2 mốc quét: khoảng T-3h và T-2h): kèo nhiều nhà cái, chấp, tài/xỉu, Edge đa thị trường, tín hiệu biến động, bẫy odds R5.
 - **GĐ3** (mỗi 15 phút, trận cách giờ đá 15 đến 110 phút): đội hình chính thức, Tầng 1/2, vé xiên Tầng 3/4 (bảng riêng), phanh vốn, chốt FINAL_LOCKED khoảng T-30 phút.
 - **GĐ4a** (Worker, mỗi 15 phút): tỷ số thật, kết quả 1X2, tất toán Tầng 1/2 để phanh vốn trong ngày.
-- **GĐ4b** (09:00 GMT+7 mỗi ngày): xG thật, nhật ký phút thi đấu, tất toán xiên, nguyên nhân thua, CLV, vạch đỏ hiệu chỉnh.
+- **GĐ4b** (05:30 GMT+7 = 22:30 UTC mỗi ngày, trước GĐ1 lúc 06:00): xG thật, nhật ký phút thi đấu, tất toán xiên, nguyên nhân thua, CLV, vạch đỏ hiệu chỉnh, và cộng kết quả trận vừa xong vào lịch sử đối đầu của cặp CLB.
 **Chưa có:** xG thật cho GĐ1 (nên Tầng 1 chưa mở được, xem «Giới hạn thật»), phút cầu thủ đội tuyển, WPF thời tiết, TSS đối đầu phong cách, CCRI thẻ, lỗi phòng ngự, công thức 6 (động lực), C2/C3. Chưa chạy với khóa thật nào.
 
 ## Đường máy tính (nếu có). Mỗi bước có «Mong đợi» để bạn tự kiểm.
@@ -101,7 +101,7 @@ Mở giao diện, chọn ngày 31/12/2999 để thấy thẻ trận. Xóa: `dele
 ## Bước 7. Bật GĐ2, GĐ3 và GĐ4b
 1. **Cập nhật file vận hành:** ZIP không ghi đè được thư mục `.github`, nên mở repo → `.github/workflows/van-hanh.yml` → bấm bút chì → dán toàn bộ nội dung file `van-hanh.yml` mới → Commit. (File mới có thêm việc `chay-gd2-gd3` và `chay-gd4b`; GĐ1 đổi sang 06:00 GMT+7 cho khớp đặc tả 15.2.)
 2. Tải `sop-master-app.zip` mới lên repo (ghi đè file cũ) → Actions → chạy `giai-nen-zip`.
-3. Actions → chạy `nap-co-so-du-lieu` lại. Chạy lại an toàn; nhật ký cuối vẫn phải in `clubs 166`. Hai file mới: `20261201000600_tracking_view.sql` (cột GĐ2) và `20261201000700_g3_g4b_support.sql` (thêm 3 cột vào `player_minutes_log`, thêm cột GĐ3/GĐ4b vào view, thêm view `v_public_parlays` cho bảng xiên).
+3. Actions → chạy `nap-co-so-du-lieu` lại. Chạy lại an toàn; nhật ký cuối vẫn phải in `clubs 166`. Có thêm `20261201000900_h2h_pairs.sql` (bảng lịch sử đối đầu theo cặp CLB). Hai file trước đó: `20261201000600_tracking_view.sql` (cột GĐ2) và `20261201000700_g3_g4b_support.sql` (thêm 3 cột vào `player_minutes_log`, thêm cột GĐ3/GĐ4b vào view, thêm view `v_public_parlays` cho bảng xiên).
 4. Cần secret `API_FOOTBALL_KEY` trong GitHub Actions (đã có ở Bước 6.4). Kèo, đội hình và xG thật chỉ lấy được từ API-Football (football-data.org không có).
 5. Thử tay: Actions → Run workflow → `chay-gd2-gd3` rồi `chay-gd4b`. Mong đợi: xanh; nhật ký in số `considered`/`tracked`/`written`. Bằng 0 là bình thường nếu lúc đó không có trận nào đến hạn.
 6. Kiểm tra bằng SQL: `select match_id, execution_status, tier1_line_odds_stakes, tier2_line_odds_stakes, risk_level_label from lockin_executions;`, `select * from parlay_tickets;`, `select match_id, xg_home_actual, net_pnl_coin, root_cause_category from closed_loop_audits;`, `select * from bankroll_daily;`.
@@ -141,18 +141,19 @@ Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **77 test
 
 ## Giao diện GĐ1 / GĐ2 (bản mới)
 
-- **GĐ1 – Kèo Hôm Nay:** mỗi trận một thẻ gồm giải đấu, giờ đá `dd/MM - HH:mm` theo giờ Việt Nam (GMT+7), kèo 1X2 châu Âu, cược chấp, tài/xỉu và 3 nút Xem H2H / xG Base / Poisson. Trận xếp theo giờ đá tăng dần. Bấm ngôi sao: trận nhảy lên đầu danh sách (lưu trong trình duyệt), bấm lại để bỏ ghim.
+- **GĐ1 – Kèo Hôm Nay:** mỗi trận một thẻ gồm giải đấu, giờ đá `dd/MM - HH:mm` theo múi giờ người dùng chọn (mặc định theo thiết bị), kèo 1X2 châu Âu, cược chấp, tài/xỉu và 3 nút Xem H2H / xG Base / Poisson. Trận xếp theo giờ đá tăng dần. Bấm ngôi sao: trận nhảy lên đầu danh sách (lưu trong trình duyệt), bấm lại để bỏ ghim.
 - **GĐ2 – Tracking:** cùng bố cục GĐ1, nhưng các ô kèo (1X2, chấp, tài/xỉu) là **kèo hiện tại** do GĐ2 quét, có dòng "Cập nhật HH:mm". Ba nút cuối là **EV**, **Smart Money**, **Bẫy odds** (bấm để xem giải thích). Trang tự tải lại mỗi 60 giây; dữ liệu mới theo nhịp quét của GĐ2 (15 phút một lần trên GitHub Actions, hai mốc T-3h và T-2h trước giờ đá).
 - **GĐ3 – Lockin:** mỗi trận một thẻ chỉ có trạng thái (CHỜ ĐỘI HÌNH, CÓ ĐỘI HÌNH, ĐÃ CHỐT, PHANH TRẬN) và các nút: **Đội hình** (sân bóng hai đội, đội nhà trên, đội khách dưới), **Top 3**, **Tầng 1**, **Tầng 2**. Dự đoán chỉ hiện khi bấm nút. Cuối trang có **Bảng xiên** với hai nút **Tầng 3** và **Tầng 4**, bấm mới xem phiếu. Các chỉ số thuật toán (LFI, RQI, trục dọc, cảnh báo đá trái sở trường, ghi chú chiến thuật) **không hiện trên giao diện và không có trong view công khai lẫn API**.
 - **Gắn quảng cáo sau này:** trước khi mở Top 3, Tầng 1/2/3/4, trang gọi `window.SopHooks.beforeReveal(kind, id, tiepTuc)` nếu hàm này tồn tại; quảng cáo chỉ cần gọi `tiepTuc()` khi cho xem. Chưa có hàm thì mở ngay.
 - **Code GĐ3 nằm riêng:** `public/gd3.js` (giao diện), `public/gd3.css` (kiểu dáng), `test/gd3.test.ts` (kiểm thử). Sửa GĐ3 chỉ cần mở ba file này, không phải đọc `lib.js`.
 - **GĐ4 – Kiểm toán:** đầu trang có 3 ô tổng kết trong ngày (số trận đã kiểm toán, lãi/lỗ ròng, số trận có lãi). Mỗi thẻ có trạng thái (CHƯA CÓ KẾT QUẢ, ĐANG KIỂM TOÁN, ĐÃ KIỂM TOÁN), tỷ số cuối, lãi/lỗ ròng và hai nút **Kết quả** (tỷ số, xG thực tế) và **Lãi / lỗ** (từng tầng, chỉ xem khi bấm; đi qua `SopHooks.beforeReveal` như GĐ3). xG chính thức chưa có thì ghi rõ sẽ cập nhật sáng hôm sau. Các chỉ số nội bộ (CLV, RCII, mã lỗi gốc, biến thiên xG, hành động hiệu chỉnh mô hình) **không có trong view công khai lẫn API**; dữ liệu vẫn nằm trong cơ sở dữ liệu. Code GĐ4 nằm riêng: `public/gd4.js`, `public/gd4.css`, `test/gd4.test.ts`.
 - EV hiển thị là *edge* = xác suất mô hình trừ xác suất thị trường (điểm %). Smart Money hiện chỉ dựa trên dịch chuyển kèo giữa hai mốc, chưa có dữ liệu khối lượng cược.
-- "Hôm nay" theo giờ Việt Nam: API `/api/matches?day=YYYYMMDD` lọc theo khoảng 00:00–23:59 GMT+7. Match_ID vẫn theo ngày UTC; `?date=` cũ vẫn dùng được.
-- Đổi ngôn ngữ: thêm `?lang=en` (hoặc fr, es, de, it) vào địa chỉ; mặc định tiếng Việt.
+- **Ngôn ngữ và múi giờ:** hai ô chọn ở đầu trang (6 ngôn ngữ: EN, FR, ES, DE, IT, VI; múi giờ mặc định "Theo thiết bị"). Lựa chọn được nhớ trong trình duyệt. Múi giờ chỉ đổi **giờ hiển thị**; danh sách trận không phụ thuộc múi giờ. Vẫn dùng được `?lang=en` (hoặc fr, es, de, it, vi).
+- **Cửa sổ vận hành (không còn nút chọn ngày):** Match_ID theo ngày UTC. GĐ1 chỉ quét các trận từ **16:30 hôm nay đến 04:00 sáng hôm sau giờ Việt Nam** (= 09:30Z đến 21:00Z cùng một ngày UTC, nên ngày của cửa sổ trùng ngày trong Match_ID). Trước 04:00 sáng vẫn là cửa sổ của ngày hôm trước. Trang GĐ1/GĐ2 chỉ hiện trận nằm trong cửa sổ hiện tại và chưa đá: trận rạng sáng đã đá tự ẩn, trận rạng sáng hôm sau tự hiện khi cửa sổ đổi lúc 04:00. GĐ3/GĐ4 giữ cả ngày trước để xem lại phiếu và kiểm toán. API: `/api/matches?date=YYYYMMDD` (ngày UTC, mặc định là ngày của cửa sổ hiện tại); tham số `day=` cũ đã bỏ. Trận đá ngoài cửa sổ (04:00 đến 16:30 giờ Việt Nam) không được quét.
+- **Lịch sử đối đầu (H2H):** bảng `h2h_pairs`, mỗi cặp CLB một dòng, tối đa 5 trận gần nhất, mới nhất trước. Lần đầu gặp một cặp, GĐ1 lấy 5 trận từ SportAPI rồi lưu (`source = api+results`); từ đó GĐ1 chỉ đọc CSDL, không gọi nguồn. Khi một trận kết thúc, GĐ4b thêm kết quả mới vào cặp đó. Mỗi trận trong lịch sử ghi rõ đội nhà và đội khách của chính trận đó, nên cùng một cặp đảo sân vẫn hiện đúng ai đá sân nhà. Cặp chưa gặp nhau bao giờ thì để trống, không điền thay.
 
 ### Kèo mở cửa của GĐ1
 `scripts/run-baseline.ts` lấy kèo từ API-Football khi có `API_FOOTBALL_KEY`: ưu tiên Saba, thiếu thì bù từ nhà cái khác (tên nhà cái ghi ở cột `odds_bookmaker_opening`). 1X2 lưu giá thập phân châu Âu; chấp và tài/xỉu lưu kiểu Hồng Kông (thập phân trừ 1, ví dụ 0.98). Thiếu kèo thì để trống, thẻ hiện dấu gạch. Mỗi lượt chạy tốn vài lượt API (theo giải và ngày); gói miễn phí 100 lượt/ngày.
 
 ### Chưa có dữ liệu
-H2H (`h2h_history`) chưa có nguồn ghi nên cửa sổ H2H ở GĐ1 báo "Chưa có dữ liệu đối đầu".
+Kèo từ ESPN hiện không có cho các giải châu Âu (kiểm ngày 13/12: 0 trận có kèo), nên GĐ2 chưa theo dõi được trận nào và kèo mở cửa GĐ1 để trống. Cần thêm một cổng kèo (BongdaInfo đã đọc được 414 dòng kèo, chưa có bộ đọc).

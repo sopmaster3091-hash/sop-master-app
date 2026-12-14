@@ -4,10 +4,10 @@ export const CRON_MINUTE = "* * * * *";
 export const BASELINE_HOUR_UTC = 23;         // 23:00 UTC = 06:00 GMT+7
 
 /**
- * Mot Cron Trigger moi phut. Goi Free chi co 10 ms CPU moi luot, nen GD1 chay MOI LUOT MOT GIAI:
- * phut 23:00 la giai thu 0, 23:01 la giai thu 1, ... GD4a chay phut chia het cho 15.
+ * Mot Cron Trigger moi phut. Goi Free chi co 10 ms CPU moi luot, nen GD1 chay MOI LUOT MOT GIAI (8 giai):
+ * phut 23:00 la giai thu 0, ..., 23:07 la giai thu 7. GD4a chay phut chia het cho 15.
  */
-export function dueJobs(cron: string, now: Date, leagueCount = 6): Job[] {
+export function dueJobs(cron: string, now: Date, leagueCount = 8): Job[] {
   if (cron !== CRON_MINUTE) return [];
   const jobs: Job[] = [];
   const h = now.getUTCHours(), m = now.getUTCMinutes();
