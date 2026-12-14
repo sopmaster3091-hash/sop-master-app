@@ -37,7 +37,11 @@ export function bookFromEspn(o: RawOdds | null | undefined): BookOdds | null {
   return rec.x12 || rec.ah.length || rec.ou.length ? rec : null;
 }
 
-export interface EspnEvent { id: string; homeName: string; awayName: string; kickoffUtc: string; books: BookOdds[] }
+export interface EspnEvent {
+  id: string; homeName: string; awayName: string; kickoffUtc: string; books: BookOdds[];
+  /** Chi BongdaInfo co: ma giai (leagueID) va nhan giai cua hang, link chi tiet lay tu chinh trang. */
+  leagueId?: string; leagueLabel?: string; detailUrl?: string;
+}
 
 export function parseScoreboard(json: unknown): EspnEvent[] {
   const events = ((json as { events?: unknown[] } | null)?.events ?? []) as { id?: string; date?: string; competitions?: { competitors?: { homeAway?: string; team?: { displayName?: string; name?: string } }[]; odds?: RawOdds[] }[] }[];

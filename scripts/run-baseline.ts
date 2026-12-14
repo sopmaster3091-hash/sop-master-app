@@ -2,7 +2,7 @@
 // Bien moi truong: SUPABASE_URL, SUPABASE_SERVICE_KEY, FOOTBALL_DATA_TOKEN, API_FOOTBALL_KEY (it nhat mot khoa nguon), LEAGUES, SEASON.
 import { SupabaseRepo } from "../src/repo.ts";
 import { buildProviders } from "../src/pipeline/providers.ts";
-import { runBaseline } from "../src/pipeline/baseline.ts";
+import { parseCupIds, runBaseline } from "../src/pipeline/baseline.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
 import { bongdaFeed, dailyLimitOf, h2hSource, liveSource } from "../src/pipeline/sources.ts";
 import { DEFAULT_LEAGUES } from "../src/leagues.ts";
@@ -19,7 +19,7 @@ const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 const odds = liveSource(e) ?? undefined;
 const h2h = h2hSource(e);
 const extraSchedule = bongdaFeed(e) ?? undefined;   // BONGDAINFO=1: them lich/kèo tu BongdaInfo
-const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, extraSchedule, dailyLimit: dailyLimitOf(e, 5000) });
+const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, extraSchedule, bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
 if (report.baselines === 0 && report.providerFailures.length > 0) {
   console.error("Khong ghi duoc tran nao va co loi nguon du lieu.");

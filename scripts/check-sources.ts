@@ -35,6 +35,26 @@ function saveDebug(name: string, body: string): void {
   mkdirSync("debug", { recursive: true }); writeFileSync(`debug/${name}`, body);
 }
 
+
+/** Trang BongdaInfo nap so lieu bang JS tu may chu khac: luu cac file JS cua chinh trang (khong lay thu vien chung) vao debug/js/ de doc cach nap tran + keo. */
+async function saveScripts(html: string, base: string, H: Record<string, string>, tag: string): Promise<string[]> {
+  const out: string[] = [];
+  const srcs = [...new Set([...html.matchAll(/<script[^>]*\bsrc=[\"']([^\"']+)[\"']/gi)].map((m) => m[1]))]
+    .map((u) => { try { return new URL(u, base).href; } catch { return ""; } })
+    .filter((u) => /bongdainfox\.tv|api-score\.com|sportflowlivez\.com/i.test(u) && !/cdn-cgi|email-decode/i.test(u)).slice(0, 25);
+  out.push(`   JS cua trang ${tag}: ${srcs.length} file`);
+  await Promise.all(srcs.map(async (u) => {
+    try {
+      const r = await fetch(u, { headers: { ...H, Accept: "*/*" } });
+      const t = (await r.text()).slice(0, 600000);
+      const name = new URL(u).pathname.split("/").filter(Boolean).join("_") || "index.js";
+      saveDebug(`js/${tag}-${name}`.replace(/[^\w.\-\/]/g, "_"), t);
+      out.push(`      ${u} -> HTTP ${r.status}, ${t.length} bytes`);
+    } catch (x) { out.push(`      ${u} -> LOI ${msg(x)}`); }
+  }));
+  return out;
+}
+
 // 2) BongdaInfo: (a) danh sach 1X2 + doi chieu gio voi LiveScore, (b) trang chi tiet SBOBET (chap, tai/xiu) cua tran dau tien ghep duoc
 async function bongdaInfo(): Promise<string> {
   await Promise.allSettled(tasks);   // can danh sach tran LiveScore (allFx) de doi chieu
@@ -43,6 +63,9 @@ async function bongdaInfo(): Promise<string> {
   const html = await r.text();
   saveDebug("bongdainfo-list.html", html);
   const lines = [`BongdaInfo ty-le-chau-au: HTTP ${r.status}, ${html.length} bytes, ${(html.match(/name=['"]oddsData['"]/g) ?? []).length} o oddsData; ${allFx.length} tran LiveScore cua 8 giai de doi chieu`];
+  lines.push(`   (a) recordcount trong trang: ${/recordcount\s*=\s*(\d+)/.exec(html)?.[1] ?? "(khong thay)"}; dong tran trong HTML tho: ${(html.match(/<tr[^>]*id=['\"]tr_\d+['\"]/g) ?? []).length}`);
+  { const ls2 = /leagueStr\s*=\s*"([^"]*)"/.exec(html)?.[1] ?? ""; const cups = ls2.split(";").filter((x) => /champion|europa|conference|uefa|\bC[123]\b|cup/i.test(x)); lines.push(`   (a) giai kieu cup trong bo loc (id,nhan,ten): ${cups.join(" ; ") || "(khong thay)"}`); }
+  lines.push(...await saveScripts(html, BONGDAINFO_URL, H, "list"));
   let sample: { id: string } | null = null;
   for (const off of [0, 7]) {
     const ev = parseBongdaInfoHtml(html, off), m = matchEvents(allFx, ev);
@@ -63,7 +86,7 @@ async function bongdaInfo(): Promise<string> {
     const t = await rr.text();
     const b = rr.ok ? parseBongdaMatchPage(t) : null;
     lines.push(`   (b) ${url} -> HTTP ${rr.status}, ${t.length} bytes, ${b ? `DOC DUOC: chap ${JSON.stringify(b.ah[0] ?? null)} | tai/xiu ${JSON.stringify(b.ou[0] ?? null)} | 1X2 ${JSON.stringify(b.x12 ?? null)}` : "chua doc duoc"}`);
-    if (rr.ok) saveDebug("bongdainfo-odd.html", t);
+    if (rr.ok) { saveDebug("bongdainfo-odd.html", t); lines.push(...await saveScripts(t, url, H, "odd")); }
     if (rr.ok && !b) {
       const flat = (x: string): string => x.replace(/\s+/g, " ");
       const n = (re: RegExp): number => (t.match(re) ?? []).length;

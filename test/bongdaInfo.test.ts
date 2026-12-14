@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { BongdaInfo, parseAsianLine, parseBongdaInfoHtml } from "../src/providers/bongdaInfo.ts";
+import { BongdaInfo, bongdaUrls, oddsUrlFromLink, parseAsianLine, parseBongdaInfoHtml } from "../src/providers/bongdaInfo.ts";
 import { DEFAULT_LEAGUES } from "../src/leagues.ts";
 import { matchEvents } from "../src/providers/freeSources.ts";
 
@@ -43,4 +43,32 @@ test("ghep ten qua bang team_aliases (ten tho duoc chuan hoa): RCD Espanyol de B
   const clubs = [{ club_id: "espanyol", club_name: "Espanyol", competition_tags: ["LALIGA"] }, { club_id: "barcelona", club_name: "Barcelona", competition_tags: ["LALIGA", "C1"] }] as never;
   assert.equal(new ClubMatcher(clubs, {}).match("RCD Espanyol de Barcelona", "LALIGA"), null, "chua co alias thi khong doan");
   assert.equal(new ClubMatcher(clubs, { "RCD Espanyol de Barcelona": "espanyol" }).match("RCD Espanyol de Barcelona", "LALIGA"), "espanyol");
+});
+
+test("bongdaUrls: bien cau hinh, nhieu ten mien, thieu duong dan thi them /ty-le-chau-au/", () => {
+  assert.deepEqual(bongdaUrls({}), ["https://bongdainfox.tv/ty-le-chau-au/"]);
+  assert.deepEqual(bongdaUrls({ BONGDAINFO_URL: "https://moi.tv" }), ["https://moi.tv/ty-le-chau-au/"]);
+  assert.deepEqual(bongdaUrls({ BONGDAINFO_URLS: "a.tv, https://b.tv/ty-le-chau-au/ ,a.tv", BONGDAINFO_URL: "https://c.tv/" }), ["https://a.tv/ty-le-chau-au/", "https://b.tv/ty-le-chau-au/", "https://c.tv/ty-le-chau-au/"]);
+});
+
+test("BongdaInfo: doc leagueID, nhan giai va link chi tiet that tu hang; odd- thay cho 1x2-", () => {
+  const ev = parseBongdaInfoHtml(HTML, 0)[0];
+  assert.equal(ev.leagueId, "1"); assert.equal(ev.leagueLabel, "X D1"); assert.equal(ev.detailUrl, "https://bongdainfox.tv/match/1x2-3121083/");
+  assert.equal(oddsUrlFromLink("https://ten-moi.tv/match/1x2-3121083/"), "https://ten-moi.tv/match/odd-3121083/");
+});
+
+test("BongdaInfo: ten mien dau hong -> thu ten mien sau; chi tiet di theo ten mien cua link that", async () => {
+  const seen: string[] = [];
+  const f = (async (u: string) => { seen.push(String(u)); if (String(u).startsWith("https://cu.tv")) return new Response("", { status: 403 }); return new Response(HTML.replaceAll("bongdainfox.tv", "moi.tv")); }) as typeof fetch;
+  const feed = new BongdaInfo(f, ["https://cu.tv/ty-le-chau-au/", "https://moi.tv/ty-le-chau-au/"], async () => {});
+  const day = await feed.eventsOnUtcDate("EPL", "2026-12-14");
+  assert.equal(day.length, 2);
+  await feed.detail(day[0]);
+  assert.ok(seen.includes("https://moi.tv/match/odd-3121083/"), `phai goi link that: ${seen.join(" ")}`);
+  assert.ok(!seen.some((u) => u.startsWith("https://cu.tv/match")), "khong ghep ten mien cu");
+});
+
+test("BongdaInfo: moi ten mien deu hong / khong ra tran nao -> ProviderError ghi ro tung ten mien", async () => {
+  const feed = new BongdaInfo((async (u: string) => String(u).includes("a.tv") ? new Response("", { status: 403 }) : new Response("<html>doi bo cuc</html>")) as typeof fetch, ["https://a.tv/x/", "https://b.tv/x/"], async () => {});
+  await assert.rejects(feed.eventsOnUtcDate("EPL", "2026-12-14"), (e: Error) => /a\.tv: .*bongdainfo 403/.test(e.message) && /b\.tv: .*khong doc ra tran nao/.test(e.message));
 });

@@ -10,6 +10,21 @@ import { ProviderError } from "./types.ts";
 import type { EspnEvent } from "./espnOdds.ts";
 
 export const BONGDAINFO_URL = "https://bongdainfox.tv/ty-le-chau-au/";
+const LIST_PATH = "/ty-le-chau-au/";
+
+/** Danh sach tran de thu, theo thu tu uu tien: BONGDAINFO_URLS (cach nhau dau phay) roi BONGDAINFO_URL, khong co thi mac dinh.
+ *  Moi muc co the la ca duong dan day du hoac chi ten mien (https://ten-mien-moi.tv) - thieu duong dan thi tu them /ty-le-chau-au/. */
+export function bongdaUrls(env: { BONGDAINFO_URL?: string; BONGDAINFO_URLS?: string }): string[] {
+  const raw = [...(env.BONGDAINFO_URLS ?? "").split(","), env.BONGDAINFO_URL ?? ""].map((x) => x.trim()).filter(Boolean);
+  const out: string[] = [];
+  for (const r of raw) {
+    try { const u = new URL(/^https?:\/\//i.test(r) ? r : `https://${r}`); if (u.pathname === "/" || u.pathname === "") u.pathname = LIST_PATH; const h = u.href; if (!out.includes(h)) out.push(h); } catch { /* bo qua muc sai dinh dang */ }
+  }
+  return out.length ? out : [BONGDAINFO_URL];
+}
+
+/** Link chi tiet kèo: lay tu link THAT cua hang (match/1x2-ID), doi 1x2- thanh odd-; khong tu ghep ten mien. */
+export const oddsUrlFromLink = (link: string): string => link.replace(/\/1x2-(\d+)/, "/odd-$1");
 
 const decode = (t: string): string => t.replace(/&amp;/g, "&").replace(/&#0?39;|&apos;/g, "'").replace(/&quot;/g, '"').replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
 
@@ -56,7 +71,11 @@ export function parseBongdaInfoHtml(html: string, utcOffsetHours = 0): EspnEvent
     const x12 = (r.second ? x12Of(r.second) : null) ?? x12Of(r.first);        // dong 2 = truc tuyen
     if (!x12 || !Number.isFinite(ko)) continue;
     const link = /match\/1x2-(\d+)/.exec(r.first);
-    out.push({ id: `bdi:${link ? link[1] : n}`, homeName: teams[0], awayName: teams[1], kickoffUtc: new Date(ko).toISOString(), books: [{ name: "BongdaInfo", x12, ah: [], ou: [] }] });
+    const href = /href=['"]([^'"]*match\/1x2-\d+[^'"]*)['"]/i.exec(r.first)?.[1];
+    const leagueId = /\bleagueid=['"](\d+)['"]/i.exec(r.first)?.[1];
+    const label = /class=['"][^'"]*black-down[^'"]*['"][^>]*>\s*<a[^>]*>([^<]*)<\/a>/i.exec(r.first)?.[1];
+    out.push({ id: `bdi:${link ? link[1] : n}`, homeName: teams[0], awayName: teams[1], kickoffUtc: new Date(ko).toISOString(), books: [{ name: "BongdaInfo", x12, ah: [], ou: [] }],
+      ...(leagueId ? { leagueId } : {}), ...(label ? { leagueLabel: decode(label) } : {}), ...(href ? { detailUrl: href } : {}) });
   }
   return out;
 }
@@ -97,19 +116,24 @@ export class BongdaInfo {
   readonly name = "bongdainfo";
   private cache: Promise<EspnEvent[]> | null = null;
   private details = new Map<string, Promise<BookOdds[]>>();
-  private fetchImpl: typeof fetch; private url: string; private sleep: (ms: number) => Promise<void>; private offset: number;
-  constructor(fetchImpl: typeof fetch = fetch, url = BONGDAINFO_URL, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), utcOffsetHours = 0) {
-    this.fetchImpl = fetchImpl; this.url = url; this.sleep = sleep; this.offset = utcOffsetHours;
+  private fetchImpl: typeof fetch; private urls: string[]; private sleep: (ms: number) => Promise<void>; private offset: number;
+  /** Tên miền đã đọc được (sau chuyển hướng); dùng làm gốc khi một hàng không có link chi tiết. */
+  private origin: string;
+  constructor(fetchImpl: typeof fetch = fetch, url: string | string[] = BONGDAINFO_URL, sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)), utcOffsetHours = 0) {
+    this.fetchImpl = fetchImpl; this.urls = (Array.isArray(url) ? url : [url]).filter(Boolean); this.sleep = sleep; this.offset = utcOffsetHours;
+    if (!this.urls.length) this.urls = [BONGDAINFO_URL];
+    this.origin = new URL(this.urls[0]).origin;
   }
-  private async getText(url: string): Promise<string | null> {
+  /** Tai mot trang; fetch tu theo chuyen huong. Tra ve ca URL cuoi cung (sau chuyen huong) de biet ten mien that. */
+  private async getText(url: string): Promise<{ text: string; finalUrl: string } | null> {
     let last = "";
     for (let i = 0; i < 3; i++) {
       try {
-        const r = await this.fetchImpl(url, { headers: HEADERS });
+        const r = await this.fetchImpl(url, { headers: HEADERS, redirect: "follow" });
         if (r.status === 404) return null;
         if (r.status === 429 || r.status >= 500) { last = String(r.status); await this.sleep(1500 * (i + 1)); continue; }
         if (!r.ok) throw new ProviderError("livescore", "http", `bongdainfo ${r.status}`);
-        return await r.text();
+        return { text: await r.text(), finalUrl: r.url || url };
       } catch (e) {
         if (e instanceof ProviderError) throw e;
         last = String(e); await this.sleep(1500 * (i + 1));
@@ -117,19 +141,40 @@ export class BongdaInfo {
     }
     throw new ProviderError("livescore", "http", `bongdainfo het lan thu: ${last}`);
   }
+  /** Thu lan luot cac ten mien; ten mien nao doc ra it nhat 1 tran thi dung. Moi ten mien deu hong -> nem ProviderError ghi ro tung ten mien (baseline dua vao providerFailures, ESPN va LiveScore van chay). */
+  private async load(): Promise<EspnEvent[]> {
+    const problems: string[] = [];
+    let lastErr: ProviderError | null = null;
+    for (const url of this.urls) {
+      try {
+        const got = await this.getText(url);
+        if (got === null) { problems.push(`${new URL(url).host}: bongdainfo 404`); lastErr = new ProviderError("livescore", "http", "bongdainfo 404"); continue; }
+        const ev = parseBongdaInfoHtml(got.text, this.offset);
+        if (!ev.length) { problems.push(`${new URL(url).host}: tai duoc ${got.text.length} byte nhung khong doc ra tran nao (doi bo cuc?)`); lastErr = new ProviderError("livescore", "shape", `bongdainfo khong doc ra tran nao tu ${new URL(url).host}`); continue; }
+        try { this.origin = new URL(got.finalUrl).origin; } catch { /* giu goc cu */ }
+        return ev;
+      } catch (e) {
+        if (!(e instanceof ProviderError)) throw e;
+        problems.push(`${new URL(url).host}: ${e.message}`); lastErr = e;
+      }
+    }
+    if (this.urls.length === 1 && lastErr) throw lastErr;
+    throw new ProviderError("livescore", "http", `bongdainfo: moi ten mien deu loi - ${problems.join(" | ")}`);
+  }
   async eventsOnUtcDate(_league: LeagueCode, dateUtc: string): Promise<EspnEvent[]> {
-    this.cache ??= (async () => { const t = await this.getText(this.url); if (t === null) throw new ProviderError("livescore", "http", "bongdainfo 404"); return parseBongdaInfoHtml(t, this.offset); })().catch((e) => { this.cache = null; throw e; });
+    this.cache ??= this.load().catch((e) => { this.cache = null; throw e; });
     return (await this.cache).filter((e) => e.kickoffUtc.slice(0, 10) === dateUtc);
   }
-  /** Kèo SBOBET (chap, tai/xiu, 1X2) cua mot tran DA GHEP duoc. Khong lay duoc thi tra [] (FreeSources dung 1X2 cua trang danh sach). */
+  /** Kèo SBOBET (chap, tai/xiu, 1X2) cua mot tran DA GHEP duoc. Link lay tu chinh hang cua tran (match/1x2-ID -> odd-ID); chi khi hang khong co link moi ghep theo ten mien dang dung. Khong lay duoc thi tra [] (FreeSources dung 1X2 cua trang danh sach). */
   detail(ev: EspnEvent): Promise<BookOdds[]> {
     const id = /^bdi:(\d+)$/.exec(ev.id)?.[1];
     if (!id) return Promise.resolve([]);
     if (!this.details.has(id)) this.details.set(id, (async () => {
-      const origin = new URL(this.url).origin;
-      for (const p of ODDS_PAGE_PATHS) {
-        const t = await this.getText(`${origin}/match/${p}-${id}/`).catch((e) => { if (e instanceof ProviderError) return null; throw e; });
-        const b = t ? parseBongdaMatchPage(t) : null;
+      const fromLink = ev.detailUrl ? oddsUrlFromLink(new URL(ev.detailUrl, this.origin).href) : null;
+      const candidates = [...new Set([...(fromLink ? [fromLink] : []), ...ODDS_PAGE_PATHS.map((p) => `${this.origin}/match/${p}-${id}/`)])];
+      for (const u of candidates) {
+        const got = await this.getText(u).catch((e) => { if (e instanceof ProviderError) return null; throw e; });
+        const b = got ? parseBongdaMatchPage(got.text) : null;
         if (b) return [b];
       }
       return [];

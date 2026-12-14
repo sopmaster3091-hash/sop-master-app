@@ -37,6 +37,46 @@ export interface BaselineDeps {
   h2h?: H2HSource;
   /** Nguon lich/kèo phu theo ngay UTC khong chia giai (BongdaInfo): chi dung lap cho trong khi cac nguon khac thieu tran, giai duoc suy tu CLB. */
   extraSchedule?: OddsFeed;
+  /** Ma giai (leagueID) BongdaInfo -> C1/C2/C3. Chi hang co ma nam trong bang nay moi duoc lap cho trong cho cac cup; khong khai bao thi BongdaInfo KHONG lap C1/C2/C3. */
+  bongdaCupIds?: Record<string, LeagueCode>;
+}
+
+export const DOMESTIC_LEAGUES: readonly string[] = ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1"];
+const CUP_LEAGUES: readonly string[] = ["C1", "C2", "C3"];
+const CUP_LABEL = /\b(cup|cup[a-z]*|champions|europa|conference|uefa|ucl|uel|uecl|c1|c2|c3)\b|c[uú]p/i;
+
+/** "123:C1,456:C2" -> { "123": "C1", "456": "C2" }. Muc sai dinh dang hoac khong phai C1/C2/C3 bi bo. */
+export function parseCupIds(raw: string | undefined): Record<string, LeagueCode> {
+  const out: Record<string, LeagueCode> = {};
+  for (const part of (raw ?? "").split(",")) {
+    const [id, lg] = part.split(":").map((x) => x.trim());
+    if (id && /^\d+$/.test(id) && CUP_LEAGUES.includes(lg)) out[id] = lg as LeagueCode;
+  }
+  return out;
+}
+
+const plain = (t: string): string => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/[^a-z0-9]+/g, " ").trim();
+/** Ten giai BongdaInfo -> cup. CHI nhan ten khop han (danh sach trang); AFC/CAF Champions League, nu, tre, vong loai... khong khop nen khong bi nhan nham. */
+const CUP_LABELS: [LeagueCode, RegExp][] = [
+  ["C1", /^(c1|ucl|uefa cl|(uefa )?champions? league|cup c1( chau au)?|uefa champions? league)$/],
+  ["C2", /^(c2|uel|uefa el|(uefa )?europa league|cup c2( chau au)?|uefa europa league)$/],
+  ["C3", /^(c3|uecl|uefa ecl|uefa cfl|(uefa )?(europa )?conference league|cup c3( chau au)?|uefa europa conference league)$/],
+];
+export function cupOfLabel(label: string | undefined): LeagueCode | null {
+  const k = plain(label ?? "");
+  return CUP_LABELS.find(([, re]) => re.test(k))?.[0] ?? null;
+}
+
+/** Giai cua mot hang BongdaInfo cho GIAI `league` dang quet, hoac false neu khong duoc lap.
+ *  - C1/C2/C3: hang phai la cup do (ma giai khai bao HOAC ten giai khop danh sach) VA ca hai doi co the cup do.
+ *  - 5 giai noi dia: ca hai doi cung thuoc DUNG giai do (khong dua vao the C1/C2/C3) va hang khong phai cup. */
+export function bongdaRowBelongsTo(league: string, ev: { leagueId?: string; leagueLabel?: string }, homeTags: string[], awayTags: string[], cupIds: Record<string, LeagueCode>): boolean {
+  const cup = (ev.leagueId ? cupIds[ev.leagueId] : undefined) ?? cupOfLabel(ev.leagueLabel);
+  if (CUP_LEAGUES.includes(league)) return cup === league && homeTags.includes(league) && awayTags.includes(league);
+  if (!DOMESTIC_LEAGUES.includes(league)) return false;
+  if (cup || (ev.leagueLabel && CUP_LABEL.test(ev.leagueLabel))) return false;
+  const shared = homeTags.filter((t) => awayTags.includes(t) && DOMESTIC_LEAGUES.includes(t));
+  return shared.length === 1 && shared[0] === league;
 }
 export interface BaselineReport {
   fixturesSynced: number; baselines: number; withProbabilities: number;
@@ -92,8 +132,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       for (const e of evs) {
         const hid = matcher.match(e.homeName), aid = matcher.match(e.awayName);
         if (!hid || !aid) continue;
-        const shared = clubById.get(hid)!.competition_tags.filter((t) => clubById.get(aid)!.competition_tags.includes(t) && d.leagues.includes(t as LeagueCode));
-        if (shared.length === 1 && shared[0] === league) extra.push({ provider: "bongdainfo", providerFixtureId: e.id, leagueCode: league, season: d.season, kickoffUtc: e.kickoffUtc, status: "NS", homeName: e.homeName, awayName: e.awayName, goalsHome: null, goalsAway: null });
+        if (bongdaRowBelongsTo(league, e, clubById.get(hid)!.competition_tags, clubById.get(aid)!.competition_tags, d.bongdaCupIds ?? {})) extra.push({ provider: "bongdainfo", providerFixtureId: e.id, leagueCode: league, season: d.season, kickoffUtc: e.kickoffUtc, status: "NS", homeName: e.homeName, awayName: e.awayName, goalsHome: null, goalsAway: null });
       }
     }
     const fixtures = [...res.fixtures, ...dayFx.flat(), ...extra];

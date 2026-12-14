@@ -23,13 +23,39 @@ test("GD1: giai nguon theo mua khong phu (C2) van co tran nho lich theo ngay UTC
   assert.ok([...repo.baselines.keys()].some((k) => k.startsWith("20261206_C2_")));
 });
 
-test("GD1: BongdaInfo lap cho trong khi cac nguon khac khong co tran; giai suy tu CLB (duy nhat C2)", async () => {
-  const repo = new MemoryRepo(CLUBS);
-  const bd = { name: "bongdainfo", eventsOnUtcDate: async (_l: string, d: string): Promise<EspnEvent[]> => d === "2026-12-06" ? [
-    { id: "bdi:1", homeName: "Lyon", awayName: "Marseille", kickoffUtc: "2026-12-06T17:45:00.000Z", books: [] },
-    { id: "bdi:2", homeName: "Ten La", awayName: "Doi La", kickoffUtc: "2026-12-06T17:45:00.000Z", books: [] }] : [] };
-  const rep = await runBaseline({ repo, providers: [new FootballData("t", none as never)], now: NOW, leagues: ["C2"], season: "2026", odds: odds([]), extraSchedule: bd as never });
-  assert.equal(rep.baselines, 1);
+test("GD1: BongdaInfo chi lap cho trong cho cup khi hang co ma giai khai bao (leagueID); khong co thi bo qua", async () => {
+  const mk = (leagueId?: string): never => ({ name: "bongdainfo", eventsOnUtcDate: async (_l: string, d: string): Promise<EspnEvent[]> => d === "2026-12-06" ? [
+    { id: "bdi:1", homeName: "Lyon", awayName: "Marseille", kickoffUtc: "2026-12-06T17:45:00.000Z", books: [], ...(leagueId ? { leagueId, leagueLabel: "Giai Khac" } : {}) },
+    { id: "bdi:2", homeName: "Ten La", awayName: "Doi La", kickoffUtc: "2026-12-06T17:45:00.000Z", books: [], ...(leagueId ? { leagueId } : {}) }] : [] }) as never;
+  const run = async (extra: never, cups?: Record<string, "C2">) => runBaseline({ repo: new MemoryRepo(CLUBS), providers: [new FootballData("t", none as never)], now: NOW, leagues: ["C2"], season: "2026", odds: odds([]), extraSchedule: extra, bongdaCupIds: cups });
+  assert.equal((await run(mk("777"), { "777": "C2" })).baselines, 1, "co ma giai C2 khai bao -> lap");
+  assert.equal((await run(mk("777"))).baselines, 0, "chua khai bao ma cup -> khong lap C2");
+  assert.equal((await run(mk())).baselines, 0, "hang khong co ten/ma giai -> khong suy tu the CLB");
+  const byLabel = (label: string): never => ({ name: "bongdainfo", eventsOnUtcDate: async (_l: string, d: string): Promise<EspnEvent[]> => d === "2026-12-06" ? [{ id: "bdi:1", homeName: "Lyon", awayName: "Marseille", kickoffUtc: "2026-12-06T17:45:00.000Z", books: [], leagueLabel: label }] : [] }) as never;
+  for (const l of ["C2", "UEL", "Europa League", "Cúp C2 Châu Âu"]) assert.equal((await run(byLabel(l))).baselines, 1, `ten giai ${l} -> C2`);
+  for (const l of ["C1", "Champions League", "AFC Champions League", "FRA D1"]) assert.equal((await run(byLabel(l))).baselines, 0, `ten giai ${l} khong phai C2`);
+  assert.equal((await run(mk("888"), { "777": "C2" })).baselines, 0, "ma giai khac bang khai bao -> bo");
+});
+
+test("bongdaRowBelongsTo: noi dia 5 giai can ca hai doi dung giai do; doi C1 da noi dia ngoai 5 giai khong thanh C1", async () => {
+  const { bongdaRowBelongsTo, parseCupIds } = await import("../src/pipeline/baseline.ts");
+  const cups = parseCupIds("123:C1, 456:C2, abc:C1, 9:XX");
+  assert.deepEqual(cups, { "123": "C1", "456": "C2" });
+  // Porto - Sporting: ca hai the C1, khong thuoc 5 giai noi dia -> khong nhan la C1 (loi cu)
+  assert.equal(bongdaRowBelongsTo("C1", { leagueId: "70", leagueLabel: "POR D1" }, ["C1"], ["C1"], cups), false);
+  assert.equal(bongdaRowBelongsTo("C1", { leagueId: "123", leagueLabel: "UEFA CL" }, ["C1"], ["C1"], cups), true);
+  assert.equal(bongdaRowBelongsTo("C1", { leagueId: "123" }, ["C1"], ["C1"], {}), false);
+  for (const l of ["C1", "UCL", "UEFA CL", "Champions League", "Champion League", "Cúp C1 Châu Âu"]) assert.equal(bongdaRowBelongsTo("C1", { leagueLabel: l }, ["C1"], ["C1"], {}), true, l);
+  for (const l of ["AFC Champions League", "CAF Champions League", "Champions League Women", "UEFA Youth League", "POR D1"]) assert.equal(bongdaRowBelongsTo("C1", { leagueLabel: l }, ["C1"], ["C1"], {}), false, l);
+  assert.equal(bongdaRowBelongsTo("C1", { leagueLabel: "UCL" }, ["C1"], ["LALIGA"], {}), false, "doi khong co the C1");
+  assert.equal(bongdaRowBelongsTo("C3", { leagueLabel: "Conference League" }, ["C3"], ["C3"], {}), true);
+  assert.equal(bongdaRowBelongsTo("C2", { leagueId: "123" }, ["C2"], ["C2"], cups), false, "ma cua C1 khong lap C2");
+  // noi dia
+  assert.equal(bongdaRowBelongsTo("LALIGA", { leagueId: "31", leagueLabel: "SPA D1" }, ["LALIGA", "C1"], ["LALIGA"], cups), true);
+  assert.equal(bongdaRowBelongsTo("EPL", { leagueId: "1" }, ["LALIGA"], ["LALIGA"], cups), false);
+  assert.equal(bongdaRowBelongsTo("LALIGA", { leagueId: "123", leagueLabel: "UEFA CL" }, ["LALIGA", "C1"], ["LALIGA", "C1"], cups), false, "hai doi La Liga gap nhau o cup -> khong nhan la La Liga");
+  assert.equal(bongdaRowBelongsTo("LALIGA", { leagueLabel: "Champions League" }, ["LALIGA"], ["LALIGA"], {}), false);
+  assert.equal(bongdaRowBelongsTo("LALIGA", { leagueLabel: "SPA D1" }, ["LALIGA"], ["SERIE_A"], cups), false);
 });
 
 test("GD1: cung tran o nhieu nguon (ten khac nhau) chi tinh mot", async () => {
