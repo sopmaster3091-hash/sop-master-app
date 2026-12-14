@@ -1,5 +1,6 @@
 // Kiem tra nguon du lieu mien phi NGOAI database (khong ghi gi). Chay tu Actions (kiem-tra-nguon) de xem tren may chu that.
 // Tat ca cong chay SONG SONG; cong nao loi chi bao dong cua cong do, khong keo cac cong khac.
+import { mkdirSync, writeFileSync } from "node:fs";
 import { LiveScore } from "../src/providers/liveScore.ts";
 import { EspnOdds } from "../src/providers/espnOdds.ts";
 import { matchEvents } from "../src/providers/freeSources.ts";
@@ -28,18 +29,29 @@ async function oneLeagueDay(day: string, lg: LeagueCode): Promise<string> {
 }
 const tasks = days.flatMap((d) => leagues.map((lg) => oneLeagueDay(d, lg)));
 
+/** Luu HTML tho vao debug/ (workflow commit lai) de doi chieu bo doc voi trang that. Chi chay khi SAVE_DEBUG=1. */
+function saveDebug(name: string, body: string): void {
+  if (process.env.SAVE_DEBUG !== "1") return;
+  mkdirSync("debug", { recursive: true }); writeFileSync(`debug/${name}`, body);
+}
+
 // 2) BongdaInfo: (a) danh sach 1X2 + doi chieu gio voi LiveScore, (b) trang chi tiet SBOBET (chap, tai/xiu) cua tran dau tien ghep duoc
 async function bongdaInfo(): Promise<string> {
   await Promise.allSettled(tasks);   // can danh sach tran LiveScore (allFx) de doi chieu
   const H = { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36", "Accept": "text/html,application/xhtml+xml", "Accept-Language": "vi-VN,vi;q=0.9" };
   const r = await fetch(BONGDAINFO_URL, { headers: H });
   const html = await r.text();
+  saveDebug("bongdainfo-list.html", html);
   const lines = [`BongdaInfo ty-le-chau-au: HTTP ${r.status}, ${html.length} bytes, ${(html.match(/name=['"]oddsData['"]/g) ?? []).length} o oddsData; ${allFx.length} tran LiveScore cua 8 giai de doi chieu`];
   let sample: { id: string } | null = null;
   for (const off of [0, 7]) {
     const ev = parseBongdaInfoHtml(html, off), m = matchEvents(allFx, ev);
     lines.push(`   (a) showtime = UTC+${off}: doc ${ev.length} tran, GHEP DUOC ${m.size}/${allFx.length} tran LiveScore` + (m.size ? ` (vd ${[...m.keys()].slice(0, 2).map((k) => { const f = allFx.find((x) => x.providerFixtureId === k)!; return `${f.homeName}-${f.awayName}`; }).join("; ")})` : ""));
     if (off === 0 && m.size) sample = [...m.values()][0];
+  }
+  {
+    const hrefs = [...new Set([...html.matchAll(/href=['"]([^'"#]*(?:ty-le|odds?|lich|ket-qua|date|ngay)[^'"]*)['"]/gi)].map((m) => m[1]))].slice(0, 14);
+    lines.push(`   (a) so dong tran trong trang: ${(html.match(/<tr[^>]*id=['"]tr_\d+['"]/g) ?? []).length}; link loc/ngay: ${hrefs.join(" , ") || "(khong thay)"}`);
   }
   sample ??= parseBongdaInfoHtml(html, 0)[0] ?? null;
   if (!sample) return lines.join("\n") + "\n   (b) khong co tran de thu trang chi tiet";
@@ -51,7 +63,16 @@ async function bongdaInfo(): Promise<string> {
     const t = await rr.text();
     const b = rr.ok ? parseBongdaMatchPage(t) : null;
     lines.push(`   (b) ${url} -> HTTP ${rr.status}, ${t.length} bytes, ${b ? `DOC DUOC: chap ${JSON.stringify(b.ah[0] ?? null)} | tai/xiu ${JSON.stringify(b.ou[0] ?? null)} | 1X2 ${JSON.stringify(b.x12 ?? null)}` : "chua doc duoc"}`);
-    if (rr.ok && !b) { const i = t.search(/HDP/i); lines.push(`      DOAN QUANH 'HDP': ${(i < 0 ? t.slice(0, 600) : t.slice(Math.max(0, i - 200), i + 900)).replace(/\s+/g, " ")}`); }
+    if (rr.ok) saveDebug("bongdainfo-odd.html", t);
+    if (rr.ok && !b) {
+      const flat = (x: string): string => x.replace(/\s+/g, " ");
+      const n = (re: RegExp): number => (t.match(re) ?? []).length;
+      lines.push(`      so lan: 'HDP'=${n(/HDP/g)} 'SBOBET'=${n(/sbobet/gi)} '<table'=${n(/<table/gi)} 'data-o'=${n(/data-o=/g)} 'oddsData'=${n(/oddsData/g)} 'changePL'=${n(/changePL/g)}`);
+      const urls = [...new Set([...t.matchAll(/["'](\/[^"'\s<>]*(?:odd|ajax|api|handicap|json|data|match)[^"'\s<>]*)["']/gi)].map((m) => m[1]))].slice(0, 14);
+      lines.push(`      duong dan co the la nguon so lieu: ${urls.join(" , ") || "(khong thay)"}`);
+      const i = t.search(/sbobet/i);
+      lines.push(`      QUANH 'SBOBET': ${i < 0 ? "(khong thay)" : flat(t.slice(Math.max(0, i - 100), i + 1100))}`);
+    }
     if (b) break;
   }
   void feed;

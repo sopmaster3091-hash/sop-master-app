@@ -89,8 +89,8 @@ const HEADERS: Record<string, string> = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36",
   "Accept": "text/html,application/xhtml+xml", "Accept-Language": "vi-VN,vi;q=0.9,en;q=0.5",
 };
-/** Ung vien URL trang chi tiet ty le keo (da thay 'match/h2h...' va 'match/odd...' tren trinh duyet, danh sach dung 'match/1x2-ID'). */
-export const ODDS_PAGE_PATHS = ["odds", "odd"] as const;
+/** Trang chi tiet ty le keo: https://bongdainfox.tv/match/odd-ID/ (ID lay tu link 'match/1x2-ID' cua danh sach). */
+export const ODDS_PAGE_PATHS = ["odd"] as const;   // XAC NHAN tren may chu that 14/12/2026: match/odd-ID tra HTTP 200; match/odds-ID tra 522
 
 /** OddsFeed: 1 lan tai trang danh sach / lan chay (cache). Trang khong chia theo giai nen moi giai nhan cung danh sach; khop theo ten doi + gio da. */
 export class BongdaInfo {
