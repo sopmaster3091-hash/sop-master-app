@@ -5,6 +5,7 @@ name: SOP Master van hanh
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
 #   chay-gd2-gd3       : chay GD2 (quet keo: 2 lan, T-3h va T-2h) roi GD3 (doi hinh: 2 lan, T-1h va T-30p, roi len keo, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
 #   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 22:30 UTC = 05:30 GMT+7, TRUOC GD1 (23:00 UTC = 06:00 GMT+7).
+#   xem-ten-cho        : liet ke ten doi chua ghep duoc + san lenh SQL them vao team_aliases (chi doc database).
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
 # Nguon du lieu: bien repo DATA_SOURCE (Settings > Secrets and variables > Actions > Variables). Mac dinh "free"; dat "apifootball" de dung lai API-Football.
 on:
@@ -20,6 +21,7 @@ on:
           - chay-gd2-gd3
           - chay-gd4b
           - kiem-tra-nguon
+          - xem-ten-cho
         default: giai-nen-zip
   schedule:
     - cron: "0 23 * * *"
@@ -95,6 +97,7 @@ jobs:
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
           DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
           BONGDAINFO: ${{ vars.BONGDAINFO }}
+          BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
 
   chay-gd2-gd3:
     if: (github.event_name == 'schedule' && github.event.schedule == '*/15 8-22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3')
@@ -117,6 +120,7 @@ jobs:
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
           DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
           BONGDAINFO: ${{ vars.BONGDAINFO }}
+          BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
 
   chay-gd4b:
     if: (github.event_name == 'schedule' && github.event.schedule == '30 22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
@@ -139,6 +143,7 @@ jobs:
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
           DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
           BONGDAINFO: ${{ vars.BONGDAINFO }}
+          BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
 
   kiem-tra-nguon:
     if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-nguon'
@@ -153,3 +158,18 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/check-sources.ts
         env:
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+
+  xem-ten-cho:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'xem-ten-cho'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Ten doi chua ghep
+        run: node --experimental-strip-types --no-warnings scripts/xem-ten-cho.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
