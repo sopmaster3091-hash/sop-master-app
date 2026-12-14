@@ -6,6 +6,7 @@ import { LiveScore } from "../src/providers/liveScore.ts";
 import { EspnOdds } from "../src/providers/espnOdds.ts";
 import { matchEvents } from "../src/providers/freeSources.ts";
 import { BONGDAINFO_URL, BongdaInfo, ODDS_PAGE_PATHS, parseBongdaInfoHtml, parseBongdaMatchPage } from "../src/providers/bongdaInfo.ts";
+import { probeBfFeeds } from "../src/providers/bongdaFeed.ts";
 import { SportApi } from "../src/providers/sportApi.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
 import type { LeagueCode, NormFixture } from "../src/providers/types.ts";
@@ -137,7 +138,7 @@ async function sportApi(): Promise<string> {
   return `SportAPI: ${fx.length} tran EPL ngay ${days[0]}${h} | han muc ${JSON.stringify(sp.quota())}`;
 }
 
-const [rows, bdi, cupd, spi] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), cupDays().catch((x) => "cupDays LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x))]);
+const [rows, bdi, cupd, spi] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), probeBfFeeds(fetch, saveDebug).catch((x) => "kenh du lieu LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x))]);
 for (const r of rows) console.log(r.status === "fulfilled" ? r.value : "LOI: " + msg(r.reason));
 console.log(bdi); console.log(cupd); console.log(spi);
 
