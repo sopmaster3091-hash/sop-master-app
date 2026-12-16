@@ -95,3 +95,10 @@ test("BongdaInfo trang chi tiet SBOBET: doi kieu Malay/HK, chap theo doi nha, T/
   assert.equal(parseBongdaMatchPage(PAGE.replace("<td>0.95</td><td>0</td><td>0.95</td><td><script>document.write(oTool.changePL(_oddsType,0.83, true))</script></td><td>0</td><td>-0.93</td>", "<td>0.1</td><td>0</td><td>0.1</td><td>0.2</td><td>0</td><td>0.2</td>"))!.ah.length, 0);
   assert.equal(parseBongdaMatchPage("<html>khong co</html>"), null);
 });
+
+test("Cup quoc noi khong duoc nhan thanh giai VDQG (Napoli - Fiorentina Coppa Italia)", async () => {
+  const { bongdaRowBelongsTo } = await import("../src/pipeline/baseline.ts");
+  for (const l of ["Coppa Italia", "ITA Cup", "Copa del Rey", "Cúp Nhà Vua Tây Ban Nha", "Coupe de France", "DFB Pokal", "Taça de Portugal", "Supercoppa Italiana", "England League Cup", "EFL Trophy", "Community Shield"])
+    assert.equal(bongdaRowBelongsTo("SERIE_A", { leagueLabel: l }, ["SERIE_A"], ["SERIE_A"], {}), false, l);
+  for (const l of ["Serie A", "ITA D1", "VĐQG Italia"]) assert.equal(bongdaRowBelongsTo("SERIE_A", { leagueLabel: l }, ["SERIE_A"], ["SERIE_A"], {}), true, l);
+});

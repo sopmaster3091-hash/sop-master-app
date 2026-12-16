@@ -59,7 +59,8 @@ export interface BaselineDeps {
 
 export const DOMESTIC_LEAGUES: readonly string[] = ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1"];
 const CUP_LEAGUES: readonly string[] = ["C1", "C2", "C3"];
-const CUP_LABEL = /\b(cup|cup[a-z]*|champions|europa|conference|uefa|ucl|uel|uecl|c1|c2|c3)\b|c[uú]p/i;
+// Ten giai da bo dau (plain): cup quoc noi moi nuoc mot chu (Coppa Italia, Copa del Rey, Coupe de France, DFB Pokal, Taca), sieu cup, giao huu.
+const CUP_LABEL = /cup|coppa|copa|coupe|pokal|\btaca\b|trophy|trofeo|shield|friendl|giao huu|\b(champions|europa|conference|uefa|ucl|uel|uecl|c1|c2|c3)\b/;
 
 /** "123:C1,456:C2" -> { "123": "C1", "456": "C2" }. Muc sai dinh dang hoac khong phai C1/C2/C3 bi bo. */
 export function parseCupIds(raw: string | undefined): Record<string, LeagueCode> {
@@ -90,7 +91,7 @@ export function bongdaRowBelongsTo(league: string, ev: { leagueId?: string; leag
   const cup = (ev.leagueId ? cupIds[ev.leagueId] : undefined) ?? cupOfLabel(ev.leagueLabel);
   if (CUP_LEAGUES.includes(league)) return cup === league && homeTags.includes(league) && awayTags.includes(league);
   if (!DOMESTIC_LEAGUES.includes(league)) return false;
-  if (cup || (ev.leagueLabel && CUP_LABEL.test(ev.leagueLabel))) return false;
+  if (cup || CUP_LABEL.test(plain(ev.leagueLabel ?? ""))) return false;
   const shared = homeTags.filter((t) => awayTags.includes(t) && DOMESTIC_LEAGUES.includes(t));
   return shared.length === 1 && shared[0] === league;
 }
