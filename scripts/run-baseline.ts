@@ -25,7 +25,10 @@ const h2hExtra = h2hSupplement();   // LiveScore bo sung H2H
 const extraSchedule = bongdaFeed(e) ?? undefined;   // BONGDAINFO=1: them lich/kèo tu BongdaInfo
 const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
-if (report.baselines === 0 && report.providerFailures.length > 0) {
+// "khong phu C2/C3" chi la ghi chu (nguon theo mua khong co giai do, nguon theo ngay bu), khong phai loi.
+const errors = report.providerFailures.filter((x) => !x.includes(": khong phu "));
+if (report.baselines === 0 && errors.length > 0) {
   console.error("Khong ghi duoc tran nao va co loi nguon du lieu.");
   process.exit(1);
 }
+if (report.baselines === 0) console.log("Khong con tran nao chua da trong ngay UTC dang quet: khong phai loi.");
