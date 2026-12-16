@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiFootball, normalizeOdds } from "../src/providers/apiFootball.ts";
+import { ApiFootball, normalizeOdds } from "./legacySource.ts";
 import { buildConsensus, crossCheck, marketInput, movement, NEED_TWO, TRAP_LABEL } from "../src/pipeline/oddsAnalysis.ts";
 import { clubIdsFromMatchId, pickStage, runTracking } from "../src/pipeline/tracking.ts";
 import { MISSING } from "../src/pipeline/baseline.ts";
@@ -67,13 +67,16 @@ test("bien dong: 1 moc thi chua so sanh; R5: chap giam nhung gia cua tren tang =
   const trap = movement(P(-1, 1.9, 1.95, 0.6), P(-0.75, 2.0, 1.9, 0.6));
   assert.equal(trap.trap, TRAP_LABEL); assert.equal(trap.upper, "home"); assert.ok(trap.trapped);
   assert.equal(movement(P(-1, 1.9, 1.95, 0.6), P(-0.75, 1.8, 2.0, 0.6)).trapped, false, "gia cua tren giam thi khong phai bay");
-  assert.equal(movement(P(1, 1.9, 1.95, 0.4), P(0.75, 1.9, 2.0, 0.4)).upper, "away", "chap duong: khach la cua tren");
+  assert.equal(movement(P(1, 1.9, 1.95, 0.4), P(0.75, 1.9, 2.02, 0.4)).upper, "away", "chap duong: khach la cua tren");
+  // Nguong bay odds 0,06: tang 0,05 chua du, tang 0,06 la du
+  assert.equal(movement(P(-1, 1.9, 1.95, 0.6), P(-0.75, 1.95, 1.9, 0.6)).trapped, false, "tang 0,05 chua phai bay");
+  assert.equal(movement(P(-1, 1.9, 1.95, 0.6), P(-0.75, 1.96, 1.9, 0.6)).trapped, true, "tang 0,06 la bay");
 });
 
-test("chon moc GD2: cua so 80-195 phut, G2A tu T-3h, G2B tu T-135 phut; tach club_id tu match_id", () => {
+test("chon moc GD2: G2A T-180..T-136, G2B T-120..T-81; tach club_id tu match_id", () => {
   // GD2 dung 2 lan: T-3h (150 < m <= 180) va T-2h (90 < m <= 120)
-  assert.equal(pickStage(181), null); assert.equal(pickStage(180), "G2A"); assert.equal(pickStage(151), "G2A"); assert.equal(pickStage(150), null);
-  assert.equal(pickStage(121), null); assert.equal(pickStage(120), "G2B"); assert.equal(pickStage(91), "G2B"); assert.equal(pickStage(90), null);
+  assert.equal(pickStage(181), null); assert.equal(pickStage(180), "G2A"); assert.equal(pickStage(136), "G2A"); assert.equal(pickStage(135), null);
+  assert.equal(pickStage(121), null); assert.equal(pickStage(120), "G2B"); assert.equal(pickStage(81), "G2B"); assert.equal(pickStage(80), null);
   assert.deepEqual(clubIdsFromMatchId("20261206_SERIE_A_inter_ac-milan", "SERIE_A"), { home: "inter", away: "ac-milan" });
   assert.equal(clubIdsFromMatchId("20261206_EPL_arsenal", "EPL"), null);
 });

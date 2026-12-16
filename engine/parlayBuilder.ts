@@ -11,7 +11,7 @@ function* combos<T>(xs: T[], k: number, start = 0, cur: T[] = []): Generator<T[]
   for (let i = start; i < xs.length; i++) { cur.push(xs[i]); yield* combos(xs, k, i + 1, cur); cur.pop(); }
 }
 
-/** Chon cac ve tot nhat theo tong Edge giam dan, moi tran chi nam trong 1 ve cua cung mot tang. Dau vao toi da ~20 chan. */
+/** Chon cac ve tot nhat theo xac suat thang chung giam dan, moi tran chi nam trong 1 ve cua cung mot tang. Dau vao toi da ~20 chan. */
 export function buildTickets(pool: PoolLeg[], tier: 3 | 4): Ticket[] {
   const sizes = tier === 3 ? [2, 3] : [4, 5, 6];
   const pl = pool.slice(0, 20);
@@ -25,7 +25,9 @@ export function buildTickets(pool: PoolLeg[], tier: 3 | 4): Ticket[] {
       found.push({ tier, legs, gross: g, totalEdge: totalEdge(legs) });
     }
   }
-  found.sort((a, b) => b.totalEdge - a.totalEdge);
+  // Chon ve co xac suat thang chung (tich p_cuoi cac chan) cao nhat truoc, hoa thi tong Edge cao hon.
+  const joint = (t: Ticket) => t.legs.reduce((p, l) => p * l.pFinal, 1);
+  found.sort((a, b) => joint(b) - joint(a) || b.totalEdge - a.totalEdge);
   const used = new Set<string>(), out: Ticket[] = [];
   for (const t of found) {
     if (t.legs.some((l) => used.has(l.matchId))) continue;

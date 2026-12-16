@@ -1,7 +1,8 @@
+// Chi dung trong test (nguon gia lap). API-Football da bo khoi du an.
 // API-Football (api-sports.io). Gioi han goi Free: 100 luot/ngay, 10 luot/phut (theo trang huong dan cua ho).
 // CHUA CHAY VOI KHOA THAT. Cau truc JSON viet theo tai lieu v3; kiem thu bang du lieu gia lap.
-import type { BookOdds, FixtureDetail, FixtureProvider, LineupSide, MatchEvent, PlayerLine, PlayerStat, FixtureStatus, LeagueCode, NormFixture, OddsProvider, QuotaState } from "./types.ts";
-import { ProviderError } from "./types.ts";
+import type { BookOdds, FixtureDetail, InjuryItem, FixtureProvider, LineupSide, MatchEvent, PlayerLine, PlayerStat, FixtureStatus, LeagueCode, NormFixture, OddsProvider, QuotaState } from "../src/providers/types.ts";
+import { ProviderError } from "../src/providers/types.ts";
 
 export const API_FOOTBALL_LEAGUE_ID: Record<LeagueCode, number> = {
   EPL: 39, LALIGA: 140, SERIE_A: 135, BUNDESLIGA: 78, LIGUE_1: 61, C1: 2, C2: 3, C3: 848,
@@ -140,6 +141,18 @@ export function normalizeDetail(d: RawDetail): FixtureDetail {
   return { providerFixtureId: String(d.fixture.id), status: STATUS[d.fixture.status.short] ?? "NS", homeName, awayName, goalsHome: d.goals.home, goalsAway: d.goals.away, lineups, events, players, xg, stats, referee: d.fixture.referee ?? null };
 }
 
+interface RawInjury { player?: { id?: number | null; name?: string | null; type?: string | null }; team?: { name?: string | null } }
+/** Bo muc thieu ten cau thu hoac ten doi; khong bia. */
+export function normalizeInjuries(raw: RawInjury[]): InjuryItem[] {
+  const out: InjuryItem[] = [];
+  for (const r of raw) {
+    const name = r.player?.name, team = r.team?.name;
+    if (!name || !team) continue;
+    out.push({ playerId: r.player?.id != null ? String(r.player.id) : null, playerName: name, teamName: team, type: r.player?.type ?? null });
+  }
+  return out;
+}
+
 export class ApiFootball implements FixtureProvider, OddsProvider {
   readonly name = "apifootball" as const;
   private state: QuotaState = { remaining: null, limit: null, used: 0 };
@@ -203,6 +216,11 @@ export class ApiFootball implements FixtureProvider, OddsProvider {
   async oddsForFixture(providerFixtureId: string): Promise<BookOdds[]> {
     const { response } = await this.get("/odds", { fixture: providerFixtureId });
     return normalizeOdds(response as RawOddsItem[]);
+  }
+
+  async injuriesForFixture(providerFixtureId: string): Promise<InjuryItem[]> {
+    const { response } = await this.get("/injuries", { fixture: providerFixtureId });
+    return normalizeInjuries(response as RawInjury[]);
   }
 
   async oddsForLeagueDate(league: LeagueCode, season: string, dateUtc: string): Promise<Map<string, BookOdds[]>> {

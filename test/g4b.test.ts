@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiFootball } from "../src/providers/apiFootball.ts";
+import { ApiFootball } from "./legacySource.ts";
 import { runAudit4b } from "../src/pipeline/audit4b.ts";
 import { CLUBS, MemoryRepo } from "./helpers.ts";
 import { fakeApiFootball } from "./fakeApiFootball.ts";
@@ -38,7 +38,7 @@ test("GD4b: thang cuoc => xG that, PnL Tang 2, nhat ky phut (nuoi LFI/RQI), outc
   assert.ok(Math.abs(Number(a.xg_variance) - (2.7 - 3.1)) < 1e-9);
   assert.ok(Math.abs(Number(a.net_pnl_coin) - 21) < 1e-9); assert.ok(Math.abs(Number(a.tier2_result_pnl) - 21) < 1e-9);
   assert.equal(a.root_cause_category, null);
-  assert.ok(Math.abs(Number(a.roi_match) - 0.6) < 1e-9);
+  assert.ok(Math.abs(Number(a.roi_match) - 60) < 1e-9);   // ROI tinh theo %
   assert.equal(repo.minutes.length, 22);
   const gk = repo.minutes.find((m) => m.player_id === "af:100")!;
   assert.equal(gk.role, "GK"); assert.equal(gk.club_id, "arsenal"); assert.equal(gk.competition_kind, "domestic_league"); assert.equal(gk.rating, 7);

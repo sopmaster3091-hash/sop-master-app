@@ -40,9 +40,14 @@ export function statusOf(s: string): FixtureStatus {
   return "NS";
 }
 
+/** SportAPI chi tra mot ty so: tran co hiep phu/luan luu thi khong biet ty so 90 phut -> null. */
+const ft90 = (status: string, goals: number | null): number | null => status === "AET" || status === "PENS" ? null : goals;
+
 export function toNorm(f: RawFixture, league: LeagueCode, season: string): NormFixture {
   return { provider: "sportapi", providerFixtureId: String(f.id), leagueCode: league, season, kickoffUtc: f.kickoff_utc, status: statusOf(f.status),
-    homeName: f.home_team, awayName: f.away_team, goalsHome: f.home_score, goalsAway: f.away_score };
+    homeName: f.home_team, awayName: f.away_team, goalsHome: ft90(f.status, f.home_score), goalsAway: ft90(f.status, f.away_score),
+    // Hiep phu / luan luu: giu ti so cuoi trong extra (chi de biet doi di tiep, khong tat toan keo).
+    ...(f.status === "AET" || f.status === "PENS" ? { extra: { kind: f.status === "PENS" ? "PEN" as const : "AET" as const, finalHome: f.home_score, finalAway: f.away_score } } : {}) };
 }
 
 /** Chi lay tran da ket thuc co ty so, moi nhat truoc, toi da `last` tran. */
@@ -83,7 +88,7 @@ export function buildDetail(f: RawFixture, lu: RawLineups | null): FixtureDetail
       ...lu.data![s].starters.map((p) => ({ p, started: true })), ...lu.data![s].subs.map((p) => ({ p, started: false })),
     ].map(({ p, started }): PlayerStat => ({ id: pid(s, p), name: p.name, teamName: teamOf(s), minutes: p.mins_played ?? 0, rating: null, position: posCode(p.position), started, ...cards(s, p.name), fouls: null })));
   }
-  return { providerFixtureId: String(f.id), status: statusOf(f.status), homeName: f.home_team, awayName: f.away_team, goalsHome: f.home_score, goalsAway: f.away_score,
+  return { providerFixtureId: String(f.id), status: statusOf(f.status), homeName: f.home_team, awayName: f.away_team, goalsHome: ft90(f.status, f.home_score), goalsAway: ft90(f.status, f.away_score),
     lineups, events, players, xg: null, stats: null, referee: null };
 }
 
@@ -132,6 +137,12 @@ export class SportApi implements OddsProvider, FixtureProvider {
       out.set(id, this.ids.get(id)!);
     }
     return out;
+  }
+
+  /** Chan doan: tra nguyen du lieu H2H tho cua SportAPI (chua loc FT, chua cat 5 tran). */
+  async headToHeadRaw(homeTeamId: number, awayTeamId: number): Promise<{ date: string; status: string; home_team: string; away_team: string; home_score: number | null; away_score: number | null; league_name?: string | null }[]> {
+    const j = await this.get<{ data: RawH2H[] }>(`/fixtures/h2h/${homeTeamId}/${awayTeamId}`);
+    return j.data ?? [];
   }
 
   async headToHead(homeTeamId: number, awayTeamId: number, last = 5): Promise<H2HItem[]> {

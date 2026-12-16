@@ -1,5 +1,4 @@
-// Chon nguon du lieu theo bien moi truong DATA_SOURCE: "apifootball" (mac dinh, nhu cu) hoac "free" (LiveScore + ESPN + SportAPI).
-import { ApiFootball } from "../providers/apiFootball.ts";
+// Nguon du lieu: LiveScore + ESPN + BongdaInfo + SportAPI.
 import { AuditSources } from "../providers/auditSources.ts";
 import { BongdaInfo, bongdaUrls } from "../providers/bongdaInfo.ts";
 import { EspnOdds } from "../providers/espnOdds.ts";
@@ -9,10 +8,8 @@ import { SportApi } from "../providers/sportApi.ts";
 import type { FixtureProvider, OddsProvider } from "../providers/types.ts";
 import type { H2HSource } from "./h2h.ts";
 
-export interface SourceEnv { DATA_SOURCE?: string; API_FOOTBALL_KEY?: string; SPORTAPI_KEY?: string; API_FOOTBALL_DAILY_LIMIT?: string; BONGDAINFO?: string; BONGDAINFO_UTC_OFFSET?: string; BONGDAINFO_URL?: string; BONGDAINFO_URLS?: string; BONGDAINFO_CUP_IDS?: string; BONGDAINFO_FEED?: string }
+export interface SourceEnv { SPORTAPI_KEY?: string; SOURCE_DAILY_LIMIT?: string; BONGDAINFO?: string; BONGDAINFO_UTC_OFFSET?: string; BONGDAINFO_URL?: string; BONGDAINFO_URLS?: string; BONGDAINFO_CUP_IDS?: string; BONGDAINFO_FEED?: string }
 export type Source = OddsProvider & FixtureProvider;
-
-export const isFree = (e: SourceEnv): boolean => (e.DATA_SOURCE ?? "").trim().toLowerCase() === "free";
 
 /** GD1 (keo mo cua), GD2, GD3: lich + doi hinh + keo. Moi giai doan tao ban rieng de ghi dung so luot. */
 /** BongdaInfo (kèo + lich phu): BAT mac dinh, tat bang BONGDAINFO=0. Gio showtime la UTC (BONGDAINFO_UTC_OFFSET chi de chinh neu trang doi). */
@@ -23,18 +20,16 @@ export function bongdaFeed(e: SourceEnv, fetchImpl: typeof fetch = fetch): Bongd
   return bd;
 }
 
-export function liveSource(e: SourceEnv, fetchImpl?: typeof fetch): Source | null {
-  if (isFree(e)) { const bd = bongdaFeed(e, fetchImpl); return new FreeSources(new LiveScore(fetchImpl), new EspnOdds(fetchImpl), bd ? [bd] : []); }
-  return e.API_FOOTBALL_KEY ? new ApiFootball(e.API_FOOTBALL_KEY, fetchImpl) : null;
+export function liveSource(e: SourceEnv, fetchImpl?: typeof fetch): Source {
+  const bd = bongdaFeed(e, fetchImpl);
+  return new FreeSources(new LiveScore(fetchImpl), new EspnOdds(fetchImpl), bd ? [bd] : []);
 }
 /** GD4b: ket qua, su kien, phut thi dau, xG. */
 export function auditSource(e: SourceEnv, fetchImpl?: typeof fetch): Source | null {
-  if (isFree(e)) return e.SPORTAPI_KEY ? new AuditSources(new SportApi(e.SPORTAPI_KEY, fetchImpl), new LiveScore(fetchImpl)) : null;
-  return e.API_FOOTBALL_KEY ? new ApiFootball(e.API_FOOTBALL_KEY, fetchImpl) : null;
+  return e.SPORTAPI_KEY ? new AuditSources(new SportApi(e.SPORTAPI_KEY, fetchImpl), new LiveScore(fetchImpl)) : null;
 }
 /** GD1: lich su doi dau (chi khi co khoa SportAPI). */
 export function h2hSource(e: SourceEnv, fetchImpl?: typeof fetch): (H2HSource & { quota(): { remaining: number | null; used: number } }) | undefined {
   return e.SPORTAPI_KEY ? new SportApi(e.SPORTAPI_KEY, fetchImpl) : undefined;
 }
-/** Han muc ngay: nguon mien phi khong bi tinh tien theo luot nen de cao hon; API-Football goi Free la 100. */
-export const dailyLimitOf = (e: SourceEnv, freeDefault: number): number => Number(e.API_FOOTBALL_DAILY_LIMIT) || (isFree(e) ? freeDefault : 100);
+export const dailyLimitOf = (e: SourceEnv, fallback: number): number => Number(e.SOURCE_DAILY_LIMIT) || fallback;

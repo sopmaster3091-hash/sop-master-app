@@ -55,7 +55,9 @@ test("Tang 1/2: xG thay bang ban thang thi khong co Tang 1; Edge >= 3% moi len T
 const leg = (id: string, odds: number, min = 0): PoolLeg => ({ matchId: id, kickoff: new Date(Date.UTC(2026, 11, 6, 15, min)), odds, pFinal: 0.8, edge: 0.04, lineupVerified: true, marketCode: "1X2_HOME" });
 test("xien: Tang 3 = 2-3 chan, odds 1.90-3.20, tong Edge >= 6%; Tang 4 = 4-6 chan, payout >= 3.50; moi tran 1 ve; lech gio > 55 phut khong ghep", () => {
   const t3 = buildTickets([leg("a", 1.45), leg("b", 1.45), leg("c", 1.45)], 3);
-  assert.equal(t3.length, 1); assert.equal(t3[0].legs.length, 3); assert.ok(t3[0].gross >= 1.9 && t3[0].gross <= 3.2);
+  assert.equal(t3.length, 1); assert.equal(t3[0].legs.length, 2, "xac suat thang chung cao nhat: xien 2 hon xien 3 khi cac chan nhu nhau"); assert.ok(t3[0].gross >= 1.9 && t3[0].gross <= 3.2);
+  const t3b = buildTickets([leg("a", 1.45), leg("b", 1.45), { ...leg("c", 1.45), pFinal: 0.95 }], 3);
+  assert.ok(t3b[0].legs.some((l) => l.matchId === "c"), "uu tien chan co win rate cao hon");
   assert.equal(buildTickets([leg("a", 1.2), leg("b", 1.2)], 3).length, 0, "odds 1.44 < 1.90");
   assert.equal(buildTickets([leg("a", 1.45), leg("b", 1.45, 56)], 3).length, 0, "lech 56 phut");
   assert.equal(buildTickets([leg("a", 1.45), leg("b", 1.45, 55)], 3).length, 1);

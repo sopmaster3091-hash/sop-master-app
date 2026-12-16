@@ -35,7 +35,7 @@ test("cot ghi vao baseline_scans: chi them khoa co du lieu, khong ghi de bang nu
   assert.equal(c.odds_bookmaker_opening, "Saba");
 });
 
-import { ApiFootball } from "../src/providers/apiFootball.ts";
+import { ApiFootball } from "./legacySource.ts";
 import { FootballData } from "../src/providers/footballData.ts";
 import { runBaseline } from "../src/pipeline/baseline.ts";
 import { CLUBS, MemoryRepo, epLeagueRaw } from "./helpers.ts";

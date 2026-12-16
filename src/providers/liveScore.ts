@@ -51,7 +51,7 @@ export function esdToUtcIso(esd: unknown, tzHours: number = LS_TZ_HOURS): string
 }
 
 interface RawTeam { Nm?: string }
-interface RawEvent { Eid?: string | number; Eps?: string; Esd?: string | number; T1?: RawTeam[]; T2?: RawTeam[]; Tr1?: string | number; Tr2?: string | number }
+interface RawEvent { Eid?: string | number; Eps?: string; Esd?: string | number; T1?: RawTeam[]; T2?: RawTeam[]; Tr1OR?: string | number; Tr2OR?: string | number; Tr1?: string | number; Tr2?: string | number }
 interface RawStage { Snm?: string; Cnm?: string; Events?: RawEvent[] }
 
 const goal = (v: unknown): number | null => { if (v === undefined || v === null || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
@@ -66,8 +66,12 @@ export function normalizeDay(json: unknown, season: string): NormFixture[] {
       const iso = esdToUtcIso(ev.Esd), home = ev.T1?.[0]?.Nm, away = ev.T2?.[0]?.Nm;
       if (ev.Eid === undefined || !iso || !home || !away) continue;
       const status = statusOf(ev.Eps);
+      // Hiep phu/luan luu: ti so tat toan = ti so 90 phut (Tr1OR/Tr2OR), khong co thi de trong; ti so cuoi (Tr1/Tr2) giu trong extra de biet doi di tiep.
+      const eps = String(ev.Eps ?? "").trim().toUpperCase(), ext = eps === "AET" ? "AET" : eps === "AP" ? "PEN" : null;
+      const t1 = ext ? ev.Tr1OR : ev.Tr1, t2 = ext ? ev.Tr2OR : ev.Tr2;
       out.push({ provider: "livescore", providerFixtureId: String(ev.Eid), leagueCode: league, season, kickoffUtc: iso, status,
-        homeName: home, awayName: away, goalsHome: status === "FT" || status === "LIVE" ? goal(ev.Tr1) : null, goalsAway: status === "FT" || status === "LIVE" ? goal(ev.Tr2) : null });
+        homeName: home, awayName: away, goalsHome: status === "FT" || status === "LIVE" ? goal(t1) : null, goalsAway: status === "FT" || status === "LIVE" ? goal(t2) : null,
+        ...(ext ? { extra: { kind: ext, finalHome: goal(ev.Tr1), finalAway: goal(ev.Tr2) } } : {}) });
     }
   }
   return out;
@@ -156,6 +160,13 @@ export class LiveScore {
     throw new ProviderError("livescore", "http", `het lan thu: ${last}`);
   }
 
+  /** Chan doan: goi mot duong dan LiveScore mot lan (khong thu lai), tra ma HTTP + noi dung tho de tim endpoint H2H that. */
+  async probe(path: string): Promise<{ status: number; text: string }> {
+    this.state.used += 1;
+    const r = await this.fetchImpl(`${this.base}${path}`, { headers: HEADERS });
+    return { status: r.status, text: (await r.text()).slice(0, 400000) };
+  }
+
   private async localDay(compact: string, season: string): Promise<NormFixture[]> {
     const hit = this.dayCache.get(compact);
     if (hit) return hit;
@@ -182,6 +193,16 @@ export class LiveScore {
     if (hit.length !== 1) return null;
     const j = await this.get(`/statistics/soccer/${hit[0].providerFixtureId}?locale=en`) as { Stat?: { Tnb?: number | string; Xg?: unknown }[] } | null;
     const of = (n: number): number | null => { const s = j?.Stat?.find((x) => Number(x.Tnb) === n); if (!s || s.Xg === undefined || s.Xg === null || s.Xg === "") return null; const v = Number(s.Xg); return Number.isFinite(v) && v >= 0 ? v : null; };
+    const home = of(1), away = of(2);
+    return home !== null && away !== null ? { home, away } : null;
+  }
+
+  /** Phat goc sau tran (truong Cos trong Stat). CHUA kiem chung voi du lieu that: thieu thi null. */
+  async cornersFor(f: NormFixture): Promise<{ home: number; away: number } | null> {
+    const hit = (await this.fixturesOnDate(f.leagueCode, f.season, f.kickoffUtc.slice(0, 10))).filter((x) => sameFixture(x, f));
+    if (hit.length !== 1) return null;
+    const j = await this.get(`/statistics/soccer/${hit[0].providerFixtureId}?locale=en`) as { Stat?: { Tnb?: number | string; Cos?: unknown }[] } | null;
+    const of = (n: number) => { const v = j?.Stat?.find((x) => Number(x.Tnb) === n)?.Cos; return v === undefined || v === null || v === "" || !Number.isFinite(Number(v)) ? null : Number(v); };
     const home = of(1), away = of(2);
     return home !== null && away !== null ? { home, away } : null;
   }

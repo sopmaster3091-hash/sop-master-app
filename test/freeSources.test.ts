@@ -9,7 +9,7 @@ import { canonPlayerId } from "../src/providers/playerKey.ts";
 import { sameClub } from "../src/providers/nameMatch.ts";
 import { fillH2H } from "../src/pipeline/h2h.ts";
 import { MemoryRepo } from "./helpers.ts";
-import { auditSource, dailyLimitOf, h2hSource, isFree, liveSource } from "../src/pipeline/sources.ts";
+import { auditSource, dailyLimitOf, h2hSource, liveSource } from "../src/pipeline/sources.ts";
 import { ProviderError } from "../src/providers/types.ts";
 
 // ---- Du lieu mau theo khoa THAT thay trong log probe (Stages/Events/Eid/Esd/Eps/T1/T2, Lu/Ps/Fp/Fo/Snu). Dang tong hop, khong phai phan hoi nguyen ban. ----
@@ -231,15 +231,12 @@ test("fillH2H: ghi h2h_history cho tran ghep duoc; het han muc thi dung som va k
 });
 
 // ---- chon nguon ----
-test("Chon nguon theo DATA_SOURCE: free dung LiveScore/ESPN va SportAPI; mac dinh API-Football", () => {
-  assert.equal(isFree({ DATA_SOURCE: " Free " }), true); assert.equal(isFree({}), false);
-  assert.equal(liveSource({ DATA_SOURCE: "free" })!.name, "livescore");
-  assert.equal(liveSource({ API_FOOTBALL_KEY: "k" })!.name, "apifootball");
-  assert.equal(liveSource({}), null);
-  assert.equal(auditSource({ DATA_SOURCE: "free" }), null);                       // thieu SPORTAPI_KEY
-  assert.equal(auditSource({ DATA_SOURCE: "free", SPORTAPI_KEY: "k" })!.name, "sportapi");
+test("Nguon du lieu: chi con nguon mien phi (API-Football da bo)", () => {
+  assert.equal(liveSource({}).name, "livescore");
+  assert.equal(auditSource({}), null);                       // thieu SPORTAPI_KEY
+  assert.equal(auditSource({ SPORTAPI_KEY: "k" })!.name, "sportapi");
   assert.equal(h2hSource({}), undefined); assert.ok(h2hSource({ SPORTAPI_KEY: "k" }));
-  assert.deepEqual([dailyLimitOf({ DATA_SOURCE: "free" }, 5000), dailyLimitOf({}, 5000), dailyLimitOf({ API_FOOTBALL_DAILY_LIMIT: "50" }, 5000)], [5000, 100, 50]);
+  assert.deepEqual([dailyLimitOf({}, 5000), dailyLimitOf({ SOURCE_DAILY_LIMIT: "50" }, 5000)], [5000, 50]);
 });
 
 // ---- nhieu cong song song ----

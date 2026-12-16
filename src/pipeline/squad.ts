@@ -36,6 +36,7 @@ export interface SquadResult {
   rqi: number | null;
   impact: number | null;            // tổng Impact_RQI_Penalty (âm), áp vào xG của đội
   lfi: number | null;
+  keyFoulsAvg: number | null;       // số lỗi TB/trận cao nhất trong các hậu vệ + tiền vệ trung tâm đá chính hôm nay (công thức 4)
   notes: string[];
 }
 
@@ -43,11 +44,19 @@ const DAY = 86400000;
 const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs: PlayerLine[]; log: MinuteRow[]; kickoff: Date }): SquadResult {
-  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, impact: null, lfi: null, notes: [] };
+  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, impact: null, lfi: null, keyFoulsAvg: null, notes: [] };
   const club = a.log.filter((r) => r.club_id === a.clubId);
   const matches = [...new Map(club.map((r) => [r.match_ref, r.match_date])).entries()].sort((x, y) => y[1].localeCompare(x[1]));
   const last5 = new Set(matches.slice(0, 5).map((m) => m[0]));
   const ratingOf = (pid: string): number | null => avg(club.filter((r) => r.player_id === pid && r.rating !== null && last5.has(r.match_ref)).map((r) => Number(r.rating)));
+
+  // ---- Công thức 4: lỗi TB/trận của cầu thủ phòng ngự then chốt (cần >= 3 lần ra sân có số lỗi trong nhật ký) ----
+  const foulAvgs = a.starters.filter((p) => p.role === "CB" || p.role === "FB" || p.role === "CM").flatMap((p) => {
+    const rows = club.filter((r) => r.player_id === pkey(p.id) && r.fouls !== null && r.fouls !== undefined && r.minutes_played > 0);
+    return rows.length >= 3 ? [rows.reduce((s, r) => s + Number(r.fouls), 0) / rows.length] : [];
+  });
+  res.keyFoulsAvg = foulAvgs.length ? Math.max(...foulAvgs) : null;
+  if (res.keyFoulsAvg === null) res.notes.push("Loi ca nhan: nhat ky chua co so loi cua du 3 tran cho hau ve/tien ve trung tam");
 
   // ---- LFI: cần ít nhất 2 trận của đội đã ghi trong 14 ngày gần nhất ----
   const recent = club.filter((r) => (a.kickoff.getTime() - new Date(r.match_date).getTime()) / DAY < 14 && (a.kickoff.getTime() - new Date(r.match_date).getTime()) >= 0);

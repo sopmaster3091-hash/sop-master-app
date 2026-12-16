@@ -9,13 +9,34 @@ export function poissonPmf(k: number, lambda: number): number {
   return p;
 }
 
-export function scoreMatrix(lambdaHome: number, lambdaAway: number, maxGoals = 10): Matrix {
+/** Dixon-Coles: he so rho cho cac ti so thap (0-0, 1-1, 1-0, 0-1). Gia tri pho bien trong tai lieu, CHUA kiem chung tren du lieu cua giai. rho = 0 la Poisson doc lap thuan.
+ *  Day la NGUON DUY NHAT cua rho cho GD1 den GD3. Doi bang bien moi truong DC_RHO (applyDcRho o src/pipeline/rho.ts) sau khi chay `scripts/backtest-rho.ts`. */
+export const DC_RHO_DEFAULT = -0.1;
+export const DC_RHO_MIN = -0.3, DC_RHO_MAX = 0.1;
+export let DC_RHO = DC_RHO_DEFAULT;
+/** Doi rho cho ca tien trinh (live binding: moi noi import DC_RHO thay gia tri moi). Ngoai khoang [-0.3, 0.1] hoac khong phai so -> loi, khong am tham dung gia tri khac. */
+export function setDcRho(v: number): number {
+  if (!Number.isFinite(v) || v < DC_RHO_MIN || v > DC_RHO_MAX) throw new Error(`DC_RHO ngoai khoang [${DC_RHO_MIN}, ${DC_RHO_MAX}]: ${v}`);
+  DC_RHO = v;
+  return DC_RHO;
+}
+
+function dcTau(h: number, a: number, lh: number, la: number, rho: number): number {
+  if (rho === 0 || h > 1 || a > 1) return 1;
+  const t = h === 0 && a === 0 ? 1 - lh * la * rho
+    : h === 0 && a === 1 ? 1 + lh * rho
+    : h === 1 && a === 0 ? 1 + la * rho
+    : 1 - rho;
+  return Math.max(0, t);
+}
+
+export function scoreMatrix(lambdaHome: number, lambdaAway: number, maxGoals = 10, rho = 0): Matrix {
   const m: Matrix = [];
   let total = 0;
   for (let h = 0; h <= maxGoals; h++) {
     m[h] = [];
     for (let a = 0; a <= maxGoals; a++) {
-      const p = poissonPmf(h, lambdaHome) * poissonPmf(a, lambdaAway);
+      const p = poissonPmf(h, lambdaHome) * poissonPmf(a, lambdaAway) * dcTau(h, a, lambdaHome, lambdaAway, rho);
       m[h][a] = p;
       total += p;
     }

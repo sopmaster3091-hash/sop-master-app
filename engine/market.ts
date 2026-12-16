@@ -1,6 +1,6 @@
 // Ung vien keo da thi truong: 1X2, Chap chau A, Tai/Xiu. Ham thuan, khong goi mang.
 // Quyet dinh 15.3C: bo bien nha cai (de-vig), p_cuoi = 0,30 mo hinh + 0,70 thi truong, Edge = p_cuoi - p_thi_truong.
-import { asianHandicapHome, asianTotalOver, outcome1x2, scoreMatrix, winEquivalent } from "./poisson.ts";
+import { DC_RHO, asianHandicapHome, asianTotalOver, outcome1x2, scoreMatrix, winEquivalent } from "./poisson.ts";
 import { blend, DEFAULT_MODEL_WEIGHT, devigProportional } from "./devig.ts";
 import { COACH_CHANGE_SAFETY_MARGIN } from "./context.ts";
 
@@ -31,7 +31,7 @@ function mk(market: MarketCode, selection: Selection, line: number | null, odds:
 
 /** shrink = 0 binh thuong; 0.10 khi D6 (doi HLV trong 3 tran gan nhat, quyet dinh muc 14.3 so 12). */
 export function modelCandidates(lambdaHome: number, lambdaAway: number, m: MarketInput, w = DEFAULT_MODEL_WEIGHT, shrink = 0): Candidate[] {
-  const mat = scoreMatrix(lambdaHome, lambdaAway);
+  const mat = scoreMatrix(lambdaHome, lambdaAway, 10, DC_RHO);
   const out: Candidate[] = [];
   if (m.x12) {
     const p = outcome1x2(mat);

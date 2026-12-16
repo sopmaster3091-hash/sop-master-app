@@ -1,3 +1,4 @@
+export * from "./h2h3d.ts";
 export * from "./poisson.ts";
 export * from "./devig.ts";
 export * from "./xg.ts";

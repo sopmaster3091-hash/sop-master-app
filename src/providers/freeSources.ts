@@ -1,5 +1,5 @@
 // Nguon mien phi ghep: lich + doi hinh tu LiveScore, keo tu ESPN (ghep tran theo ten doi + gio da).
-// Dung o cho API-Football trong GD2/GD3 khi DATA_SOURCE=free. Chua ho tro GD4b (chi tiet sau tran).
+// Nguon cho GD2/GD3. Chua ho tro GD4b (chi tiet sau tran).
 import { sameClub } from "./nameMatch.ts";
 export { sameClub };
 import type { BookOdds, FixtureDetail, FixtureProvider, LeagueCode, NormFixture, OddsProvider, QuotaState } from "./types.ts";

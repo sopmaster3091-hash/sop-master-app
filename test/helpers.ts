@@ -1,5 +1,5 @@
 import type { ClubRef } from "../src/clubMatch.ts";
-import type { AuditRow, BankrollRow, BaselineRow, ClubMeta, FixtureRow, LockinRow, MinuteRow, OddsSnapshotRow, ParlayLegRow, ParlayTicketRow, Repo, ScanStatusRow, TrackingRow } from "../src/repo.ts";
+import type { FlagRow, AuditRow, BankrollRow, BaselineRow, ClubMeta, FixtureRow, LeagueCfg, LockinRow, MinuteRow, OddsSnapshotRow, ParlayLegRow, ParlayTicketRow, Repo, ScanStatusRow, StandingRow, TrackingRow } from "../src/repo.ts";
 
 export class MemoryRepo implements Repo {
   h2h = new Map<string, { items: { date: string; home: string; away: string; score: string; competition: string | null }[]; source: string }>();
@@ -21,6 +21,16 @@ export class MemoryRepo implements Repo {
   async finishedFixtures(league: string, season: string) {
     return [...this.fixtures.values()].filter((f) => f.league_code === league && f.season === season && f.status === "FT");
   }
+  spots: { league_code: string; c1_spots: number; euro_spots: number }[] = [];
+  cupWinners: { cup_code: string; winner_club_id: string; entry_tier: "C1" | "EURO" }[] = [];
+  refreshCalls: string[] = []; refreshAvailable = false;
+  async euroSpots() { return this.spots; }
+  async euroCupWinners() { return this.cupWinners; }
+  async refreshKnockoutTies(season: string) { this.refreshCalls.push(season); return this.refreshAvailable; }
+  standings = new Map<string, Record<string, unknown>>();
+  triggers = new Map<string, Record<string, unknown>>();
+  async upsertStandings(table: string, rows: Record<string, unknown>[]) { for (const r of rows) this.standings.set(`${table}|${r.league_code}|${r.season}|${r.team_id}`, r); }
+  async upsertStandingsTriggers(rows: Record<string, unknown>[]) { for (const r of rows) this.triggers.set(String(r.match_id), r); }
   async upsertBaseline(rows: Record<string, unknown>[]) { for (const r of rows) this.baselines.set(String(r.match_id), { ...(this.baselines.get(String(r.match_id)) ?? {}), ...r }); }
   async logScans(rows: { match_id: string; stage: string; ok: boolean }[]) {
     this.scans.push(...rows);
@@ -31,6 +41,24 @@ export class MemoryRepo implements Repo {
     const a = new Date(from).getTime(), b = new Date(to).getTime();
     return [...this.baselines.values()].filter((r) => { const t = new Date(String(r.kickoff_time_gmt7)).getTime(); return t >= a && t <= b; }) as BaselineRow[];
   }
+  flags = new Map<string, FlagRow>();
+  async getFlag(f: string) { return this.flags.get(f) ?? null; }
+  async setFlag(f: string, active: boolean, info: { reason?: string; by?: string }, now: Date) {
+    this.flags.set(f, active ? { flag: f, active: true, reason: info.reason ?? null, set_at: now.toISOString(), cleared_at: null, cleared_by: null }
+      : { ...(this.flags.get(f) ?? { flag: f, reason: null, set_at: null }), active: false, cleared_at: now.toISOString(), cleared_by: info.by ?? "tay" });
+  }
+  async recentVerifiedAudits(limit: number) { return ([...this.audits.values()] as unknown as AuditRow[]).filter((a) => a.audit_verified === true && a.ft_score_actual).slice(-limit).reverse(); }
+  async baselinesByIds(ids: string[]) { return ids.map((i) => this.baselines.get(i)).filter(Boolean) as unknown as BaselineRow[]; }
+  savedStandings = new Map<string, StandingRow[]>();     // tiêm tay cho test CT6, khóa "LEAGUE|season"; không có thì đọc từ bảng đã upsert
+  leagueCfgs = new Map<string, LeagueCfg>();
+  async standingsFor(league: string, season: string) {
+    const manual = this.savedStandings.get(`${league}|${season}`);
+    if (manual) return manual;
+    const table = ["C1", "C2", "C3"].includes(league) ? "cup_league_phase" : "league_standings";
+    return [...this.standings.entries()].filter(([k]) => k.startsWith(`${table}|${league}|${season}|`)).map(([, r]) => r as unknown as StandingRow);
+  }
+  async leagueConfig(league: string) { return this.leagueCfgs.get(league) ?? null; }
+  async auditScore(id: string) { return (this.audits.get(id)?.ft_score_actual as string | undefined) ?? null; }
   async auditedMatchIds(ids: string[]) { return new Set(ids.filter((i) => this.audits.get(i)?.audit_verified === true)); }
   async upsertAudits(rows: Record<string, unknown>[]) { for (const r of rows) this.audits.set(String(r.match_id), { ...(this.audits.get(String(r.match_id)) ?? {}), ...r }); }
   async upsertOutcomes(rows: Record<string, unknown>[]) { this.outcomes.push(...rows); }
@@ -40,7 +68,7 @@ export class MemoryRepo implements Repo {
   oddsRows: Record<string, unknown>[] = [];
   tracking = new Map<string, Record<string, unknown>>();
   scanRows: ScanStatusRow[] = [];
-  async apiFootballFixtures(league: string, season: string, from: string, to: string, provider = "apifootball") {
+  async providerFixtures(league: string, season: string, from: string, to: string, provider = "apifootball") {
     const a = new Date(from).getTime(), b = new Date(to).getTime();
     return [...this.fixtures.values()].filter((f) => f.provider === provider && f.league_code === league && f.season === season && new Date(f.kickoff_utc).getTime() >= a && new Date(f.kickoff_utc).getTime() <= b);
   }

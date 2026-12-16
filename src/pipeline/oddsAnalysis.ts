@@ -1,13 +1,13 @@
 // GD2: gom kèo nhiều nhà cái thành một dòng "đồng thuận", dựng đầu vào thị trường cho engine, tính tín hiệu biến động.
-// Hàm thuần, dễ kiểm thử. Ngưỡng ở THRESH_G2 là KHỞI ĐIỂM (đặc tả chỉ nói "bất thường" chứ không cho số), chỉnh sau khi có dữ liệu thật.
+// Hàm thuần, dễ kiểm thử. Ngưỡng ở THRESH_G2 là KHỞI ĐIỂM, chỉnh sau khi có dữ liệu thật. Ngưỡng bẫy odds 0,06 theo đặc tả.
 import { devigProportional } from "../../engine/index.ts";
 import type { MarketInput } from "../../engine/index.ts";
-import type { BookOdds } from "../providers/types.ts";
+import type { BookOdds, InjuryItem } from "../providers/types.ts";
 
 export const THRESH_G2 = {
   lineMove: 0.25,          // chấp dịch từ 0,25 trở lên coi là có biến động
   probMove: 0.02,          // xác suất thị trường của đội nhà đổi từ 2 điểm %
-  trapOddsRise: 0.05,      // R5: giá cửa trên tăng từ 0,05 (thập phân) khi chấp giảm
+  trapOddsRise: 0.06,      // R5: giá cửa trên tăng từ 0,06 (thập phân) khi chấp giảm. Chênh lệch giá nên cùng giá trị ở kiểu HK hay thập phân
   crossCheckSpread: 0.05,  // chênh xác suất nhà giữa các nhà cái tối đa 5 điểm % thì coi là khớp
 } as const;
 
@@ -69,17 +69,41 @@ export function crossCheck(c: Consensus): CrossCheck {
 }
 
 export interface PrevPoint { handicap: number | null; oddsHome: number | null; oddsAway: number | null; homeProb: number | null }
-export interface Movement { smartMoney: string; trap: string; trapped: boolean; upper: "home" | "away" | null; dLine: number | null; dProb: number | null; towards: "home" | "away" | null }
+
+/** Lực lượng giữa hai mốc: NONE = đã kiểm và không đổi, CHANGED = có người vắng mặt thêm/bớt, UNKNOWN = chưa kiểm được. */
+export type ForceState = "NONE" | "CHANGED" | "UNKNOWN";
+export interface ForceCheck { state: ForceState; added: string[]; removed: string[] }
+
+/** Khóa ổn định cho mỗi cầu thủ vắng: đội + id (hoặc tên). Đã sắp xếp để so sánh hai mốc. */
+export function injuryKeys(items: InjuryItem[]): string[] {
+  return [...new Set(items.map((i) => `${i.teamName}|${i.playerId ?? i.playerName}`))].sort();
+}
+
+/** So danh sách vắng mặt mốc trước với mốc này. Thiếu một trong hai thì không kết luận (UNKNOWN), không đoán. */
+export function diffForce(prev: string[] | null | undefined, cur: string[] | null | undefined): ForceCheck {
+  if (!prev || !cur) return { state: "UNKNOWN", added: [], removed: [] };
+  const p = new Set(prev), c = new Set(cur);
+  const added = cur.filter((k) => !p.has(k)), removed = prev.filter((k) => !c.has(k));
+  return { state: added.length || removed.length ? "CHANGED" : "NONE", added, removed };
+}
+
+export interface Movement {
+  smartMoney: string; trap: string; trapped: boolean; upper: "home" | "away" | null; dLine: number | null; dProb: number | null; towards: "home" | "away" | null;
+  /** Đã đủ dấu hiệu bẫy theo giá/chấp, chưa xét lực lượng. */
+  pattern: boolean; force: ForceState;
+}
 export const NEED_TWO = "Chua du 2 moc de so sanh";
 export const TRAP_LABEL = "[BAY ODDS NHA CAI]";
+export const TRAP_EXPLAINED = "Khong phat hien (bien dong do thay doi luc luong)";
 
 /**
  * Biến động giữa hai mốc. KHÔNG có dữ liệu khối lượng cược nên smart_money chỉ là dịch chuyển kèo, không phải tiền thật.
- * R5 (đặc tả 14.x): chấp giảm nhưng giá cửa trên tăng bất thường => [BAY ODDS NHA CAI] (E-04).
- * Đặc tả nói cửa sổ 30 phút; hai mốc GĐ2 cách nhau khoảng 1 giờ nên đây là xấp xỉ. Điều kiện "không đổi lực lượng" chưa kiểm được ở GĐ2.
+ * R5: chấp giảm >= 0,25 mà giá cửa trên tăng >= 0,06 => dấu hiệu mồi nhử. Chỉ dán [BAY ODDS NHA CAI] (E-04) khi lực lượng KHÔNG đổi
+ * giữa hai mốc; lực lượng đổi thì biến động có lý do thật nên không dán. Chưa kiểm được lực lượng (UNKNOWN) vẫn dán, theo hướng an toàn.
+ * Hai mốc GĐ2 cách nhau khoảng 1 giờ (T-3h và T-2h), đặc tả ghi 30 phút nên đây là xấp xỉ đã chốt.
  */
-export function movement(prev: PrevPoint | null, cur: PrevPoint): Movement {
-  const none: Movement = { smartMoney: NEED_TWO, trap: NEED_TWO, trapped: false, upper: null, dLine: null, dProb: null, towards: null };
+export function movement(prev: PrevPoint | null, cur: PrevPoint, force: ForceState = "UNKNOWN"): Movement {
+  const none: Movement = { smartMoney: NEED_TWO, trap: NEED_TWO, trapped: false, upper: null, dLine: null, dProb: null, towards: null, pattern: false, force };
   if (!prev) return none;
   const dLine = prev.handicap !== null && cur.handicap !== null ? cur.handicap - prev.handicap : null;
   const dProb = prev.homeProb !== null && cur.homeProb !== null ? cur.homeProb - prev.homeProb : null;
@@ -92,13 +116,15 @@ export function movement(prev: PrevPoint | null, cur: PrevPoint): Movement {
     towards = toHome ? "home" : "away";
     smartMoney = toHome ? "[BIEN DONG] Nghieng ve nha" : "[BIEN DONG] Nghieng ve khach";
   }
-  let trapped = false, upper: "home" | "away" | null = null;
+  let pattern = false, upper: "home" | "away" | null = null;
   if (prev.handicap !== null && cur.handicap !== null && prev.handicap !== 0) {
     const upperHome = prev.handicap < 0;
     upper = upperHome ? "home" : "away";
     const shrank = Math.abs(prev.handicap) - Math.abs(cur.handicap) >= THRESH_G2.lineMove - 1e-9;
     const pPrev = upperHome ? prev.oddsHome : prev.oddsAway, pCur = upperHome ? cur.oddsHome : cur.oddsAway;
-    trapped = shrank && pPrev !== null && pCur !== null && pCur - pPrev >= THRESH_G2.trapOddsRise - 1e-9;
+    pattern = shrank && pPrev !== null && pCur !== null && pCur - pPrev >= THRESH_G2.trapOddsRise - 1e-9;
   }
-  return { smartMoney, trap: trapped ? TRAP_LABEL : "Khong phat hien", trapped, upper: trapped ? upper : null, dLine, dProb, towards };
+  const trapped = pattern && force !== "CHANGED";
+  const trap = trapped ? TRAP_LABEL : pattern ? TRAP_EXPLAINED : "Khong phat hien";
+  return { smartMoney, trap, trapped, upper: trapped ? upper : null, dLine, dProb, towards, pattern, force };
 }

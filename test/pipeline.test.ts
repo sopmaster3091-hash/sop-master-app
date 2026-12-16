@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ClubMatcher, normalizeName } from "../src/clubMatch.ts";
-import { ApiFootball, normalizeApiFootball } from "../src/providers/apiFootball.ts";
+import { ApiFootball, normalizeApiFootball } from "./legacySource.ts";
 import { FootballData, normalizeFootballData } from "../src/providers/footballData.ts";
 import { ProviderError } from "../src/providers/types.ts";
 import { buildProviders, fetchFixtures } from "../src/pipeline/providers.ts";
@@ -87,7 +87,7 @@ test("chuyen nguon: football-data bi 429 thi API-Football gan nhat tra du lieu; 
   assert.equal(none.fixtures.length, 0);
   assert.equal(none.failures.length, 2);
   assert.equal(buildProviders({}).length, 0);
-  assert.equal(buildProviders({ FOOTBALL_DATA_TOKEN: "a", API_FOOTBALL_KEY: "b" })[0].name, "footballdata");
+  assert.equal(buildProviders({ FOOTBALL_DATA_TOKEN: "a" })[0].name, "footballdata");
 });
 
 function leagueRows() {
@@ -189,7 +189,8 @@ test("lich: 23:00 UTC la giai thu 0, 23:05 la giai thu 5, 23:06 khong chay GD1; 
   assert.deepEqual(dueJobs("* * * * *", at("23:08")), []);
   assert.deepEqual(dueJobs("* * * * *", at("23:15")), [{ kind: "results" }]);
   assert.deepEqual(dueJobs("* * * * *", at("10:30")), [{ kind: "results" }]);
-  assert.deepEqual(dueJobs("* * * * *", at("10:07")), []);
+  assert.deepEqual(dueJobs("* * * * *", at("10:07")), [{ kind: "dispatch" }]);
+  assert.deepEqual(dueJobs("* * * * *", at("10:08")), []);
   assert.deepEqual(dueJobs("0 23 * * *", at("23:00")), []);
   const ko = new Date("2026-12-06T15:00:00Z");
   assert.deepEqual(dueStages(ko, new Date("2026-12-06T12:00:30Z")), ["G2A"]);

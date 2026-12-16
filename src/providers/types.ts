@@ -12,8 +12,11 @@ export interface NormFixture {
   status: FixtureStatus;
   homeName: string;
   awayName: string;
+  /** Ti so 90 phut (FT) dung de tat toan keo. Tran co hiep phu / luan luu ma nguon khong cho ti so 90 phut thi null (khong doan). */
   goalsHome: number | null;
   goalsAway: number | null;
+  /** Chi co khi tran ket thuc o hiep phu / luan luu: ti so cuoi cung cua nguon, CHI de biet doi nao di tiep, khong dung tat toan. */
+  extra?: { kind: "AET" | "PEN"; finalHome: number | null; finalAway: number | null; penHome?: number | null; penAway?: number | null };
 }
 
 export interface QuotaState { remaining: number | null; limit: number | null; used: number }
@@ -60,7 +63,12 @@ export interface FixtureDetail {
   referee: string | null;
 }
 
+/** Cau thu vang mat (chan thuong / treo gio) theo nguon, dung de biet luc luong co doi giua hai moc GD2 hay khong. */
+export interface InjuryItem { playerId: string | null; playerName: string; teamName: string; type: string | null }
+
 export interface OddsProvider {
+  /** Tuy chon: danh sach vang mat cua mot tran. Nguon khong co thi bo qua, GD2 se ghi "chua kiem tra duoc luc luong". */
+  injuriesForFixture?(providerFixtureId: string): Promise<InjuryItem[]>;
   readonly name: ProviderName;
   /** Lịch một giải trong một ngày UTC (YYYY-MM-DD), dùng để tìm id trận ở nguồn kèo. */
   fixturesOnDate(league: LeagueCode, season: string, dateUtc: string): Promise<NormFixture[]>;

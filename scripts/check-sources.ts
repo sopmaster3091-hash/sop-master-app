@@ -144,12 +144,50 @@ async function sportApi(): Promise<string> {
   const fx = await sp.fixturesOnDate("EPL", season, days[0]);
   let h = "";
   if (fx[0]) { const ids = (await sp.teamIdsFor([fx[0].providerFixtureId])).get(fx[0].providerFixtureId)!; const items = await sp.headToHead(ids.home, ids.away, 5); h = ` | H2H ${fx[0].homeName}-${fx[0].awayName}: ${items.length} tran ${JSON.stringify(items.slice(0, 2))}`; }
-  return `SportAPI: ${fx.length} tran EPL ngay ${days[0]}${h} | han muc ${JSON.stringify(sp.quota())}`;
+  const out = [`SportAPI: ${fx.length} tran EPL ngay ${days[0]}${h} | han muc ${JSON.stringify(sp.quota())}`];
+  // Chan doan H2H: voi moi tran trong ngay (5 giai VDQG), in so tran THO SportAPI tra ve, so tran da ket thuc, khoang ngay, danh sach
+  out.push(`(h2h) chan doan H2H tho cua SportAPI cho cac tran ngay ${days[0]}:`);
+  for (const lg of ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1"] as LeagueCode[]) {
+    let list: NormFixture[] = [];
+    try { list = await sp.fixturesOnDate(lg, season, days[0]); } catch (x) { out.push(`(h2h) ${lg}: LOI lich ${msg(x)}`); continue; }
+    for (const f of list.slice(0, 3)) {
+      try {
+        const ids = (await sp.teamIdsFor([f.providerFixtureId])).get(f.providerFixtureId)!;
+        const raw = await sp.headToHeadRaw(ids.home, ids.away);
+        const ft = raw.filter((r) => /^(ft|finished|ended|aet|pen)/i.test(String(r.status)) || (r.home_score !== null && r.away_score !== null));
+        const dates = raw.map((r) => String(r.date).slice(0, 10)).sort();
+        out.push(`(h2h) ${f.homeName}-${f.awayName} (ma ${ids.home}/${ids.away}): tho ${raw.length} tran, co ti so ${ft.length}, tu ${dates[0] ?? "?"} den ${dates.at(-1) ?? "?"}; trang thai: ${[...new Set(raw.map((r) => r.status))].join(",") || "-"}`);
+        for (const r of raw.slice().sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 8)) out.push(`(h2h)    ${String(r.date).slice(0, 10)} ${r.home_team} ${r.home_score ?? "?"}-${r.away_score ?? "?"} ${r.away_team} [${r.status}${r.league_name ? ", " + r.league_name : ""}]`);
+      } catch (x) { out.push(`(h2h) ${f.homeName}-${f.awayName}: LOI ${msg(x)}`); }
+    }
+  }
+  out.push(`(h2h) han muc sau chan doan ${JSON.stringify(sp.quota())}`);
+  return out.join("\n");
 }
 
-const [rows, bdi, cupd, spi] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), probeBfFeeds(fetch, saveDebug).catch((x) => "kenh du lieu LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x))]);
+// 3b) Tim endpoint H2H cua LiveScore (trang livescore.com co tab H2H day du 5 tran). Thu vai duong dan ung vien cho cac tran hom nay; cai nao tra 200 thi luu vao debug/ de doc cau truc.
+async function liveScoreH2h(): Promise<string> {
+  await Promise.allSettled(tasks);
+  const seen = new Set<string>(), pick = allFx.filter((f) => !seen.has(f.providerFixtureId) && !!seen.add(f.providerFixtureId)).slice(0, 3);
+  const out = [`(ls-h2h) thu endpoint H2H LiveScore cho ${pick.length} tran: ${pick.map((f) => `${f.homeName}-${f.awayName} [${f.providerFixtureId}]`).join(" ; ")}`];
+  const cands = ["h2h/soccer", "head-2-head/soccer", "head-to-head/soccer", "headtohead/soccer", "h2h", "scoreboard/soccer", "incidents/soccer"];
+  for (const f of pick) {
+    for (const c of cands) {
+      const path = `/${c}/${f.providerFixtureId}?locale=en`;
+      try {
+        const r = await ls.probe(path);
+        let keys = "", n = "";
+        try { const j = JSON.parse(r.text) as Record<string, unknown>; keys = Object.keys(j).slice(0, 12).join(","); n = /h2h|head/i.test(r.text) ? " [co chu h2h/head trong noi dung]" : ""; saveDebug(`ls-${c.replace(/\//g, "_")}-${f.providerFixtureId}.json`, r.text); } catch { keys = r.text.slice(0, 80).replace(/\s+/g, " "); }
+        out.push(`(ls-h2h) ${path} -> HTTP ${r.status}, ${r.text.length} bytes${r.status === 200 ? `, khoa: ${keys}${n}` : ""}`);
+      } catch (x) { out.push(`(ls-h2h) ${path} -> LOI ${msg(x)}`); }
+    }
+  }
+  return out.join("\n");
+}
+
+const [rows, bdi, cupd, spi, lsh] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), probeBfFeeds(fetch, saveDebug).catch((x) => "kenh du lieu LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x)), liveScoreH2h().catch((x) => "(ls-h2h) LOI: " + msg(x))]);
 for (const r of rows) console.log(r.status === "fulfilled" ? r.value : "LOI: " + msg(r.reason));
-console.log(bdi); console.log(cupd); console.log(spi);
+console.log(bdi); console.log(cupd); console.log(spi); console.log(lsh);
 
 // 4) Doi hinh truoc tran: LiveScore va ESPN hoi cung luc, bao tung cong
 upcoming.sort((a, b) => a.kickoffUtc.localeCompare(b.kickoffUtc));

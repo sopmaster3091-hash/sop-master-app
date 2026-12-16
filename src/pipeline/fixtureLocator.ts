@@ -29,7 +29,7 @@ export class FixtureLocator {
     if (!ids) return undefined;
     const ko = new Date(b.kickoff_time_gmt7);
     const league = b.league_code as LeagueCode;
-    const find = async () => (await this.repo.apiFootballFixtures(league, this.season,
+    const find = async () => (await this.repo.providerFixtures(league, this.season,
       new Date(ko.getTime() - 12 * 3600000).toISOString(), new Date(ko.getTime() + 12 * 3600000).toISOString(), this.odds.name))
       .find((f) => f.home_club_id === ids.home && f.away_club_id === ids.away);
     let fx = await find();
@@ -42,6 +42,15 @@ export class FixtureLocator {
       fx = await find();
     }
     return fx;
+  }
+
+  /** Lam moi lich + ket qua mot giai trong mot ngay UTC (1 luot). Moi (giai, ngay) chi hoi mot lan moi lan chay; het han muc thi bo qua. */
+  async refreshDay(league: LeagueCode, day: string): Promise<void> {
+    const key = `${league}|${day}`;
+    if (this.fetchedDays.has(key) || this.budget.left() < 1) return;
+    this.fetchedDays.add(key);
+    const list = await this.odds.fixturesOnDate(league, this.season, day);
+    await this.repo.upsertFixtures(list.map((f) => toFixtureRow(f, this.matcher.match(f.homeName, league), this.matcher.match(f.awayName, league))));
   }
 
   /** Kèo của một trận: lấy theo lô (giải + ngày UTC), thiếu thì hỏi riêng trận đó. null = nguồn chưa có kèo. */

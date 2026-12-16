@@ -1,16 +1,14 @@
-import { ApiFootball } from "../providers/apiFootball.ts";
 import { FootballData } from "../providers/footballData.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { FixtureProvider, LeagueCode, NormFixture } from "../providers/types.ts";
 import type { Repo } from "../repo.ts";
 
-export interface ProviderEnv { FOOTBALL_DATA_TOKEN?: string; API_FOOTBALL_KEY?: string }
+export interface ProviderEnv { FOOTBALL_DATA_TOKEN?: string }
 
-/** Thu tu uu tien lich/ket qua: football-data.org truoc (khong co tran ngay), API-Football de danh cho keo va doi hinh. */
+/** Lich/ket qua theo mua: football-data.org (khac voi API-Football, du an da bo). */
 export function buildProviders(env: ProviderEnv, fetchImpl: typeof fetch = fetch): FixtureProvider[] {
   const list: FixtureProvider[] = [];
   if (env.FOOTBALL_DATA_TOKEN) list.push(new FootballData(env.FOOTBALL_DATA_TOKEN, fetchImpl));
-  if (env.API_FOOTBALL_KEY) list.push(new ApiFootball(env.API_FOOTBALL_KEY, fetchImpl));
   return list;
 }
 

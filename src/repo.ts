@@ -8,9 +8,21 @@ export interface FixtureRow {
   provider: string; provider_fixture_id: string; league_code: string; season: string; kickoff_utc: string; status: string;
   home_name: string; away_name: string; home_club_id: string | null; away_club_id: string | null;
   goals_home: number | null; goals_away: number | null;
+  /** Chi co khi tran den hiep phu / luan luu: ti so cuoi cua nguon, de biet doi di tiep (tat toan van dung goals_home/away = 90 phut). */
+  decided_in?: "AET" | "PEN"; et_goals_home?: number | null; et_goals_away?: number | null; pen_goals_home?: number | null; pen_goals_away?: number | null;
+  /** Cup loai truc tiep: CLB di tiep (theo ti so tong hai luot / hiep phu / luan luu). null = chua xac dinh duoc (vd luan luu ma nguon khong co ti so). */
+  advanced_club_id?: string | null;
 }
 
 export interface BaselineRow { match_id: string; kickoff_time_gmt7: string; league_code: string; home_team: string; away_team: string; [k: string]: unknown }
+
+/** Mot nhiem ky HLV (bang coach_tenures). end_date null = dang cam quan. */
+export interface CoachTenure { club_id: string; coach_key: string; coach_name: string; start_date: string; end_date: string | null }
+export interface FlagRow { flag: string; active: boolean; reason: string | null; set_at: string | null; cleared_at: string | null; cleared_by: string | null }
+export const E17_LOCK = "E17_LOCK";
+
+export interface StandingRow { team_id: string; position: number | null; played: number | null; points: number | null; goal_diff: number | null; updated_at: string | null }
+export interface LeagueCfg { league_code: string; team_count: number | null; direct_relegation: number | null; relegation_playoff: number | null; is_cup: boolean | null; league_phase_teams: number | null }
 
 export interface Repo {
   loadClubs(): Promise<ClubRef[]>;
@@ -21,8 +33,28 @@ export interface Repo {
   logScans(rows: { match_id: string; stage: string; ok: boolean; note?: string }[]): Promise<void>;
   baselinesSince(isoFrom: string, isoTo: string): Promise<BaselineRow[]>;
   auditedMatchIds(ids: string[]): Promise<Set<string>>;
+  /** Ty so 90 phut GD4a da ghi. */
+  auditScore(matchId: string): Promise<string | null>;
+  // ---- GD4a: BXH / so do cup va Live Standings Trigger ----
+  upsertStandings(table: "league_standings" | "cup_league_phase", rows: Record<string, unknown>[]): Promise<void>;
+  upsertStandingsTriggers(rows: Record<string, unknown>[]): Promise<void>;
+  // ---- Suat chau Au, nhanh loai truc tiep (migration 20261201001200 / 1300 / 1400) ----
+  euroSpots(season: string): Promise<{ league_code: string; c1_spots: number; euro_spots: number }[]>;
+  euroCupWinners(season: string): Promise<{ cup_code: string; winner_club_id: string; entry_tier: "C1" | "EURO" }[]>;
+  /** Goi ham SQL refresh_cup_bracket / refresh_knockout_ties: ghep luot di/luot ve, gan CLB di tiep. false = ham chua co (chua chay SQL) -> dung cach tinh tai cho. */
+  refreshKnockoutTies(season: string): Promise<boolean>;
   // ---- H2H theo cap CLB (bang h2h_pairs) ----
-  getH2H(pairKey: string): Promise<{ items: H2HItem[]; source: string } | null>;
+  loadCoachTenures?(): Promise<CoachTenure[]>;
+  // ---- Co he thong (khoa E-17) va backtest ----
+  getFlag(flag: string): Promise<FlagRow | null>;
+  setFlag(flag: string, active: boolean, info: { reason?: string; details?: unknown; by?: string }, now: Date): Promise<void>;
+  recentVerifiedAudits(limit: number): Promise<AuditRow[]>;
+  baselinesByIds(ids: string[]): Promise<BaselineRow[]>;
+  // ---- Cong thuc 6 (dong luc boi canh): bang xep hang va cau hinh giai ----
+  /** Bang xep hang da luu (league_standings, hoac cup_league_phase voi C1/C2/C3). Rong = chua co du lieu. */
+  standingsFor(league: string, season: string): Promise<StandingRow[]>;
+  leagueConfig(league: string): Promise<LeagueCfg | null>;
+  getH2H(pairKey: string): Promise<{ items: H2HItem[]; source: string; updated_at?: string | null } | null>;
   saveH2H(pairKey: string, items: H2HItem[], source: string): Promise<void>;
   upsertAudits(rows: Record<string, unknown>[]): Promise<void>;
   upsertOutcomes(rows: Record<string, unknown>[]): Promise<void>;
@@ -30,7 +62,7 @@ export interface Repo {
   addPendingAliases(rows: { alias: string; provider: string; league_code: string }[]): Promise<void>;
   recordError(code: string, matchId: string | null, stage: string, details: unknown): Promise<void>;
   // ---- GD2 ----
-  apiFootballFixtures(league: string, season: string, fromIso: string, toIso: string, provider?: string): Promise<FixtureRow[]>;
+  providerFixtures(league: string, season: string, fromIso: string, toIso: string, provider?: string): Promise<FixtureRow[]>;
   upsertOddsSnapshots(rows: Record<string, unknown>[]): Promise<void>;
   oddsSnapshot(matchId: string, stage: string, bookmaker: string): Promise<OddsSnapshotRow | null>;
   upsertTracking(rows: Record<string, unknown>[]): Promise<void>;
@@ -75,6 +107,7 @@ export function toFixtureRow(f: NormFixture, homeId: string | null, awayId: stri
     provider: f.provider, provider_fixture_id: f.providerFixtureId, league_code: f.leagueCode, season: f.season,
     kickoff_utc: f.kickoffUtc, status: f.status, home_name: f.homeName, away_name: f.awayName,
     home_club_id: homeId, away_club_id: awayId, goals_home: f.goalsHome, goals_away: f.goalsAway,
+    ...(f.extra ? { decided_in: f.extra.kind, et_goals_home: f.extra.finalHome, et_goals_away: f.extra.finalAway, pen_goals_home: f.extra.penHome ?? null, pen_goals_away: f.extra.penAway ?? null } : {}),
   };
 }
 
@@ -134,7 +167,7 @@ export class SupabaseRepo implements Repo {
     return this.upsert("scan_log", rows.map((r) => ({ ...r, done_at: t })), "match_id,stage");
   }
   baselinesSince(isoFrom: string, isoTo: string) {
-    const q = new URLSearchParams({ select: "match_id,kickoff_time_gmt7,league_code,league_name,match_title,match_order,home_team,away_team,poisson_home_win_prob,poisson_draw_prob,poisson_away_win_prob,xg_source,xg_home_baseline,xg_away_baseline" });
+    const q = new URLSearchParams({ select: "match_id,kickoff_time_gmt7,league_code,league_name,match_title,match_order,home_team,away_team,poisson_home_win_prob,poisson_draw_prob,poisson_away_win_prob,xg_source,xg_home_baseline,xg_away_baseline,weather_pitch_condition,defensive_errors_stat,setpiece_xg_xga_stat" });
     q.append("kickoff_time_gmt7", `gte.${isoFrom}`);
     q.append("kickoff_time_gmt7", `lte.${isoTo}`);
     return this.fetchImpl(`${this.url.replace(/\/$/, "")}/rest/v1/baseline_scans?${q.toString()}&limit=500`, { headers: this.h() }).then(async (r) => {
@@ -143,14 +176,57 @@ export class SupabaseRepo implements Repo {
     });
   }
   async getH2H(pairKey: string) {
-    const rows = await this.select<{ items: H2HItem[] | null; source: string | null }>("h2h_pairs", { select: "items,source", pair_key: `eq.${pairKey}` });
-    return rows[0] ? { items: rows[0].items ?? [], source: rows[0].source ?? "" } : null;
+    const rows = await this.select<{ items: H2HItem[] | null; source: string | null; updated_at: string | null }>("h2h_pairs", { select: "items,source,updated_at", pair_key: `eq.${pairKey}` });
+    return rows[0] ? { items: rows[0].items ?? [], source: rows[0].source ?? "", updated_at: rows[0].updated_at } : null;
   }
   saveH2H(pairKey: string, items: H2HItem[], source: string) { return this.upsert("h2h_pairs", [{ pair_key: pairKey, items, source, updated_at: new Date().toISOString() }], "pair_key"); }
   async auditedMatchIds(ids: string[]) {
     if (ids.length === 0) return new Set<string>();
     const rows = await this.select<{ match_id: string }>("closed_loop_audits", { select: "match_id", match_id: `in.(${ids.join(",")})`, audit_verified: "eq.true" });
     return new Set(rows.map((r) => r.match_id));
+  }
+  upsertStandings(table: "league_standings" | "cup_league_phase", rows: Record<string, unknown>[]) { return this.upsert(table, rows, "league_code,season,team_id"); }
+  upsertStandingsTriggers(rows: Record<string, unknown>[]) { return this.upsert("live_standings_triggers", rows, "match_id"); }
+  euroSpots(season: string) { return this.select<{ league_code: string; c1_spots: number; euro_spots: number }>("euro_spots", { select: "league_code,c1_spots,euro_spots", season: `eq.${season}` }); }
+  euroCupWinners(season: string) { return this.select<{ cup_code: string; winner_club_id: string; entry_tier: "C1" | "EURO" }>("euro_cup_winners", { select: "cup_code,winner_club_id,entry_tier", season: `eq.${season}` }); }
+  async refreshKnockoutTies(season: string) {
+    // refresh_cup_bracket (1400) goi refresh_knockout_ties (1300) roi them bang league phase + vong dau; chua co thi dung ham 1300.
+    for (const fn of ["refresh_cup_bracket", "refresh_knockout_ties"]) {
+      const r = await this.fetchImpl(`${this.url.replace(/\/$/, "")}/rest/v1/rpc/${fn}`, { method: "POST", headers: this.h(), body: JSON.stringify({ p_season: season }) });
+      if (r.status === 404) continue;     // ham chua duoc tao
+      if (!r.ok) throw new Error(`supabase rpc ${fn}: ${r.status} ${(await r.text()).slice(0, 300)}`);
+      return true;
+    }
+    return false;
+  }
+  loadCoachTenures() { return this.select<CoachTenure>("coach_tenures", { select: "club_id,coach_key,coach_name,start_date,end_date", order: "start_date.asc", limit: "5000" }); }
+  async getFlag(flag: string) {
+    const rows = await this.select<FlagRow>("system_flags", { select: "flag,active,reason,set_at,cleared_at,cleared_by", flag: `eq.${flag}` });
+    return rows[0] ?? null;
+  }
+  async setFlag(flag: string, active: boolean, info: { reason?: string; details?: unknown; by?: string }, now: Date) {
+    const t = now.toISOString();
+    await this.upsert("system_flags", [active
+      ? { flag, active: true, reason: info.reason ?? null, details: info.details ?? null, set_at: t, cleared_at: null, cleared_by: null }
+      : { flag, active: false, cleared_at: t, cleared_by: info.by ?? "tay" }], "flag");
+  }
+  recentVerifiedAudits(limit: number) {
+    return this.select<AuditRow>("closed_loop_audits", { select: "match_id,ft_score_actual,audit_timestamp", audit_verified: "eq.true", ft_score_actual: "not.is.null", order: "audit_timestamp.desc", limit: String(limit) });
+  }
+  baselinesByIds(ids: string[]) {
+    return ids.length ? this.select<BaselineRow>("baseline_scans", { select: "match_id,kickoff_time_gmt7,league_code,home_team,away_team,poisson_home_win_prob,poisson_draw_prob,poisson_away_win_prob", match_id: `in.(${ids.join(",")})`, limit: "500" }) : Promise.resolve([]);
+  }
+  standingsFor(league: string, season: string) {
+    const table = ["C1", "C2", "C3"].includes(league) ? "cup_league_phase" : "league_standings";
+    return this.select<StandingRow>(table, { select: "team_id,position,played,points,goal_diff,updated_at", league_code: `eq.${league}`, season: `eq.${season}`, limit: "100" });
+  }
+  async leagueConfig(league: string) {
+    const rows = await this.select<LeagueCfg>("league_config", { select: "league_code,team_count,direct_relegation,relegation_playoff,is_cup,league_phase_teams", league_code: `eq.${league}`, limit: "1" });
+    return rows[0] ?? null;
+  }
+  async auditScore(matchId: string) {
+    const rows = await this.select<{ ft_score_actual: string | null }>("closed_loop_audits", { select: "ft_score_actual", match_id: `eq.${matchId}`, audit_verified: "eq.true" });
+    return rows[0]?.ft_score_actual ?? null;
   }
   upsertAudits(rows: Record<string, unknown>[]) { return this.upsert("closed_loop_audits", rows, "match_id"); }
   upsertOutcomes(rows: Record<string, unknown>[]) { return this.upsert("prediction_outcomes", rows, "match_id,market,selection"); }
@@ -169,12 +245,12 @@ export class SupabaseRepo implements Repo {
     if (!r.ok) throw new Error(`supabase error_events: ${r.status}`);
   }
 
-  apiFootballFixtures(league: string, season: string, fromIso: string, toIso: string, provider = "apifootball") {
+  providerFixtures(league: string, season: string, fromIso: string, toIso: string, provider = "apifootball") {
     const q = new URLSearchParams({ select: "*", provider: `eq.${provider}`, league_code: `eq.${league}`, season: `eq.${season}`, limit: "500" });
     q.append("kickoff_utc", `gte.${fromIso}`);
     q.append("kickoff_utc", `lte.${toIso}`);
     return this.fetchImpl(`${this.url.replace(/\/$/, "")}/rest/v1/fixtures_cache?${q.toString()}`, { headers: this.h() }).then(async (r) => {
-      if (!r.ok) throw new Error(`supabase apiFootballFixtures: ${r.status}`);
+      if (!r.ok) throw new Error(`supabase providerFixtures: ${r.status}`);
       return (await r.json()) as FixtureRow[];
     });
   }

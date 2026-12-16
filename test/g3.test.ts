@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { ApiFootball } from "../src/providers/apiFootball.ts";
-import { evaluateMatch, pickStageG3, runLockin } from "../src/pipeline/lockin.ts";
+import { ApiFootball } from "./legacySource.ts";
+import { evaluateMatch, pickStageG3, runLockin, stagesG3 } from "../src/pipeline/lockin.ts";
 import { TRAP_LABEL } from "../src/pipeline/oddsAnalysis.ts";
 import { tierStakes } from "../engine/index.ts";
 import { CLUBS, MemoryRepo } from "./helpers.ts";
@@ -26,10 +26,11 @@ const T_A = new Date("2026-12-06T14:00:00Z");   // 60 phut (T-1h) -> G3A
 const T_B = new Date("2026-12-06T14:30:00Z");   // 30 phut -> G3B
 const mk = (cfg: Parameters<typeof fakeApiFootball>[0]) => { const f = fakeApiFootball(cfg); return { odds: new ApiFootball("k", f.fetch), calls: f.calls }; };
 
-test("chon moc GD3: G3A T-110..T-45, G3B T-45..T-15, ngoai cua so thi khong quet", () => {
-  // GD3 dung 2 lan: T-1h (35 < m <= 60) va T-30p (10 < m <= 30)
+test("chon moc GD3: G3A T-1h, G3B T-30p, G3C T-15p (phanh tran), ngoai cua so thi khong quet", () => {
+  // 3 moc: T-1h (35 < m <= 60), T-30p (10 < m <= 30), T-15p (5 < m <= 15)
   assert.equal(pickStageG3(61), null); assert.equal(pickStageG3(60), "G3A"); assert.equal(pickStageG3(36), "G3A"); assert.equal(pickStageG3(35), null);
-  assert.equal(pickStageG3(31), null); assert.equal(pickStageG3(30), "G3B"); assert.equal(pickStageG3(11), "G3B"); assert.equal(pickStageG3(10), null);
+  assert.equal(pickStageG3(31), null); assert.equal(pickStageG3(30), "G3B"); assert.equal(pickStageG3(11), "G3B"); assert.equal(pickStageG3(10), "G3C"); assert.equal(pickStageG3(5), null);
+  assert.deepEqual(stagesG3(12), ["G3B", "G3C"]); assert.deepEqual(stagesG3(15), ["G3B", "G3C"]); assert.equal(pickStageG3(15), "G3B", "15 phut van trong cua so G3B, G3B chua xong thi chot truoc");
 });
 
 test("GD3: G3A ra Tang tam thoi, G3B chot FINAL_LOCKED va BAT BIEN; goals_based thi khong co Tang 1 nhung co Tang 2", async () => {

@@ -16,7 +16,7 @@ const STATUS: Record<string, FixtureStatus> = {
 interface RawMatch {
   id: number; utcDate: string; status: string;
   homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string };
-  score: { fullTime: { home: number | null; away: number | null } };
+  score: { fullTime: { home: number | null; away: number | null }; regularTime?: { home: number | null; away: number | null }; extraTime?: { home: number | null; away: number | null }; penalties?: { home: number | null; away: number | null }; duration?: string };
 }
 
 export function normalizeFootballData(m: RawMatch, league: LeagueCode, season: string): NormFixture {
@@ -29,8 +29,7 @@ export function normalizeFootballData(m: RawMatch, league: LeagueCode, season: s
     status: STATUS[m.status] ?? "NS",
     homeName: m.homeTeam.name,
     awayName: m.awayTeam.name,
-    goalsHome: m.score?.fullTime?.home ?? null,
-    goalsAway: m.score?.fullTime?.away ?? null,
+    ...footballDataGoals(m),
   };
 }
 
@@ -64,4 +63,18 @@ export class FootballData implements FixtureProvider {
     if (!Array.isArray(j.matches)) throw new ProviderError("footballdata", "shape", "thieu matches[]");
     return j.matches.map((m) => normalizeFootballData(m, league, season));
   }
+}
+
+/** football-data: fullTime gom ca hiep phu; ti so 90 phut nam o regularTime khi duration la EXTRA_TIME / PENALTY_SHOOTOUT. */
+function footballDataGoals(m: RawMatch): Pick<NormFixture, "goalsHome" | "goalsAway" | "extra"> {
+  const ft = m.score?.fullTime, d = m.score?.duration;
+  if (d === "EXTRA_TIME" || d === "PENALTY_SHOOTOUT") {
+    const reg = m.score?.regularTime;
+    // Luan luu: fullTime cua football-data gom ca ban thang luan luu, nen ti so het hiep phu = regularTime + extraTime.
+    const pen = d === "PENALTY_SHOOTOUT", ex = m.score?.extraTime;
+    const fin = (r: number | null | undefined, e: number | null | undefined, f: number | null | undefined) => (pen ? (r == null ? null : r + (e ?? 0)) : f ?? null);
+    return { goalsHome: reg?.home ?? null, goalsAway: reg?.away ?? null, extra: { kind: pen ? "PEN" : "AET", finalHome: fin(reg?.home, ex?.home, ft?.home), finalAway: fin(reg?.away, ex?.away, ft?.away),
+      ...(pen ? { penHome: m.score?.penalties?.home ?? null, penAway: m.score?.penalties?.away ?? null } : {}) } };
+  }
+  return { goalsHome: ft?.home ?? null, goalsAway: ft?.away ?? null };
 }

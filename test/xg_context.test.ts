@@ -1,0 +1,96 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { H2H_DECAY, h2hMatrix3D, netDiffWeighted, recencyGroups, spAdjust, spEdge } from "../engine/index.ts";
+import { h2hViews, tenureStart } from "../src/pipeline/h2hContext.ts";
+import { FootballData } from "../src/providers/footballData.ts";
+import { runBaseline, CCRI_FLAG } from "../src/pipeline/baseline.ts";
+import { CLUBS, MemoryRepo, epLeagueRaw } from "./helpers.ts";
+
+const NOW = new Date("2026-12-05T23:00:00Z");   // 06:00 GMT+7 ngay 6/12
+const near = (a: number, b: number, eps = 1e-9) => assert.ok(Math.abs(a - b) <= eps, `${a} != ${b}`);
+
+test("CT3: chia nhom thoi gian 5 -> 2/2/1; NetDiff trong so 50/30/20, thieu nhom thi chia lai trong so", () => {
+  assert.deepEqual([5, 4, 3, 2, 1, 0].map(recencyGroups), [[2, 2, 1], [2, 1, 1], [1, 1, 1], [1, 1], [1], []]);
+  assert.deepEqual(H2H_DECAY, [0.5, 0.3, 0.2]);
+  near(netDiffWeighted([3, 3, 0, 0, -3])!, 0.9);                    // (0.5*3 + 0.3*0 + 0.2*-3) / 1
+  near(netDiffWeighted([2, 0])!, (0.5 * 2 + 0.3 * 0) / 0.8);         // hai tran: chi hai nhom dau
+  assert.equal(netDiffWeighted([]), null);
+});
+
+test("CT3: Impact = 0.05*NetDiff + 0.05*(ti le thang HLV nha - khach); he so kep 0.85..1.15; chieu HLV chi tinh tu ngay ca hai HLV cung nham chuc", () => {
+  const v = (date: string, h: number, a: number) => ({ date, homeGoals: h, awayGoals: a });
+  const views = [v("2026-05-01", 2, 0), v("2025-10-01", 1, 0), v("2025-03-01", 0, 1), v("2024-10-01", 1, 1), v("2024-03-01", 3, 0)];
+  const none = h2hMatrix3D(views, null)!;                            // khong biet ngay nham chuc: bo chieu HLV
+  assert.equal(none.mgrCurrent, null);
+  near(none.impact, 0.05 * netDiffWeighted([2, 1, -1, 0, 3])!);
+  const t = h2hMatrix3D(views, "2025-01-01")!;                        // 3 tran trong nhiem ky chung: nha thang 2, khach thang 1
+  assert.deepEqual([t.mgrCurrent!.n, t.dims.mgrCurrent, t.dims.club, t.dims.mgrCareer], [3, 3, 5, null]);
+  near(t.mgrCurrent!.homeWinRate, 2 / 3); near(t.mgrCurrent!.awayWinRate, 1 / 3);
+  near(t.impact, 0.05 * t.netDiff! + 0.05 * (1 / 3));
+  near(t.home, 1 + t.impact); near(t.away, 1 - t.impact);
+  const big = h2hMatrix3D([v("2026-01-01", 9, 0), v("2025-01-01", 9, 0)], "2020-01-01")!;
+  assert.deepEqual([big.home, big.away], [1.15, 0.85]);              // kep
+  assert.equal(h2hMatrix3D([], null), null);
+});
+
+test("CT3: tran lich su dao san duoc doi dung goc nhin; ten la / ti so loi thi bo qua; ngay nham chuc = ngay muon hon", () => {
+  const id: Record<string, string> = { Arsenal: "arsenal", Everton: "everton" };
+  const items = [
+    { date: "2026-05-01", home: "Everton", away: "Arsenal", score: "1-3", competition: null },   // Arsenal thang 3-1 o san khach
+    { date: "2025-10-01", home: "Arsenal", away: "Everton", score: "2-2", competition: null },
+    { date: "2025-03-01", home: "Arsenal", away: "Ten La", score: "1-0", competition: null },    // khong nhan ra
+    { date: "2024-10-01", home: "Arsenal", away: "Everton", score: "x", competition: null },     // ti so hong
+  ];
+  assert.deepEqual(h2hViews(items, "arsenal", "everton", (n) => id[n] ?? null), [{ date: "2026-05-01", homeGoals: 3, awayGoals: 1 }, { date: "2025-10-01", homeGoals: 2, awayGoals: 2 }]);
+  assert.equal(tenureStart("2020-01-01", "2021-06-30"), "2021-06-30");
+  assert.equal(tenureStart("2020-01-01", null), null);
+});
+
+test("CT5: SP_Edge = (att - xGA)nha - (att - xGA)khach; cong vao xG moi ben 0.25*Edge, kep +-0.25", () => {
+  near(spEdge({ att: 0.5, xga: 0.2 }, { att: 0.3, xga: 0.3 }), 0.3);
+  assert.deepEqual(spAdjust(0.4), { home: 0.1, away: -0.1 });
+  assert.deepEqual(spAdjust(5), { home: 0.25, away: -0.25 });
+});
+
+function fdFetch(map: Record<string, unknown[]>): typeof fetch {
+  return async (input) => { const code = /competitions\/(\w+)\/matches/.exec(String(input))?.[1] ?? ""; return new Response(JSON.stringify({ matches: map[code] ?? [] }), { status: 200 }); };
+}
+const upcoming = [{ id: 9001, utcDate: "2026-12-06T12:30:00Z", status: "TIMED", homeTeam: { name: "Arsenal FC" }, awayTeam: { name: "Everton FC" }, score: { fullTime: { home: null, away: null } } }];
+const item = (date: string, home: string, away: string, score: string) => ({ date, home, away, score, competition: "Premier League" });
+const lsFx = { provider: "livescore" as const, providerFixtureId: "1", leagueCode: "EPL" as const, season: "2026", kickoffUtc: "2026-12-06T12:30:00Z", status: "NS" as const, homeName: "Arsenal", awayName: "Everton", goalsHome: null, goalsAway: null };
+const h2hSrc = (items: ReturnType<typeof item>[]) => ({ quota: () => ({ remaining: null, used: 0 }), fixturesOnDate: async () => [lsFx], teamIdsFor: async (ids: string[]) => new Map(ids.map((i) => [i, { home: 1, away: 2 }])), headToHead: async () => items });
+const clubs = () => CLUBS.map((c) => c.club_id === "arsenal" ? { ...c, coach_since: "2020-01-01" } : c.club_id === "everton" ? { ...c, coach_since: "2021-01-01" } : c);
+const run = async (extra: Record<string, unknown>) => {
+  const repo = new MemoryRepo(clubs());
+  const rep = await runBaseline({ repo, providers: [new FootballData("t", fdFetch({ PL: [...epLeagueRaw(), ...upcoming] }))], now: NOW, leagues: ["EPL"], season: "2026", ...extra } as never);
+  return { rep, row: repo.baselines.get("20261206_EPL_arsenal_everton")! };
+};
+
+test("GD1: CT3 dung H2H (da dien truoc khi tinh) de chinh lambda; khong co H2H thi giu nguyen CT1+CT2; payload ghi he so", async () => {
+  const base = await run({});
+  assert.deepEqual(base.row.baseline_payload, { dc_rho: -0.1 });   // khong co ngu canh: payload chi ghi rho Dixon-Coles da dung
+  assert.deepEqual(base.rep.formulas, { h2h3d: { applied: 0, none: 1 }, spEdge: { applied: 0, none: 1 }, ccri: { applied: 0, flagged: 0, none: 1 } });
+  const winsHome = [item("2026-05-01", "Arsenal", "Everton", "4-0"), item("2025-10-01", "Everton", "Arsenal", "0-4"), item("2025-03-01", "Arsenal", "Everton", "4-0"), item("2024-10-01", "Everton", "Arsenal", "0-4"), item("2024-03-01", "Arsenal", "Everton", "4-0")];
+  const withH2h = await run({ h2h: h2hSrc(winsHome) });
+  assert.equal(withH2h.rep.formulas!.h2h3d.applied, 1);
+  assert.ok(Number(withH2h.row.xg_home_baseline) > Number(base.row.xg_home_baseline), "lambda nha tang");
+  assert.ok(Number(withH2h.row.xg_away_baseline) < Number(base.row.xg_away_baseline), "lambda khach giam");
+  assert.ok(Number(withH2h.row.poisson_home_win_prob) > Number(base.row.poisson_home_win_prob));
+  const p = (withH2h.row.baseline_payload as { h2h3d: { homeFactor: number; awayFactor: number; mgrCurrent: { n: number; homeWinRate: number }; dims: { mgrCareer: null } } }).h2h3d;
+  assert.deepEqual([p.homeFactor, p.awayFactor, p.mgrCurrent.n, p.mgrCurrent.homeWinRate, p.dims.mgrCareer], [1.15, 0.85, 5, 1, null]);
+});
+
+test("GD1: CT5 cong SP_Edge thang vao xG baseline (kep +-0.25); CT10 ghi CCRI, >= 7.5 thi bat nhan canh bao; khong co nguon thi de trong", async () => {
+  const a = await run({});
+  const b = await run({ setPieces: async () => ({ home: { att: 3, xga: 0 }, away: { att: 0, xga: 3 } }) });   // Edge = 6 -> kep +0.25 / -0.25
+  assert.equal(b.rep.formulas!.spEdge.applied, 1);
+  near(Number(b.row.xg_home_baseline) - Number(a.row.xg_home_baseline), 0.25, 0.011);
+  near(Number(b.row.xg_away_baseline) - Number(a.row.xg_away_baseline), -0.25, 0.011);
+  const cool = await run({ cardRisk: async () => ({ yellowRefAvg: 4.5, redRefAvg: 0.2, foulsHome: 12, foulsAway: 12 }) });   // 2.7 + 0.3 + 3.6 = 6.6
+  assert.equal(cool.row.composite_card_risk_index, 6.6);
+  assert.deepEqual([cool.rep.formulas!.ccri.flagged, (cool.row.baseline_payload as { flags?: string[] }).flags], [0, undefined]);
+  const hot = await run({ cardRisk: async () => ({ yellowRefAvg: 5.5, redRefAvg: 0.3, foulsHome: 13, foulsAway: 13 }) });    // 3.3 + 0.45 + 3.9 = 7.65
+  assert.equal(hot.row.composite_card_risk_index, 7.65);
+  assert.deepEqual([hot.rep.formulas!.ccri.flagged, (hot.row.baseline_payload as { flags: string[] }).flags], [1, [CCRI_FLAG]]);
+  assert.equal(a.row.composite_card_risk_index, undefined);
+});

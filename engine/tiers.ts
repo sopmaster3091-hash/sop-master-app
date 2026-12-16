@@ -16,10 +16,11 @@ export interface TierContext {
   demoteBacks: Side[];               // E-07 LFI cao: ha 1 tang
   smartMoney: Side | null;           // huong dich chuyen keo (khong phai tien that, xem GD2)
   stakes: TierStakes;
+  excludeCodes?: string[];           // ma keo khong duoc chon lai (phanh tran T-15: tim keo KHAC keo vua huy)
 }
 export interface TierResult { tier1: TierPick | null; tier2: TierPick | null; codes: string[]; labels: string[] }
 
-const toPick = (tier: 1 | 2, c: Candidate, stake: number, note?: string): TierPick => ({
+export const toPick = (tier: 1 | 2, c: Candidate, stake: number, note?: string): TierPick => ({
   tier, market_code: candidateCode(c), market: c.market, selection: c.selection, line: c.line, odds: c.odds, stake,
   p_model: c.pModel, p_market: c.pMarket, p_final: c.pFinal, edge: c.edge, ...(note ? { note } : {}),
 });
@@ -33,9 +34,11 @@ export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   if (ctx.stakes.quickReport) { codes.push("E-12"); labels.push("PHANH VON MUC 3: cuoc lai o muc 2, can bao cao nhanh"); }
   if (ctx.xgSource === "goals_based") labels.push("[XG THAY BANG BAN THANG] khong dung Tang 1");
 
+  // Da thi truong (1X2, Chap, Tai/Xiu): moi tang chon keo co TY LE WIN (p_cuoi) CAO NHAT trong cac keo dat nguong Edge cua tang do. Hoa Edge thi lay Edge cao hon.
+  const banned = new Set(ctx.excludeCodes ?? []);
   const ok = cands
-    .filter((c) => !(c.backs && ctx.excludeBacks.includes(c.backs)))
-    .sort((a, b) => b.edge - a.edge);
+    .filter((c) => !(c.backs && ctx.excludeBacks.includes(c.backs)) && !banned.has(candidateCode(c)))
+    .sort((a, b) => b.pFinal - a.pFinal || b.edge - a.edge);
   const t1Allowed = ctx.xgSource !== "goals_based";
   let t1 = t1Allowed ? ok.find((c) => c.edge >= THRESHOLDS.tier1Edge) ?? null : null;
   // Tang 2: Edge >= 2%, khac thi truong voi Tang 1, va Smart Money (dich chuyen keo) khong phan bac phia duoc chon.

@@ -1,3 +1,5 @@
+> **Đã bỏ API-Football khỏi dự án.** Các đoạn cũ bên dưới nhắc API-Football, `API_FOOTBALL_KEY` hoặc `DATA_SOURCE` không còn hiệu lực.
+
 # SOP Master: app (Worker + giao diện + đường ống dữ liệu GĐ1, GĐ2, GĐ3, GĐ4a, GĐ4b)
 
 ## ĐƯỜNG ĐIỆN THOẠI (không cần máy tính, không cần dán SQL dài)
@@ -157,3 +159,14 @@ Cài Node 22+, trong thư mục `app/` chạy `npm test`. Mong đợi: **77 test
 
 ### Chưa có dữ liệu
 Kèo từ ESPN hiện không có cho các giải châu Âu (kiểm ngày 13/12: 0 trận có kèo), nên GĐ2 chưa theo dõi được trận nào và kèo mở cửa GĐ1 để trống. Cần thêm một cổng kèo (BongdaInfo đã đọc được 414 dòng kèo, chưa có bộ đọc).
+
+## GD4a (ban gop) — ghi chu
+
+Gop hai ban GD4a lam o hai thoi diem khac nhau thanh mot. Nguyen tac: lay du phan cua ca hai, khi trung viec thi giu ban dung hon.
+
+- **Ti so + tat toan**: `results.ts` — nguon theo mua (football-data) + nguon theo ngay (LiveScore, SportAPI) cho C2/C3; canh bao E-16 khi qua 48 gio chua co ti so; E-16 chan GD1 khi co tran da xong ma chua audit (`priorAudit.ts`).
+- **Hiep phu / luan luu**: ti so tat toan luon la 90 phut (null neu nguon khong co, khong doan). Ti so cuoi luu o `decided_in`, `et_goals_*`, `pen_goals_*` de biet doi di tiep (`advance.ts`; cup co ham SQL `refresh_cup_bracket`).
+- **Phut thi dau**: `minutes.ts` dung chung cho 4a (ghi ngay sau FT, thu lai sau 60 phut neu thieu) va 4b (ghi de cung khoa). **The / goc / thay nguoi**: `stats4a.ts`. Hai buoc dung chung mot nguon `AuditSources` nen cung mot tran chi ton luot SportAPI mot lan.
+- **BXH**: `standingsOf` (luat rieng tung giai) quyet dinh thu tu hang; `computeTable` tinh so lieu; cup dung `cup_league_phase`. **Live Standings Trigger** (he so dong luc, Cong thuc 6) ghi vao `live_standings_triggers` cho cac tran con lai cua vong, bo qua tran da FINAL_LOCKED.
+- **SQL can chay theo thu tu**: `...1100` (bang trigger + cot hiep phu) → `...1200` (suat chau Au, nhanh loai) → `...1300` (`refresh_knockout_ties`) → `...1400` (`refresh_cup_bracket`). Bang `euro_spots` co dong `verified = false`: doi chieu nguon UEFA roi UPDATE.
+- API-Football van **da bo**; `test/legacySource.ts` chi la nguon gia lap cho test.

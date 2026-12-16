@@ -10,19 +10,22 @@ export function clamp(x: number, lo: number, hi: number): number {
   return Math.min(hi, Math.max(lo, x));
 }
 
-/** Cong thuc 1: 0.50 * 5 tran gan nhat + 0.30 * 5 tran giua + 0.20 * cac tran cu hon.
- *  Dau vao sap xep moi nhat truoc. Nhom thieu thi chia lai trong so cho cac nhom co. */
+/** So tran toi da va trong so theo TUNG TRAN (phuong an B): 5 tran gan nhat moi tran 0.10, 5 tran cu hon moi tran 0.06.
+ *  Dau vao sap xep moi nhat truoc. Thieu tran thi chuan hoa lai tren so tran co (tran le khong bi nang qua). */
+/** TRONG SO THEO TUNG TRAN (khac CT3 H2H, xem engine/h2h3d.ts: o do trong so theo NHOM 50/30/20 vi chi co toi da 5 tran). */
+export const XG_MAX_GAMES = 10;
+export const XG_RECENT_WEIGHT = 0.1;
+export const XG_OLDER_WEIGHT = 0.06;
+
 export function xgWeighted(xgNewestFirst: number[]): number {
-  const groups = [xgNewestFirst.slice(0, 5), xgNewestFirst.slice(5, 10), xgNewestFirst.slice(10)];
-  const weights = [0.5, 0.3, 0.2];
+  const xs = xgNewestFirst.slice(0, XG_MAX_GAMES);
+  if (xs.length === 0) throw new Error("khong co tran nao");
   let num = 0, den = 0;
-  groups.forEach((g, i) => {
-    if (g.length > 0) {
-      num += weights[i] * mean(g);
-      den += weights[i];
-    }
+  xs.forEach((x, i) => {
+    const w = i < 5 ? XG_RECENT_WEIGHT : XG_OLDER_WEIGHT;
+    num += w * x;
+    den += w;
   });
-  if (den === 0) throw new Error("khong co tran nao");
   return num / den;
 }
 
