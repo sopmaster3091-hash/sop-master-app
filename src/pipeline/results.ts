@@ -14,7 +14,7 @@ import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocato
 import { advancedClubOf } from "./advance.ts";
 import { minuteRows } from "./minutes.ts";
 import { motivationOf, roundResults, ROUND_LOOKAHEAD_H, tableFor, ZONES } from "./standings.ts";
-import type { EuroWinner } from "./standings.ts";
+import type { EuroWinner, TableRow } from "./standings.ts";
 
 export const FINISH_AFTER_MIN = 105;      // 90 phut + nghi + bu gio; chi de quyet dinh co nen hoi nguon hay chua
 export const LOOKBACK_HOURS = 48;
@@ -46,15 +46,16 @@ export async function runResults(d: ResultsDeps): Promise<ResultsReport> {
   const pending = baselines.filter((b) => !done.has(b.match_id));
   const report: ResultsReport = { pending: pending.length, audited: 0, leaguesPolled: [], notFinalYet: 0, minutes: { logged: 0, pending: 0, stoppedEarly: null }, standings: { leagues: [], triggers: 0 } };
   const newly: BaselineRow[] = [];
-  if (pending.length > 0) await recordScores(d, pending, report, newly);
+  const scores = new Map<string, { gh: number; ga: number }>();
+  if (pending.length > 0) await recordScores(d, pending, report, newly, scores);
   // Phut thi dau: moi tran da co ti so (ke ca tran audit o lan truoc ma chua co phut) cho den khi ghi duoc.
   const audited = [...baselines.filter((b) => done.has(b.match_id)), ...newly];
   if (d.details && audited.length) await logMinutes(d, audited, report);
-  if (newly.length) await updateStandings(d, newly, report);
+  if (newly.length) await updateStandings(d, newly, scores, report);
   return report;
 }
 
-async function recordScores(d: ResultsDeps, pending: BaselineRow[], report: ResultsReport, newly: BaselineRow[]): Promise<void> {
+async function recordScores(d: ResultsDeps, pending: BaselineRow[], report: ResultsReport, newly: BaselineRow[], scores: Map<string, { gh: number; ga: number }>): Promise<void> {
 
   const clubs = await d.repo.loadClubs();
   const matcher = new ClubMatcher(clubs, await d.repo.loadAliases());
@@ -101,6 +102,7 @@ async function recordScores(d: ResultsDeps, pending: BaselineRow[], report: Resu
     const fin = finalByMatchId.get(b.match_id);
     if (!fin) { report.notFinalYet++; continue; }
     newly.push(b);
+    scores.set(b.match_id, fin);
     audits.push({
       match_id: b.match_id, match_order: b.match_order, league_name: b.league_name, match_title: b.match_title,
       ft_score_actual: `${fin.gh}-${fin.ga}`, audit_verified: true, audit_timestamp: d.now.toISOString(),
@@ -201,18 +203,36 @@ async function euroWinnersOf(d: ResultsDeps, teamIds: Set<string>): Promise<Euro
 }
 
 /** BXH / so do cup sau ket qua, roi he so dong luc cho cac tran con lai cua vong (bo qua tran da FINAL_LOCKED: khong doi dong da chot). */
-async function updateStandings(d: ResultsDeps, newly: BaselineRow[], rep: ResultsReport): Promise<void> {
+async function updateStandings(d: ResultsDeps, newly: BaselineRow[], scores: Map<string, { gh: number; ga: number }>, rep: ResultsReport): Promise<void> {
   try {
     const nowMs = d.now.getTime();
     const iso = (ms: number) => new Date(ms).toISOString().replace("Z", "+00:00");
     for (const league of [...new Set(newly.map((b) => b.league_code))]) {
       let z = ZONES[league];
       if (!z) continue;
-      const fin = await d.repo.finishedFixtures(league, d.season);
-      const table = tableFor(league, fin, d.now);
+      const cached = await d.repo.finishedFixtures(league, d.season);
+      // Tran vua co ty so (ke ca lay tu nguon theo ngay, chua nam trong fixtures_cache).
+      const fresh = newly.filter((m) => m.league_code === league).flatMap((m) => {
+        const ids = clubIdsFromMatchId(m.match_id, league), s = scores.get(m.match_id);
+        return ids && s ? [{ league_code: league, season: d.season, status: "FT", kickoff_utc: new Date(m.kickoff_time_gmt7).toISOString(), home_club_id: ids.home, away_club_id: ids.away, goals_home: s.gh, goals_away: s.ga } as FixtureRow] : [];
+      });
+      const pair = (f: FixtureRow) => `${f.home_club_id}|${f.away_club_id}|${f.kickoff_utc.slice(0, 10)}`;
+      const have = new Set(cached.map(pair));
+      const fin = [...cached, ...fresh.filter((f) => !have.has(pair(f)))];
+      let table = tableFor(league, fin, d.now);
+      const saved = await safeRows(() => d.repo.standingsFor(league, d.season));
+      const played = new Map(table.map((r) => [r.teamId, r.played]));
+      // Cache thieu tran so voi bang da luu (thuong gap o cup) thi cong tran moi len bang da luu, khong tinh lai tu dau.
+      const partial = saved.some((r) => (played.get(r.team_id) ?? 0) < Math.min(r.played ?? 0, z!.totalGames));
+      const stamp = new Map(saved.map((r) => [r.team_id, r.updated_at ?? d.now.toISOString()]));
+      if (partial) {
+        const added = addResults(saved, fresh, z.cup ? z.totalGames : Infinity);
+        table = added.table;
+        for (const id of added.changed) stamp.set(id, d.now.toISOString());
+      }
       if (table.length === 0) continue;
       await d.repo.upsertStandings(z.cup ? "cup_league_phase" : "league_standings", table.map((r) => ({
-        league_code: league, season: d.season, team_id: r.teamId, position: r.position, played: r.played, points: r.points, goal_diff: r.gd, updated_at: d.now.toISOString(),
+        league_code: league, season: d.season, team_id: r.teamId, position: r.position, played: r.played, points: r.points, goal_diff: r.gd, updated_at: partial ? stamp.get(r.teamId) : d.now.toISOString(),
       })));
       rep.standings.leagues.push(league);
       const later = (await d.repo.baselinesSince(iso(nowMs), iso(nowMs + ROUND_LOOKAHEAD_H * 3600_000))).filter((b) => b.league_code === league);
@@ -235,6 +255,24 @@ async function updateStandings(d: ResultsDeps, newly: BaselineRow[], rep: Result
   } catch (e) {
     try { await d.repo.recordError("E-13", null, "G4A", { message: `standings: ${String(e)}` }); } catch { /* bo qua */ }
   }
+}
+
+/** Cong cac tran chua duoc tinh (ket thuc sau updated_at cua doi) len bang da luu. Hoa diem, hoa hieu so thi giu thu tu cu. */
+export function addResults(saved: { team_id: string; position: number | null; played: number | null; points: number | null; goal_diff?: number | null; updated_at?: string | null }[], fresh: FixtureRow[], maxGames: number): { table: TableRow[]; changed: Set<string> } {
+  const t = new Map(saved.map((r) => [r.team_id, { teamId: r.team_id, played: r.played ?? 0, points: r.points ?? 0, gf: 0, ga: 0, gd: r.goal_diff ?? 0, position: r.position ?? 99 }]));
+  const until = new Map(saved.map((r) => [r.team_id, r.updated_at ? Date.parse(r.updated_at) : 0]));
+  const changed = new Set<string>();
+  for (const f of fresh) {
+    const end = Date.parse(f.kickoff_utc) + FINISH_AFTER_MIN * 60000;
+    for (const [id, gf, ga] of [[f.home_club_id!, f.goals_home!, f.goals_away!], [f.away_club_id!, f.goals_away!, f.goals_home!]] as [string, number, number][]) {
+      const r = t.get(id);
+      if (!r || end <= until.get(id)! || r.played >= maxGames) continue;
+      r.played++; r.gd += gf - ga; r.points += gf > ga ? 3 : gf === ga ? 1 : 0; changed.add(id);
+    }
+  }
+  const table = [...t.values()].sort((a, b) => b.points - a.points || b.gd - a.gd || a.position - b.position);
+  table.forEach((r, i) => { r.position = i + 1; });
+  return { table, changed };
 }
 
 function pnlFields(s: ReturnType<typeof settleSingles>): Record<string, unknown> {

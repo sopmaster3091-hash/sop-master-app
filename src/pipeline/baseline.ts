@@ -1,7 +1,7 @@
 // GD1: dong bo lich/ket qua, tinh xac suat Poisson theo ban thang, ghi baseline_scans. Moi so deu co nguon (D1).
 import { checkPriorAudit } from "./priorAudit.ts";
 import { fillH2H } from "./h2h.ts";
-import type { H2HReport, H2HSource } from "./h2h.ts";
+import type { H2HReport, H2HSource, H2HSupplement } from "./h2h.ts";
 import { ClubMatcher } from "../clubMatch.ts";
 import type { ClubRef } from "../clubMatch.ts";
 import { CCRI_THRESHOLD, DC_RHO, ccri, ccriFlag, matchIdFromClubIds, spEdge } from "../../engine/index.ts";
@@ -49,6 +49,8 @@ export interface BaselineDeps {
   odds?: OddsProvider & FixtureProvider; dailyLimit?: number;
   /** Neu co: dien lich su doi dau (h2h_history) cho the tran. */
   h2h?: H2HSource;
+  /** Nhanh H2H bo sung (LiveScore). */
+  h2hExtra?: H2HSupplement;
   /** Nguon lich/kèo phu theo ngay UTC khong chia giai (BongdaInfo): chi dung lap cho trong khi cac nguon khac thieu tran, giai duoc suy tu CLB. */
   extraSchedule?: OddsFeed;
   /** Ma giai (leagueID) BongdaInfo -> C1/C2/C3. Chi hang co ma nam trong bang nay moi duoc lap cho trong cho cac cup; khong khai bao thi BongdaInfo KHONG lap C1/C2/C3. */
@@ -196,8 +198,8 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     pend.push({ base, row, league, label, home, away, ko });
   }
   // H2H phai co TRUOC khi tinh xac suat vi Cong thuc 3 dung lich su doi dau de chinh lambda.
-  if (d.h2h && baselineRows.length) {
-    try { report.h2h = await fillH2H(baselineRows, d.h2h, d.season, d.repo); }
+  if ((d.h2h || d.h2hExtra) && baselineRows.length) {
+    try { report.h2h = await fillH2H(baselineRows, d.h2h, d.season, d.repo, 20, d.h2hExtra, (name, lg) => matcher.match(name, lg) ?? null); }
     catch (e) { report.h2h = { filled: 0, missing: baselineRows.length, fromDb: 0, fromApi: 0, stoppedEarly: String(e) }; }   // H2H la phan bo sung, khong duoc lam hong GD1
   }
   const cardRisk = d.cardRisk ?? (d.cardRiskFactory ? await d.cardRiskFactory((n, lg) => matcher.match(n, lg) ?? null).catch(() => null) : null);

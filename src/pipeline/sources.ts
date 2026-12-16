@@ -6,7 +6,7 @@ import { FreeSources } from "../providers/freeSources.ts";
 import { LiveScore } from "../providers/liveScore.ts";
 import { SportApi } from "../providers/sportApi.ts";
 import type { FixtureProvider, OddsProvider } from "../providers/types.ts";
-import type { H2HSource } from "./h2h.ts";
+import type { H2HSource, H2HSupplement } from "./h2h.ts";
 
 export interface SourceEnv { SPORTAPI_KEY?: string; SOURCE_DAILY_LIMIT?: string; BONGDAINFO?: string; BONGDAINFO_UTC_OFFSET?: string; BONGDAINFO_URL?: string; BONGDAINFO_URLS?: string; BONGDAINFO_CUP_IDS?: string; BONGDAINFO_FEED?: string }
 export type Source = OddsProvider & FixtureProvider;
@@ -31,5 +31,9 @@ export function auditSource(e: SourceEnv, fetchImpl?: typeof fetch): Source | nu
 /** GD1: lich su doi dau (chi khi co khoa SportAPI). */
 export function h2hSource(e: SourceEnv, fetchImpl?: typeof fetch): (H2HSource & { quota(): { remaining: number | null; used: number } }) | undefined {
   return e.SPORTAPI_KEY ? new SportApi(e.SPORTAPI_KEY, fetchImpl) : undefined;
+}
+/** GD1: nhanh H2H bo sung tu LiveScore (khong can khoa). */
+export function h2hSupplement(fetchImpl?: typeof fetch): H2HSupplement {
+  return new LiveScore(fetchImpl);
 }
 export const dailyLimitOf = (e: SourceEnv, fallback: number): number => Number(e.SOURCE_DAILY_LIMIT) || fallback;

@@ -4,7 +4,7 @@ import { SupabaseRepo } from "../src/repo.ts";
 import { buildProviders } from "../src/pipeline/providers.ts";
 import { parseCupIds, runBaseline } from "../src/pipeline/baseline.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
-import { bongdaFeed, dailyLimitOf, h2hSource, liveSource } from "../src/pipeline/sources.ts";
+import { bongdaFeed, dailyLimitOf, h2hSource, h2hSupplement, liveSource } from "../src/pipeline/sources.ts";
 import { DEFAULT_LEAGUES } from "../src/leagues.ts";
 import { loadCardRisk } from "../src/pipeline/cardRisk.ts";
 import { applyDcRho } from "../src/pipeline/rho.ts";
@@ -18,11 +18,12 @@ if (providers.length === 0) throw new Error("chua co khoa nguon du lieu (FOOTBAL
 const now = new Date();
 const leagues = (e.LEAGUES || DEFAULT_LEAGUES).split(",").map((s) => s.trim()).filter(Boolean) as LeagueCode[];
 const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
-// Ke mo cua (1X2, chap, tai/xiu) cho the tran GD1: nguon free (ESPN) hoac API-Football neu co khoa. Lich su doi dau tu SportAPI neu co SPORTAPI_KEY.
+// Ke mo cua (1X2, chap, tai/xiu) cho the tran GD1: nguon free (ESPN) hoac API-Football neu co khoa. Lich su doi dau tu SportAPI neu co SPORTAPI_KEY, LiveScore bo sung.
 const odds = liveSource(e) ?? undefined;
 const h2h = h2hSource(e);
+const h2hExtra = h2hSupplement();   // LiveScore bo sung H2H
 const extraSchedule = bongdaFeed(e) ?? undefined;   // BONGDAINFO=1: them lich/kèo tu BongdaInfo
-const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
+const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
 if (report.baselines === 0 && report.providerFailures.length > 0) {
   console.error("Khong ghi duoc tran nao va co loi nguon du lieu.");

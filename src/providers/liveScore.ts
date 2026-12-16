@@ -1,10 +1,10 @@
-// LiveScore (prod-cdn-public-api.livescore.com): lich tran theo ngay + doi hinh. KHONG co keo, KHONG co H2H.
+// LiveScore (prod-cdn-public-api.livescore.com): lich tran theo ngay + doi hinh. Them lich su doi dau (H2H) bo sung cho SportAPI. KHONG co keo.
 // Cau truc JSON viet theo log thuc te cua probe (khoa Stages/Events/Eid/Esd/Eps/T1/T2, Lu/Ps/Fp/Fo) nhung CHUA chay voi doi hinh truoc tran that.
 // Nguyen tac: doc khong chac chan thi tra null (GD3 se cho luot sau), khong doan.
-import type { FixtureDetail, FixtureStatus, LeagueCode, LineupSide, NormFixture, PlayerLine, QuotaState } from "./types.ts";
+import type { FixtureDetail, FixtureStatus, H2HItem, LeagueCode, LineupSide, NormFixture, PlayerLine, QuotaState } from "./types.ts";
 import { ProviderError } from "./types.ts";
 import { canonPlayerId } from "./playerKey.ts";
-import { sameFixture } from "./nameMatch.ts";
+import { sameClub, sameFixture } from "./nameMatch.ts";
 
 export const LS_BASE = "https://prod-cdn-public-api.livescore.com/v1/api/app";
 /** Tham so mui gio trong URL lich ngay. Esd trong danh sach ngay tinh theo mui gio nay
@@ -128,6 +128,36 @@ const HEADERS: Record<string, string> = {
 };
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 
+// ---- lich su doi dau (H2H) ----
+/** Duong dan thu theo thu tu; cai nao tra du lieu thi nho lai cho ca lan chay. CHUA kiem chung voi may chu that: chay "kiem-tra-nguon" de xac nhan. */
+export const H2H_PATHS = ["head-2-head", "h2h", "head-to-head", "headtohead"];
+
+/** Doc moi su kien co dang {T1[], T2[], Esd, Tr1, Tr2, Eps} o bat ky cho nao trong JSON (cung kieu su kien voi lich ngay), giu lai tran DA XONG giua dung hai doi
+ *  nay (hai chieu san), bo chinh tran dang xem, moi nhat truoc, bo trung theo ngay, toi da `last`. Khong doan: thieu ti so hoac sai doi thi bo qua. */
+export function normalizeH2H(json: unknown, homeName: string, awayName: string, selfId: string, last = 5): H2HItem[] {
+  const found: H2HItem[] = [];
+  const walk = (node: unknown, stage: string | null, depth: number): void => {
+    if (!node || typeof node !== "object" || depth > 10) return;
+    if (Array.isArray(node)) { for (const x of node) walk(x, stage, depth + 1); return; }
+    const o = node as Record<string, unknown>;
+    if (Array.isArray(o.T1) && Array.isArray(o.T2) && o.Esd !== undefined) {
+      const t1 = (o.T1[0] as RawTeam | undefined)?.Nm, t2 = (o.T2[0] as RawTeam | undefined)?.Nm;
+      const iso = esdToUtcIso(o.Esd, 0), g1 = goal(o.Tr1), g2 = goal(o.Tr2);
+      if (!t1 || !t2 || !iso || g1 === null || g2 === null) return;
+      if (String(o.Eid ?? "") === selfId || statusOf(o.Eps) !== "FT") return;
+      const straight = sameClub(t1, homeName) && sameClub(t2, awayName), flipped = sameClub(t1, awayName) && sameClub(t2, homeName);
+      if (!straight && !flipped) return;      // loai danh sach phong do cua tung doi neu JSON co kem
+      found.push({ date: iso.slice(0, 10), home: t1, away: t2, score: `${g1}-${g2}`, competition: stage });
+      return;
+    }
+    const st = typeof o.Snm === "string" ? o.Snm : stage;
+    for (const v of Object.values(o)) walk(v, st, depth + 1);
+  };
+  walk(json, null, 0);
+  const seen = new Set<string>();
+  return found.sort((a, b) => b.date.localeCompare(a.date)).filter((x) => !seen.has(x.date) && !!seen.add(x.date)).slice(0, last);
+}
+
 export class LiveScore {
   readonly name = "livescore" as const;
   private state: QuotaState = { remaining: null, limit: null, used: 0 };
@@ -219,5 +249,19 @@ export class LiveScore {
         lineups: raw ? normalizeLineups(raw, fx.homeName, fx.awayName) : null, events: null, players: null, xg: null, stats: null, referee: null });
     }
     return out;
+  }
+
+  private h2hPath: string | null = null;
+  /** H2H cua mot tran: null neu khong duong dan nao ton tai (endpoint chua dung), mang rong neu co phan hoi nhung khong co tran nao hop le. */
+  async headToHead(fx: NormFixture, last = 5): Promise<H2HItem[] | null> {
+    for (const p of this.h2hPath ? [this.h2hPath] : H2H_PATHS) {
+      let j: unknown | null;
+      try { j = await this.get(`/${p}/soccer/${fx.providerFixtureId}?locale=en`); }
+      catch (e) { if (e instanceof ProviderError && e.kind === "http") continue; throw e; }   // 400/loi la duong dan sai -> thu cai tiep
+      if (j === null) continue;
+      this.h2hPath = p;
+      return normalizeH2H(j, fx.homeName, fx.awayName, fx.providerFixtureId, last);
+    }
+    return null;
   }
 }

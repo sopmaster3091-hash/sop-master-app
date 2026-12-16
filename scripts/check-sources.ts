@@ -182,6 +182,10 @@ async function liveScoreH2h(): Promise<string> {
       } catch (x) { out.push(`(ls-h2h) ${path} -> LOI ${msg(x)}`); }
     }
   }
+  for (const f of pick) {
+    try { const got = await ls.headToHead(f, 5); out.push(`(ls-h2h) KET QUA CUOI ${f.homeName}-${f.awayName}: ${got === null ? "khong co duong dan nao dung" : `${got.length}/5 tran ${JSON.stringify(got.slice(0, 2))}`}`); }
+    catch (x) { out.push(`(ls-h2h) KET QUA CUOI ${f.homeName}-${f.awayName}: LOI ${msg(x)}`); }
+  }
   return out.join("\n");
 }
 
