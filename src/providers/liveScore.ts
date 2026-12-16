@@ -19,15 +19,18 @@ const DOMESTIC: [LeagueCode, string, string[]][] = [
   ["BUNDESLIGA", "germany", ["bundesliga"]],
   ["LIGUE_1", "france", ["ligue 1", "ligue 1 mcdonald s", "ligue 1 uber eats"]],
 ];
-const NOT_MEN_FIRST_TEAM = /women|qualif|youth|u19|u21|u23|play off|playoff|reserve/;
+const NOT_MEN_FIRST_TEAM = /women|qualif|youth|u19|u21|u23|reserve/;
+const NOT_UEFA = /\b(afc|caf|concacaf|ofc|asian|africa|oceania)\b/;
 
-export function leagueOfStage(snm: string, cnm: string): LeagueCode | null {
+/** Giai quoc noi: Snm = ten giai, Cnm = nuoc. Cup chau Au: LiveScore de ten giai o Cnm / CompN, con Snm chi la vong ("League Stage"). */
+export function leagueOfStage(snm: string, cnm: string, compn = ""): LeagueCode | null {
   const s = key(snm), c = key(cnm);
   for (const [code, country, names] of DOMESTIC) if (c === country && names.includes(s)) return code;
-  if (NOT_MEN_FIRST_TEAM.test(s)) return null;
-  if (s.includes("conference league")) return "C3";
-  if (s.includes("europa league")) return "C2";
-  if (s.includes("champions league")) return "C1";
+  const all = `${key(compn)} ${c} ${s}`;
+  if (NOT_MEN_FIRST_TEAM.test(all) || NOT_UEFA.test(all)) return null;
+  if (all.includes("conference league")) return "C3";
+  if (all.includes("europa league")) return "C2";
+  if (all.includes("champions league")) return "C1";
   return null;
 }
 
@@ -52,7 +55,7 @@ export function esdToUtcIso(esd: unknown, tzHours: number = LS_TZ_HOURS): string
 
 interface RawTeam { Nm?: string }
 interface RawEvent { Eid?: string | number; Eps?: string; Esd?: string | number; T1?: RawTeam[]; T2?: RawTeam[]; Tr1OR?: string | number; Tr2OR?: string | number; Tr1?: string | number; Tr2?: string | number }
-interface RawStage { Snm?: string; Cnm?: string; Events?: RawEvent[] }
+interface RawStage { Snm?: string; Cnm?: string; CompN?: string; Events?: RawEvent[] }
 
 const goal = (v: unknown): number | null => { if (v === undefined || v === null || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
 
@@ -60,7 +63,7 @@ export function normalizeDay(json: unknown, season: string): NormFixture[] {
   const stages = ((json as { Stages?: RawStage[] } | null)?.Stages ?? []) as RawStage[];
   const out: NormFixture[] = [];
   for (const st of stages) {
-    const league = leagueOfStage(String(st.Snm ?? ""), String(st.Cnm ?? ""));
+    const league = leagueOfStage(String(st.Snm ?? ""), String(st.Cnm ?? ""), String(st.CompN ?? ""));
     if (!league) continue;
     for (const ev of st.Events ?? []) {
       const iso = esdToUtcIso(ev.Esd), home = ev.T1?.[0]?.Nm, away = ev.T2?.[0]?.Nm;
@@ -194,7 +197,7 @@ export class LiveScore {
   async probe(path: string): Promise<{ status: number; text: string }> {
     this.state.used += 1;
     const r = await this.fetchImpl(`${this.base}${path}`, { headers: HEADERS });
-    return { status: r.status, text: (await r.text()).slice(0, 400000) };
+    return { status: r.status, text: (await r.text()).slice(0, 2000000) };
   }
 
   private async localDay(compact: string, season: string): Promise<NormFixture[]> {

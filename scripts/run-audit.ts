@@ -9,7 +9,7 @@ const e = process.env;
 if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_URL hoac SUPABASE_SERVICE_KEY");
 const source = auditSource(e);
 if (!source) throw new Error("thieu SPORTAPI_KEY");
-console.log("Nguon du lieu GD4b:"(e) ? "free (SportAPI + xG LiveScore)" : "apifootball");
+console.log("Nguon du lieu GD4b: SportAPI + xG LiveScore");
 const now = new Date();
 const report = await runAudit4b({ repo: new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), odds: source, now, season: e.SEASON || seasonStartYearUtc(now), dailyLimit: dailyLimitOf(e, 1000) });
 console.log(JSON.stringify(report, null, 2));

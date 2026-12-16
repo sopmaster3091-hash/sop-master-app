@@ -11,7 +11,7 @@ import { seasonStartYearUtc } from "../src/time.ts";
 const e = process.env;
 console.log(`Dixon-Coles rho = ${applyDcRho(e)} (bien DC_RHO de doi; backtest: scripts/backtest-rho.ts)`);
 if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_URL hoac SUPABASE_SERVICE_KEY");
-console.log("Nguon du lieu GD2/GD3:"(e) ? "free (LiveScore doi hinh, ESPN keo)" : "apifootball");
+console.log("Nguon du lieu GD2/GD3: LiveScore (doi hinh) + ESPN/BongdaInfo (keo)");
 const now = new Date();
 const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 const season = e.SEASON || seasonStartYearUtc(now);

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fillH2H } from "../src/pipeline/h2h.ts";
 import { addResults } from "../src/pipeline/results.ts";
-import { normalizeH2H } from "../src/providers/liveScore.ts";
+import { leagueOfStage, normalizeDay, normalizeH2H } from "../src/providers/liveScore.ts";
 import { ProviderError } from "../src/providers/types.ts";
 import { MemoryRepo } from "./helpers.ts";
 
@@ -35,4 +35,13 @@ test("BXH: cong tran moi len bang da luu (ghi chong), khong tinh lai tran da co"
   const m = (kickoff_utc: string) => ({ kickoff_utc, home_club_id: "b", away_club_id: "a", goals_home: 2, goals_away: 0 } as never);
   const { table } = addResults(saved, [m("2026-12-10T20:00:00Z"), m("2026-12-16T20:00:00Z")], 8);
   assert.deepEqual(table.map((r) => [r.teamId, r.played, r.points]), [["b", 7, 12], ["a", 7, 10]]);
+});
+
+test("LiveScore cup: ten giai o Cnm, Snm chi la vong; 03:00 ngay 18 GMT+7 = 20:00 UTC ngay 17", () => {
+  const day = { Stages: [{ Snm: "League Stage", Cnm: "Conference League", Events: [{ Eid: "1", Eps: "NS", Esd: 20261218030000, T1: [{ Nm: "Ajax" }], T2: [{ Nm: "Getafe" }] }] }] };
+  const [f] = normalizeDay(day, "2026");
+  assert.equal(f.leagueCode, "C3"); assert.equal(f.kickoffUtc, "2026-12-17T20:00:00.000Z");
+  assert.equal(leagueOfStage("Play-offs", "Champions League"), "C1");
+  assert.equal(leagueOfStage("League Stage", "AFC Champions League"), null);
+  assert.equal(leagueOfStage("Qualification", "Europa League"), null);
 });

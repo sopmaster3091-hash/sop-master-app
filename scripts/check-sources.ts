@@ -189,6 +189,23 @@ async function liveScoreH2h(): Promise<string> {
   return out.join("\n");
 }
 
+// 3c) Lich ngay tho cua LiveScore: luu vao debug/ va in ten that cua cac giai cup de doi chieu.
+async function liveScoreDay(): Promise<string> {
+  const out: string[] = [];
+  for (const offset of [0, 1]) {
+    const d = new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10).replace(/-/g, "");
+    const r = await ls.probe(`/date/soccer/${d}/7?countryCode=VN&locale=en&MCC=INT`);
+    saveDebug(`ls-date-${d}.json`, r.text);
+    try {
+      const stages = (JSON.parse(r.text) as { Stages?: { Snm?: string; Cnm?: string; CompN?: string; Events?: unknown[] }[] }).Stages ?? [];
+      const cups = stages.filter((s) => /champions|europa|conference/i.test(`${s.Snm} ${s.Cnm} ${s.CompN}`));
+      out.push(`(ls-ngay ${d}) HTTP ${r.status}, ${stages.length} giai; cup: ${cups.map((s) => `[Snm=${s.Snm} | Cnm=${s.Cnm} | CompN=${s.CompN ?? "-"} | ${s.Events?.length ?? 0} tran]`).join(" ") || "(khong thay)"}`);
+    } catch { out.push(`(ls-ngay ${d}) HTTP ${r.status}, khong doc duoc JSON (co the bi cat, xem debug/)`); }
+  }
+  return out.join("\n");
+}
+console.log(await liveScoreDay().catch((x) => "(ls-ngay) LOI: " + msg(x)));
+
 const [rows, bdi, cupd, spi, lsh] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), probeBfFeeds(fetch, saveDebug).catch((x) => "kenh du lieu LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x)), liveScoreH2h().catch((x) => "(ls-h2h) LOI: " + msg(x))]);
 for (const r of rows) console.log(r.status === "fulfilled" ? r.value : "LOI: " + msg(r.reason));
 console.log(bdi); console.log(cupd); console.log(spi); console.log(lsh);
