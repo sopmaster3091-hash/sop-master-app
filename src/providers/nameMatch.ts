@@ -1,7 +1,7 @@
 // Ghep ten doi giua cac nguon khac nhau (khong co bang CLB o day nen so khop theo token).
 import { normalizeName } from "../clubMatch.ts";
 
-const SYN: Record<string, string> = { praha: "prague", munchen: "munich", koln: "cologne", internazionale: "inter", wien: "vienna" };
+const SYN: Record<string, string> = { praha: "prague", munchen: "munich", koln: "cologne", internazionale: "inter", wien: "vienna", st: "sint", truidense: "truiden", mjaellby: "mjallby" };
 const syn = (xs: string[]) => xs.map((t) => SYN[t] ?? t);
 const tokMatch = (x: string, y: string) => x === y || (Math.min(x.length, y.length) >= 3 && (x.startsWith(y) || y.startsWith(x)));
 /** Moi token cua ten ngan hon phai khop mot token cua ten dai hon (Man City ~ Manchester City, Mainz ~ 1. FSV Mainz 05). */
