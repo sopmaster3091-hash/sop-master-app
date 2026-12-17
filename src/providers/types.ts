@@ -12,6 +12,9 @@ export interface NormFixture {
   status: FixtureStatus;
   homeName: string;
   awayName: string;
+  /** Ma doi cua nguon (LiveScore T1/T2.ID): mo trang ket qua cua doi de lay phong do khi trang tran khong du. */
+  homeTeamId?: string;
+  awayTeamId?: string;
   /** Ti so 90 phut (FT) dung de tat toan keo. Tran co hiep phu / luan luu ma nguon khong cho ti so 90 phut thi null (khong doan). */
   goalsHome: number | null;
   goalsAway: number | null;

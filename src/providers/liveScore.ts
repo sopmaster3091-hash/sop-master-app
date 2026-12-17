@@ -54,7 +54,7 @@ export function esdToUtcIso(esd: unknown, tzHours: number = LS_TZ_HOURS): string
   return Number.isFinite(t) ? new Date(t).toISOString() : null;
 }
 
-interface RawTeam { Nm?: string }
+interface RawTeam { Nm?: string; ID?: string | number }
 interface RawEvent { Eid?: string | number; Eps?: string; Esd?: string | number; T1?: RawTeam[]; T2?: RawTeam[]; Tr1OR?: string | number; Tr2OR?: string | number; Tr1?: string | number; Tr2?: string | number }
 interface RawStage { Snm?: string; Cnm?: string; CompN?: string; Events?: RawEvent[] }
 
@@ -74,7 +74,9 @@ export function normalizeDay(json: unknown, season: string): NormFixture[] {
       const eps = String(ev.Eps ?? "").trim().toUpperCase(), ext = eps === "AET" ? "AET" : eps === "AP" ? "PEN" : null;
       const t1 = ext ? ev.Tr1OR : ev.Tr1, t2 = ext ? ev.Tr2OR : ev.Tr2;
       out.push({ provider: "livescore", providerFixtureId: String(ev.Eid), leagueCode: league, season, kickoffUtc: iso, status,
-        homeName: home, awayName: away, goalsHome: status === "FT" || status === "LIVE" ? goal(t1) : null, goalsAway: status === "FT" || status === "LIVE" ? goal(t2) : null,
+        homeName: home, awayName: away,
+        ...(ev.T1?.[0]?.ID !== undefined ? { homeTeamId: String(ev.T1[0].ID) } : {}), ...(ev.T2?.[0]?.ID !== undefined ? { awayTeamId: String(ev.T2[0].ID) } : {}),
+        goalsHome: status === "FT" || status === "LIVE" ? goal(t1) : null, goalsAway: status === "FT" || status === "LIVE" ? goal(t2) : null,
         ...(ext ? { extra: { kind: ext, finalHome: goal(ev.Tr1), finalAway: goal(ev.Tr2) } } : {}) });
     }
   }
@@ -165,6 +167,46 @@ export function parseFormPage(html: string, homeName: string, awayName: string, 
     return [{ date: iso.slice(0, 10), opponent: atHome ? a : h, gf: atHome ? g1 : g2, ga: atHome ? g2 : g1, atHome, competition: comp || null }];
   });
   return { home: side(block.home, homeName), away: side(block.away, awayName) };
+}
+
+/** Trang ket qua cua mot doi: https://www.livescore.com/en/football/team/<slug>/<id>/results/ */
+export const teamResultsUrl = (name: string, id: string): string => `${LS_WEB}/team/${slug(name)}/${id}/results/`;
+
+/** Duyet moi nut JSON cua trang, gom cac tran co dang {homeName, awayName, startDateTimeString, statusCode, homeScore, awayScore}.
+ *  Khong dua vao duong dan co dinh (chua kiem chung cau truc trang doi), nen chiu duoc viec LiveScore doi bo cuc. */
+function collectPageEvents(node: unknown, stage: PageEvent["stage"] | undefined, out: PageEvent[], depth = 0): void {
+  if (!node || typeof node !== "object" || depth > 40) return;
+  if (Array.isArray(node)) { for (const x of node) collectPageEvents(x, stage, out, depth + 1); return; }
+  const o = node as Record<string, unknown>;
+  if (typeof o.homeName === "string" && typeof o.awayName === "string" && o.startDateTimeString !== undefined) {
+    out.push({ ...(o as PageEvent), stage: (o.stage as PageEvent["stage"]) ?? stage });
+    return;
+  }
+  const st = (o.stage && typeof o.stage === "object" ? o.stage : stage) as PageEvent["stage"] | undefined;
+  for (const v of Object.values(o)) collectPageEvents(v, st, out, depth + 1);
+}
+
+/** Cac tran DA XONG truoc gio bong lan (bo giao huu) cua mot doi, doc tu trang ket qua cua doi do. null = khong co __NEXT_DATA__ / JSON hong. */
+export function parseTeamResultsPage(html: string, teamName: string, kickoffUtc: string): FormMatch[] | null {
+  const raw = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
+  if (!raw) return null;
+  let json: unknown;
+  try { json = JSON.parse(raw); } catch { return null; }
+  const evs: PageEvent[] = [];
+  collectPageEvents((json as { props?: unknown })?.props ?? json, undefined, evs);
+  const seen = new Set<string>(), out: FormMatch[] = [];
+  for (const e of evs) {
+    const iso = esdToUtcIso(e.startDateTimeString, 0), g1 = goal(e.homeScore), g2 = goal(e.awayScore), h = e.homeName, a = e.awayName;
+    const comp = [e.stage?.countryName, e.stage?.stageName].filter(Boolean).join(" ");
+    if (!h || !a || !iso || iso >= kickoffUtc || g1 === null || g2 === null || statusOf(e.statusCode) !== "FT" || /friendl/i.test(comp)) continue;
+    const atHome = sameClub(h, teamName);
+    if (!atHome && !sameClub(a, teamName)) continue;
+    const k = `${iso.slice(0, 10)}|${key(h)}|${key(a)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({ date: iso.slice(0, 10), opponent: atHome ? a : h, gf: atHome ? g1 : g2, ga: atHome ? g2 : g1, atHome, competition: comp || null });
+  }
+  return out.sort((x, y) => y.date.localeCompare(x.date));
 }
 
 /** null = trang khong co khoi H2H (doi bo cuc / bi chan). Chi nhan tran DA XONG giua dung hai doi, moi nhat truoc. */
@@ -303,8 +345,44 @@ export class LiveScore {
     const html = await this.page(fx);
     return html === null ? null : parseH2HPage(html, fx.homeName, fx.awayName, last);
   }
-  async form(fx: NormFixture): Promise<TeamForm | null> {
-    const html = await this.page(fx);
-    return html === null ? null : parseFormPage(html, fx.homeName, fx.awayName, fx.kickoffUtc);
+  private teamPages = new Map<string, Promise<string | null>>();
+  private teamPage(name: string, id: string): Promise<string | null> {
+    let p = this.teamPages.get(id);
+    if (!p) {
+      p = (async () => {
+        this.state.used += 1;
+        let status: number, html = "";
+        try {
+          const r = await this.fetchImpl(teamResultsUrl(name, id), { headers: { ...HEADERS, accept: "text/html", "user-agent": BROWSER_UA }, signal: AbortSignal.timeout(20000) });
+          status = r.status; if (status === 200) html = await r.text();
+        } catch (e) { throw new ProviderError("livescore", "http", String(e)); }
+        if (status === 404) return null;
+        if (status === 403 || status === 429) throw new ProviderError("livescore", status === 403 ? "auth" : "rate", `trang doi ${status}`);
+        if (status !== 200) throw new ProviderError("livescore", "http", `trang doi ${status}`);
+        return html;
+      })();
+      this.teamPages.set(id, p);
+      p.catch(() => this.teamPages.delete(id));
+    }
+    return p;
+  }
+  /** Phong do mot doi tu trang ket qua cua chinh doi do (moi dau truong, moi nhat truoc). */
+  async teamForm(name: string, id: string, kickoffUtc: string): Promise<FormMatch[]> {
+    const html = await this.teamPage(name, id);
+    return html === null ? [] : parseTeamResultsPage(html, name, kickoffUtc) ?? [];
+  }
+  /** Phong do hai doi: lay tu trang tran; doi nao thieu (< 10 tran) thi bo sung tu trang ket qua cua doi do. Khong tra null: thieu thi mang ngan/rong, CT1 tu co ve gia tri tham chieu. Chi nem loi khi bi chan / het han muc. */
+  async form(fx: NormFixture): Promise<TeamForm> {
+    let base: TeamForm = { home: [], away: [] };
+    try { const html = await this.page(fx); const f = html === null ? null : parseFormPage(html, fx.homeName, fx.awayName, fx.kickoffUtc); if (f) base = f; }
+    catch (e) { if (e instanceof ProviderError && (e.kind === "auth" || e.kind === "rate")) throw e; }
+    const fill = async (games: FormMatch[], name: string, id: string | undefined): Promise<FormMatch[]> => {
+      if (games.length >= 10 || !id) return games;
+      let extra: FormMatch[] = [];
+      try { extra = await this.teamForm(name, id, fx.kickoffUtc); } catch (e) { if (e instanceof ProviderError && (e.kind === "auth" || e.kind === "rate")) throw e; }
+      const seen = new Set(games.map((g) => `${g.date}|${key(g.opponent)}`));
+      return [...games, ...extra.filter((g) => !seen.has(`${g.date}|${key(g.opponent)}`))].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 10);
+    };
+    return { home: await fill(base.home, fx.homeName, fx.homeTeamId), away: await fill(base.away, fx.awayName, fx.awayTeamId) };
   }
 }
