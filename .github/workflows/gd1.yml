@@ -1,0 +1,32 @@
+name: SOP Master GD1
+# GD1 baseline. Tu chay moi ngay 23:00 UTC = 06:00 GMT+7, hoac bam "Run workflow".
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 23 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  chay-gd1:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chay GD1
+        run: node --experimental-strip-types --no-warnings scripts/run-baseline.ts
+        env:
+          DC_RHO: ${{ vars.DC_RHO }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          BONGDAINFO: ${{ vars.BONGDAINFO }}
+          BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
+          BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
+          BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
+          BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
