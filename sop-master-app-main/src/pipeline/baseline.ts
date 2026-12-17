@@ -262,12 +262,12 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     let sp: { home: SetPieceTeam; away: SetPieceTeam } | null = null;
     if (d.setPieces) { try { sp = await d.setPieces(hid, aid, league, ko.toISOString()); } catch { sp = null; } }
     // xG that (team_xg_history): du CA HAI doi thi thay ban thang; thieu SP_Edge tu nguon khac thi lay SP_xG
-    ctx.xg = { home: lastXg(xgGames, hid, ko.toISOString()), away: lastXg(xgGames, aid, ko.toISOString()) };
+    ctx.xg = { home: lastXg(xgGames, hid, ko.toISOString()), away: lastXg(xgGames, aid, ko.toISOString()), all: xgGames };
     if (!sp) { const xh = xgSetPiece(ctx.xg.home), xa = xgSetPiece(ctx.xg.away); if (xh && xa) sp = { home: xh, away: xa }; }
     if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
-    // Giai noi dia co xG cua ca hai doi: dung xG that, bo qua nhanh Elo (CT1 tren xG, CT2 he so 1.26).
+    // Giai noi dia co xG cua ca hai doi: dung xG that, bo qua nhanh Elo (CT1 tren xG, CT2 theo loi the san cua giai).
     if (model && ctx.xg.home.length >= d.minGames && ctx.xg.away.length >= d.minGames) {
-      pred = predictWithModel(model, hid, aid, d.minGames, ctx);
+      pred = predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10));
       if (pred) payload.ct1 = { basis: "xG that (team_xg_history)", games: [pred.nHome, pred.nAway] };
     }
     // CT1: 10 tran gan nhat o moi dau truong + Elo, CA 8 GIAI. Thieu / duoi 6 tran van tinh (co ve gia tri tham chieu theo Elo), danh dau partial.
@@ -280,7 +280,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       const got = stats ? predictFromForm(form, he, ae, d.elo, stats, ctx) : null;
       if (!stats) why = "chua co tran phong do nao de tinh trung binh ban thang (" + why + ")";
       // Noi dia: phong do chua du ma co du tran trong giai thi dung cac tran trong giai (nhu truoc).
-      const inLeague = got?.partial && model ? predictWithModel(model, hid, aid, d.minGames, ctx) : null;
+      const inLeague = got?.partial && model ? predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10)) : null;
       if (inLeague) { pred = inLeague; payload.ct1 = { basis: "chi cac tran trong giai", why }; }
       else if (got) {
         pred = got.pred;
@@ -288,7 +288,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       }
     }
     // Khong co bang Elo: 5 giai noi dia van tinh duoc tu cac tran trong giai.
-    if (!pred && model) { pred = predictWithModel(model, hid, aid, d.minGames, ctx); if (pred && d.elo) payload.ct1 = { basis: "chi cac tran trong giai", why }; }
+    if (!pred && model) { pred = predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10)); if (pred && d.elo) payload.ct1 = { basis: "chi cac tran trong giai", why }; }
     if (pred) {
       payload.dc_rho = DC_RHO;   // truy vet: rho Dixon-Coles da dung cho tran nay (de doi chieu khi backtest/doi rho)
       if (hm) { fm.h2h3d.applied++; payload.h2h3d = { netDiff: hm.netDiff, mgrCurrent: hm.mgrCurrent, impact: hm.impact, homeFactor: hm.home, awayFactor: hm.away, dims: hm.dims }; } else fm.h2h3d.none++;
