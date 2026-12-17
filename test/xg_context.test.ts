@@ -104,7 +104,7 @@ test("GD1: CT1 tinh tu 10 tran moi dau truong + Elo; doi Elo cao hon va doi thu 
   const ct1 = (row.baseline_payload as { ct1: { refElo: number; games: number[] } }).ct1;
   assert.deepEqual([ct1.refElo, ct1.games], [1800, [10, 10]]);
   const same = await run({ elo: new EloTable({ asOf: "x", clubs: [["ENG", "Arsenal", 1800], ["ENG", "Everton", 1800], ["ENG", "Leeds", 1700]] }), h2hExtra });
-  assert.equal(row.xg_home_baseline, same.row.xg_home_baseline, "hai doi cung phong do, cung moc: lambda theo phong do, khong theo ten");
+  assert.ok(Number(row.xg_home_baseline) > Number(same.row.xg_home_baseline), "cung phong do, cung moc: doi Elo cao hon co xG cao hon");
   assert.equal(row.xg_source, "goals_based");
 });
 
