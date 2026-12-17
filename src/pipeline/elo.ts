@@ -24,6 +24,7 @@ Object.assign(ALIAS, {
   "olympiacos": "GRE:Olympiakos", "sparta prague": "sparta praha", "jagiellonia bialystok": "jagiellonia", "ofi crete": "ofi", "nec nijmegen": "nijmegen", "lillestroem": "lillestrom",
   "levski sofia": "levski", "hapoel beer sheva": "beer sheva", "mjaellby": "mjallby", "hajduk split": "hajduk", "pafos": "paphos", "kairat almaty": "kairat", "agf": "aarhus",
   "inter club d escaldes": "AND:Escaldes", "deportivo a coruna": "depor", "aek athens": "aek", "slovan bratislava": "SVK:Slovan", "union st gilloise": "st gillis", "az alkmaar": "az", "fc salzburg": "rb salzburg", "lech poznan": "POL:Lech", "ado den haag": "den haag", "omonia nicosia": "CYP:Omonia",
+  "broendby if": "brondby", "soenderjyske": "sonderjyske", "ludogorets razgrad": "BUL:Razgrad", "yverdon": "yverdon sport", "hegelmann litauen": "fc hegelmann",
 });
 
 const plain = (s: string): string => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/ø/gi, "o").replace(/ß/g, "ss").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
