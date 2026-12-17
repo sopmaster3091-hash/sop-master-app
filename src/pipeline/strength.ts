@@ -68,13 +68,37 @@ export function teamStrength(
 export interface MatchContext {
   h2h?: { home: number; away: number } | null;
   spEdge?: number | null;
+  /** Co du xG cho CA HAI doi thi thay ban thang bang xG; thieu mot ben thi giu ban thang. */
+  xg?: { home: XgGame[]; away: XgGame[] } | null;
 }
+/** xG cua mot doi trong mot tran (tu CSV), da ghep ma CLB. */
+export interface XgGame { teamId: string; oppId: string | null; date: string; xg: number; xga: number; spXg: number | null; spXga: number | null }
+
+/** 10 tran gan nhat TRUOC ngay da (khong ro ri du lieu), moi nhat truoc. */
+export function lastXg(rows: XgGame[], teamId: string, kickoffUtc: string): XgGame[] {
+  return rows.filter((r) => r.teamId === teamId && r.date < kickoffUtc.slice(0, 10)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_GAMES);
+}
+
+/** CT1 tren xG that, hieu chinh doi thu theo ban thang trong mua (nhu mo hinh ban thang). */
+export function xgStrength(g: XgGame[], avgs: LeagueModel["avgs"], L: number, minGames = MIN_GAMES): Strength | null {
+  if (g.length < minGames) return null;
+  const f = (v: number | undefined) => (v === undefined ? 1 : clamp(L / Math.max(0.2, v), 0.75, 1.3));
+  return { attack: xgWeighted(g.map((x) => x.xg * f(avgs.get(x.oppId ?? "")?.ga))), defence: xgWeighted(g.map((x) => x.xga * f(avgs.get(x.oppId ?? "")?.gf))), n: g.length };
+}
+
+/** CT5: SP_xG / SP_xGA trong so thoi gian; can du so tran co ca hai cot. */
+export function xgSetPiece(g: XgGame[], minGames = MIN_GAMES): { att: number; xga: number } | null {
+  const ok = g.filter((x) => x.spXg !== null && x.spXga !== null);
+  return ok.length < minGames ? null : { att: xgWeighted(ok.map((x) => x.spXg!)), xga: xgWeighted(ok.map((x) => x.spXga!)) };
+}
+
 export interface Prediction {
   lambdaHome: number; lambdaAway: number;
   /** Cac dieu chinh da ap dung (de ghi payload): he so H2H, SP cong them. */
   adj?: { h2hHome: number; h2hAway: number; spHome: number; spAway: number };
   homePct: number; drawPct: number; awayPct: number;   // phan tram, tong dung 100.0
   nHome: number; nAway: number;
+  source: "xg_manual" | "goals_based";
 }
 
 export interface LeagueModel { ls: LeagueStats; games: Map<string, TeamGame[]>; avgs: Map<string, { gf: number; ga: number; n: number }> }
@@ -94,21 +118,26 @@ export function predictMatch(homeId: string, awayId: string, leagueRows: Fixture
 
 export function predictWithModel(model: LeagueModel, homeId: string, awayId: string, minGames = MIN_GAMES, ctx?: MatchContext): Prediction | null {
   const { ls, games, avgs } = model;
-  const h = teamStrength(homeId, games, avgs, ls.avgGoals, minGames);
-  const a = teamStrength(awayId, games, avgs, ls.avgGoals, minGames);
-  return h && a ? combine(h, a, ls, ctx) : null;
+  const xh = ctx?.xg ? xgStrength(ctx.xg.home, avgs, ls.avgGoals, minGames) : null;
+  const xa = ctx?.xg ? xgStrength(ctx.xg.away, avgs, ls.avgGoals, minGames) : null;
+  const useXg = !!(xh && xa);
+  const h = useXg ? xh : teamStrength(homeId, games, avgs, ls.avgGoals, minGames);
+  const a = useXg ? xa : teamStrength(awayId, games, avgs, ls.avgGoals, minGames);
+  return h && a ? combine(h, a, ls, ctx, useXg) : null;
 }
 
-/** CT1+CT2 -> lambda, ap CT3 (H2H) va CT5 (SP_Edge), roi Poisson Dixon-Coles. */
-export function combine(h: { attack: number; defence: number; n: number }, a: { attack: number; defence: number; n: number }, ls: LeagueStats, ctx?: MatchContext): Prediction {
-  const ha = Math.sqrt(homeAdvantage(ls.homeAvg, ls.awayAvg));
+/** CT1+CT2 -> lambda, ap CT3 (H2H) va CT5 (SP_Edge), roi Poisson Dixon-Coles. useXg: h/a la xG that -> he so SOP 1.45/1.15 va trung binh 1.3. */
+export function combine(h: { attack: number; defence: number; n: number }, a: { attack: number; defence: number; n: number }, ls: LeagueStats, ctx?: MatchContext, useXg = false): Prediction {
+  // CT2: xG dung he so SOP 1.45/1.15 = 1.26 (chia doi: nha x can, khach / can); ban thang dung trung binh giai.
+  const ha = Math.sqrt(useXg ? homeAdvantage() : homeAdvantage(ls.homeAvg, ls.awayAvg));
+  const L = useXg ? 1.3 : ls.avgGoals; // 1.3 = (1.45 + 1.15) / 2
   const fh = ctx?.h2h?.home ?? 1, fa = ctx?.h2h?.away ?? 1;
   const sp = ctx?.spEdge != null ? spAdjust(ctx.spEdge) : { home: 0, away: 0 };
-  const lh = clamp(lambdaFrom(h.attack, a.defence, ls.avgGoals, [ha, fh], sp.home), 0.2, 4);
-  const la = clamp(lambdaFrom(a.attack, h.defence, ls.avgGoals, [1 / ha, fa], sp.away), 0.2, 4);
+  const lh = clamp(lambdaFrom(h.attack, a.defence, L, [ha, fh], sp.home), 0.2, 4);
+  const la = clamp(lambdaFrom(a.attack, h.defence, L, [1 / ha, fa], sp.away), 0.2, 4);
   const o = outcome1x2(scoreMatrix(lh, la, 10, DC_RHO));
   const home = Math.round(o.home * 1000) / 10;
   const away = Math.round(o.away * 1000) / 10;
   const draw = Math.round((100 - home - away) * 10) / 10; // dam bao tong 100.0
-  return { adj: { h2hHome: fh, h2hAway: fa, spHome: sp.home, spAway: sp.away }, lambdaHome: Math.round(lh * 100) / 100, lambdaAway: Math.round(la * 100) / 100, homePct: home, drawPct: draw, awayPct: away, nHome: h.n, nAway: a.n };
+  return { adj: { h2hHome: fh, h2hAway: fa, spHome: sp.home, spAway: sp.away }, lambdaHome: Math.round(lh * 100) / 100, lambdaAway: Math.round(la * 100) / 100, homePct: home, drawPct: draw, awayPct: away, nHome: h.n, nAway: a.n, source: useXg ? "xg_manual" : "goals_based" };
 }

@@ -21,7 +21,7 @@ import { openingColumns, pickOpeningOdds } from "./openingOdds.ts";
 import { fetchFixtures, flushUsage } from "./providers.ts";
 import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
-import { buildLeagueModel, predictWithModel, type Prediction } from "./strength.ts";
+import { buildLeagueModel, lastXg, predictWithModel, xgSetPiece, type Prediction } from "./strength.ts";
 import type { LeagueModel } from "./strength.ts";
 import type { MatchContext } from "./strength.ts";
 import { scanWindowUtc, utcDateDashed } from "../time.ts";
@@ -230,6 +230,13 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     }
   }
   const pooled = formLeagueStats(pend.flatMap(({ base }) => { const f = forms.get(base); return f ? [{ team: String(base.home_team), games: f.home }, { team: String(base.away_team), games: f.away }] : []; }));
+  // xG tu bang team_xg_history; chua co bang / loi doc thi ghi vao bao cao va dung ban thang.
+  const since = new Date(d.now.getTime() - 365 * 86400_000).toISOString().slice(0, 10);
+  const xgRows = await (d.repo.loadXgHistory?.(since) ?? Promise.resolve([])).catch((e) => { report.providerFailures.push(`team_xg_history: ${String(e)}`); return []; });
+  const xgGames = xgRows.flatMap((r) => {
+    const teamId = resolveAny(r.team);
+    return teamId ? [{ ...r, teamId, oppId: resolveAny(r.opponent) }] : [];
+  });
   for (const { base, row, league, label, home, away, ko } of pend) {
     const hid = row.home_club_id!, aid = row.away_club_id!;
     const payload: Record<string, unknown> = {};
@@ -254,12 +261,20 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     // CT5: SP_Edge cong thang vao xG baseline, kep +-0.25 moi ben
     let sp: { home: SetPieceTeam; away: SetPieceTeam } | null = null;
     if (d.setPieces) { try { sp = await d.setPieces(hid, aid, league, ko.toISOString()); } catch { sp = null; } }
+    // xG that (team_xg_history): du CA HAI doi thi thay ban thang; thieu SP_Edge tu nguon khac thi lay SP_xG
+    ctx.xg = { home: lastXg(xgGames, hid, ko.toISOString()), away: lastXg(xgGames, aid, ko.toISOString()) };
+    if (!sp) { const xh = xgSetPiece(ctx.xg.home), xa = xgSetPiece(ctx.xg.away); if (xh && xa) sp = { home: xh, away: xa }; }
     if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
+    // Giai noi dia co xG cua ca hai doi: dung xG that, bo qua nhanh Elo (CT1 tren xG, CT2 he so 1.26).
+    if (model && ctx.xg.home.length >= d.minGames && ctx.xg.away.length >= d.minGames) {
+      pred = predictWithModel(model, hid, aid, d.minGames, ctx);
+      if (pred) payload.ct1 = { basis: "xG that (team_xg_history)", games: [pred.nHome, pred.nAway] };
+    }
     // CT1: 10 tran gan nhat o moi dau truong + Elo, CA 8 GIAI. Thieu / duoi 6 tran van tinh (co ve gia tri tham chieu theo Elo), danh dau partial.
     const form = forms.get(base) ?? { home: [], away: [] };
     const stats = model?.ls ?? pooled;   // chi dung so lieu that; khong co thi de trong (D1), khong dung gia tri mac dinh
     const statsFrom = model ? "giai" : "gop cac tran phong do";
-    if (d.elo) {
+    if (d.elo && !pred) {
       const nation = ({ EPL: "England", LALIGA: "Spain", SERIE_A: "Italy", BUNDESLIGA: "Germany", LIGUE_1: "France" } as Partial<Record<LeagueCode, string>>)[league] ?? null;
       const he = d.elo.get(home.club_name) ?? d.elo.estimate(nation), ae = d.elo.get(away.club_name) ?? d.elo.estimate(nation);
       const got = stats ? predictFromForm(form, he, ae, d.elo, stats, ctx) : null;
@@ -283,7 +298,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       Object.assign(base, {
         xg_home_baseline: pred.lambdaHome, xg_away_baseline: pred.lambdaAway,
         poisson_home_win_prob: pred.homePct, poisson_draw_prob: pred.drawPct, poisson_away_win_prob: pred.awayPct,
-        xg_source: "goals_based", data_status: OK_STATUS,
+        xg_source: pred.source, data_status: OK_STATUS,
       });
       report.withProbabilities++;
     } else {

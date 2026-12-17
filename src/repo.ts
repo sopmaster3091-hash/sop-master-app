@@ -24,7 +24,12 @@ export const E17_LOCK = "E17_LOCK";
 export interface StandingRow { team_id: string; position: number | null; played: number | null; points: number | null; goal_diff: number | null; updated_at: string | null }
 export interface LeagueCfg { league_code: string; team_count: number | null; direct_relegation: number | null; relegation_playoff: number | null; is_cup: boolean | null; league_phase_teams: number | null }
 
+/** Mot dong bang team_xg_history. */
+export interface XgRow { team: string; date: string; opponent: string; xg: number; xga: number; spXg: number | null; spXga: number | null }
+
 export interface Repo {
+  /** xG 1 nam gan nhat. Tuy chon: repo gia lap khong can co. */
+  loadXgHistory?(sinceDate: string): Promise<XgRow[]>;
   loadClubs(): Promise<ClubRef[]>;
   loadAliases(): Promise<Record<string, string>>;
   upsertFixtures(rows: FixtureRow[]): Promise<void>;
@@ -153,6 +158,15 @@ export class SupabaseRepo implements Repo {
     if (!r.ok) throw new Error(`supabase upsert ${table}: ${r.status} ${await r.text()}`);
   }
   loadClubs() { return this.select<ClubRef>("clubs", { select: "club_id,club_name,competition_tags", limit: "500" }); }
+  async loadXgHistory(sinceDate: string): Promise<XgRow[]> {
+    const out: XgRow[] = [], page = 1000;   // PostgREST tra toi da 1000 dong moi lan
+    const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+    for (let offset = 0; ; offset += page) {
+      const rows = await this.select<Record<string, unknown>>("team_xg_history", { select: "team,match_date,opponent,xg,xga,sp_xg,sp_xga", match_date: `gte.${sinceDate}`, order: "match_date.desc,team.asc", limit: String(page), offset: String(offset) });
+      for (const r of rows) out.push({ team: String(r.team), date: String(r.match_date), opponent: String(r.opponent), xg: Number(r.xg), xga: Number(r.xga), spXg: n(r.sp_xg), spXga: n(r.sp_xga) });
+      if (rows.length < page) return out;
+    }
+  }
   async loadAliases() {
     const rows = await this.select<{ alias: string; club_id: string }>("team_aliases", { select: "alias,club_id", limit: "2000" });
     return Object.fromEntries(rows.map((r) => [r.alias, r.club_id]));
