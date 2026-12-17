@@ -69,7 +69,7 @@ export interface MatchContext {
   h2h?: { home: number; away: number } | null;
   spEdge?: number | null;
   /** Co du xG cho CA HAI doi thi thay ban thang bang xG; thieu mot ben thi giu ban thang. */
-  xg?: { home: XgGame[]; away: XgGame[] } | null;
+  xg?: { home: XgGame[]; away: XgGame[]; all?: XgGame[] } | null;
 }
 /** xG cua mot doi trong mot tran (tu CSV), da ghep ma CLB. */
 export interface XgGame { teamId: string; oppId: string | null; date: string; xg: number; xga: number; spXg: number | null; spXga: number | null }
@@ -79,7 +79,20 @@ export function lastXg(rows: XgGame[], teamId: string, kickoffUtc: string): XgGa
   return rows.filter((r) => r.teamId === teamId && r.date < kickoffUtc.slice(0, 10)).sort((a, b) => b.date.localeCompare(a.date)).slice(0, MAX_GAMES);
 }
 
-/** CT1 tren xG that, hieu chinh doi thu theo ban thang trong mua (nhu mo hinh ban thang). */
+/** TB xG cua giai va TB xG ghi/thung tung doi, chi tinh tran giua hai CLB cung giai, truoc ngay da. null neu khong co tran nao. */
+export function xgLeague(rows: XgGame[], games: LeagueModel["games"], beforeDate: string): { L: number; avgs: LeagueModel["avgs"] } | null {
+  const ok = rows.filter((r) => r.date < beforeDate && games.has(r.teamId) && r.oppId !== null && games.has(r.oppId));
+  if (!ok.length) return null;
+  const sum = new Map<string, { gf: number; ga: number; n: number }>();
+  for (const r of ok) {
+    const s = sum.get(r.teamId) ?? { gf: 0, ga: 0, n: 0 };
+    sum.set(r.teamId, { gf: s.gf + r.xg, ga: s.ga + r.xga, n: s.n + 1 });
+  }
+  for (const [id, s] of sum) sum.set(id, { gf: s.gf / s.n, ga: s.ga / s.n, n: s.n });
+  return { L: ok.reduce((t, r) => t + r.xg, 0) / ok.length, avgs: sum };
+}
+
+/** CT1 tren xG that, hieu chinh doi thu theo xG (avgs va L deu la xG). */
 export function xgStrength(g: XgGame[], avgs: LeagueModel["avgs"], L: number, minGames = MIN_GAMES): Strength | null {
   if (g.length < minGames) return null;
   const f = (v: number | undefined) => (v === undefined ? 1 : clamp(L / Math.max(0.2, v), 0.75, 1.3));
@@ -116,21 +129,23 @@ export function predictMatch(homeId: string, awayId: string, leagueRows: Fixture
   return model ? predictWithModel(model, homeId, awayId, minGames) : null;
 }
 
-export function predictWithModel(model: LeagueModel, homeId: string, awayId: string, minGames = MIN_GAMES, ctx?: MatchContext): Prediction | null {
+export function predictWithModel(model: LeagueModel, homeId: string, awayId: string, minGames = MIN_GAMES, ctx?: MatchContext, beforeDate = "9999-12-31"): Prediction | null {
   const { ls, games, avgs } = model;
-  const xh = ctx?.xg ? xgStrength(ctx.xg.home, avgs, ls.avgGoals, minGames) : null;
-  const xa = ctx?.xg ? xgStrength(ctx.xg.away, avgs, ls.avgGoals, minGames) : null;
+  const lx = ctx?.xg ? xgLeague(ctx.xg.all ?? [...ctx.xg.home, ...ctx.xg.away], games, beforeDate) : null;
+  const xgL = lx?.L ?? ls.avgGoals;
+  const xh = ctx?.xg ? xgStrength(ctx.xg.home, lx?.avgs ?? new Map(), xgL, minGames) : null;
+  const xa = ctx?.xg ? xgStrength(ctx.xg.away, lx?.avgs ?? new Map(), xgL, minGames) : null;
   const useXg = !!(xh && xa);
   const h = useXg ? xh : teamStrength(homeId, games, avgs, ls.avgGoals, minGames);
   const a = useXg ? xa : teamStrength(awayId, games, avgs, ls.avgGoals, minGames);
-  return h && a ? combine(h, a, ls, ctx, useXg) : null;
+  return h && a ? combine(h, a, ls, ctx, useXg, xgL) : null;
 }
 
-/** CT1+CT2 -> lambda, ap CT3 (H2H) va CT5 (SP_Edge), roi Poisson Dixon-Coles. useXg: h/a la xG that -> he so SOP 1.45/1.15 va trung binh 1.3. */
-export function combine(h: { attack: number; defence: number; n: number }, a: { attack: number; defence: number; n: number }, ls: LeagueStats, ctx?: MatchContext, useXg = false): Prediction {
-  // CT2: xG dung he so SOP 1.45/1.15 = 1.26 (chia doi: nha x can, khach / can); ban thang dung trung binh giai.
-  const ha = Math.sqrt(useXg ? homeAdvantage() : homeAdvantage(ls.homeAvg, ls.awayAvg));
-  const L = useXg ? 1.3 : ls.avgGoals; // 1.3 = (1.45 + 1.15) / 2
+/** CT1+CT2 -> lambda, ap CT3 (H2H) va CT5 (SP_Edge), roi Poisson Dixon-Coles. useXg: h/a la xG that -> so chia la TB xG cua giai (xgL). */
+export function combine(h: { attack: number; defence: number; n: number }, a: { attack: number; defence: number; n: number }, ls: LeagueStats, ctx?: MatchContext, useXg = false, xgL = ls.avgGoals): Prediction {
+  // CT2: loi the san theo so lieu tung giai (chia doi: nha x can, khach / can). Bang xG khong co cot san nen dung ti le ban nha/khach.
+  const ha = Math.sqrt(homeAdvantage(ls.homeAvg, ls.awayAvg));
+  const L = useXg ? xgL : ls.avgGoals;
   const fh = ctx?.h2h?.home ?? 1, fa = ctx?.h2h?.away ?? 1;
   const sp = ctx?.spEdge != null ? spAdjust(ctx.spEdge) : { home: 0, away: 0 };
   const lh = clamp(lambdaFrom(h.attack, a.defence, L, [ha, fh], sp.home), 0.2, 4);

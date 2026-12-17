@@ -13,14 +13,16 @@ test("doc bang team_xg_history: phan trang qua 1000 dong, o trong thanh null", a
   assert.equal(r[0].spXg, null);
 });
 
-test("xG: du 2 doi thi dung xG, ti le nha/khach 1.26; thieu thi lui ve ban thang", () => {
+test("xG: du 2 doi thi dung xG, loi the san va so chia theo giai; thieu thi lui ve ban thang", () => {
   const rows = Array.from({ length: 8 }, (_, i) => ({ home_club_id: i % 2 ? "a" : "b", away_club_id: i % 2 ? "b" : "a", goals_home: 1, goals_away: 1, kickoff_utc: `2026-10-0${i + 1}T12:00:00Z` }));
   const model = buildLeagueModel(rows as never)!;
-  const g = (id: string) => Array.from({ length: 12 }, (_, i) => ({ teamId: id, oppId: null, date: `2026-11-${String(i + 1).padStart(2, "0")}`, xg: 1.3, xga: 1.3, spXg: null, spXga: null }));
+  const g = (id: string) => Array.from({ length: 12 }, (_, i) => ({ teamId: id, oppId: id === "a" ? "b" : "a", date: `2026-11-${String(i + 1).padStart(2, "0")}`, xg: 1.3, xga: 1.3, spXg: null, spXga: null }));
   const xg = { home: lastXg(g("a"), "a", "2026-12-01"), away: lastXg(g("b"), "b", "2026-12-01") };
   const p = predictWithModel(model, "a", "b", 6, { xg })!;
   assert.equal(p.source, "xg_manual");
   assert.equal(p.nHome, 10);
-  assert.ok(Math.abs(p.lambdaHome / p.lambdaAway - 1.45 / 1.15) < 0.02);
+  // giai hoa 1-1 -> khong co loi the san; xG moi doi bang TB giai 1.3 -> lambda = 1.3
+  assert.equal(p.lambdaHome, 1.3);
+  assert.equal(p.lambdaAway, 1.3);
   assert.equal(predictWithModel(model, "a", "b", 6, { xg: { home: xg.home, away: [] } })!.source, "goals_based");
 });
