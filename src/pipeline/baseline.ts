@@ -213,15 +213,19 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
   // CT1: tai phong do cua moi tran truoc, vi trung binh ban thang cua cup tinh tu toan bo cac tran nay.
   const forms = new Map<Record<string, unknown>, TeamForm>();
   const formNote = new Map<Record<string, unknown>, string>();
+  // Moi dau truong, ca 8 giai: trang tran LiveScore + (neu thieu) trang ket qua cua tung doi. Nguon loi/thieu KHONG lam mat tran: CT1 van tinh, co ve gia tri tham chieu (form.ts).
+  let formStopped = false;
   if (d.elo && d.h2hExtra?.form) {
     for (const { base } of pend) {
+      if (formStopped) { formNote.set(base, "nguon LiveScore bi chan/het han muc truoc do"); continue; }
       try {
         const fx = await locateExtra(base, d.h2hExtra, d.season, (name, lg) => matcher.match(name, lg) ?? null);
         const f = fx ? await d.h2hExtra.form(fx) : null;
-        if (f) forms.set(base, f); else formNote.set(base, fx ? "trang LiveScore khong co phong do" : "khong tim ra tran o LiveScore");
+        if (f) { forms.set(base, f); if (f.home.length < 6 || f.away.length < 6) formNote.set(base, `phong do ${f.home.length}/${f.away.length} tran`); }
+        else formNote.set(base, fx ? "trang LiveScore khong co phong do" : "khong tim ra tran o LiveScore");
       } catch (e) {
         formNote.set(base, String(e));
-        if (e instanceof ProviderError && (e.kind === "auth" || e.kind === "rate")) break;    // bi chan thi dung, khong dap tiep
+        if (e instanceof ProviderError && (e.kind === "auth" || e.kind === "rate")) formStopped = true;    // bi chan thi dung goi nguon; cac tran con lai van tinh bang Elo
       }
     }
   }
@@ -251,18 +255,24 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     let sp: { home: SetPieceTeam; away: SetPieceTeam } | null = null;
     if (d.setPieces) { try { sp = await d.setPieces(hid, aid, league, ko.toISOString()); } catch { sp = null; } }
     if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
-    // CT1: 10 tran gan nhat o moi dau truong + Elo.
-    const form = forms.get(base), stats = model?.ls ?? pooled;
-    if (form && d.elo) {
+    // CT1: 10 tran gan nhat o moi dau truong + Elo, CA 8 GIAI. Thieu / duoi 6 tran van tinh (co ve gia tri tham chieu theo Elo), danh dau partial.
+    const form = forms.get(base) ?? { home: [], away: [] };
+    const stats = model?.ls ?? pooled;   // chi dung so lieu that; khong co thi de trong (D1), khong dung gia tri mac dinh
+    const statsFrom = model ? "giai" : "gop cac tran phong do";
+    if (d.elo) {
       const nation = ({ EPL: "England", LALIGA: "Spain", SERIE_A: "Italy", BUNDESLIGA: "Germany", LIGUE_1: "France" } as Partial<Record<LeagueCode, string>>)[league] ?? null;
       const he = d.elo.get(home.club_name) ?? d.elo.estimate(nation), ae = d.elo.get(away.club_name) ?? d.elo.estimate(nation);
       const got = stats ? predictFromForm(form, he, ae, d.elo, stats, ctx) : null;
-      if (got) {
+      if (!stats) why = "chua co tran phong do nao de tinh trung binh ban thang (" + why + ")";
+      // Noi dia: phong do chua du ma co du tran trong giai thi dung cac tran trong giai (nhu truoc).
+      const inLeague = got?.partial && model ? predictWithModel(model, hid, aid, d.minGames, ctx) : null;
+      if (inLeague) { pred = inLeague; payload.ct1 = { basis: "chi cac tran trong giai", why }; }
+      else if (got) {
         pred = got.pred;
-        payload.ct1 = { basis: "10 tran moi dau truong", eloAsOf: d.elo.asOf, eloHome: he, eloAway: ae, refElo: got.refElo, games: [pred.nHome, pred.nAway], eloEstimated: got.estimated };
-      } else why = !stats ? "chua du tran de tinh trung binh ban thang" : "duoi 6 tran phong do";
+        payload.ct1 = { basis: got.partial ? "phong do chua du 6 tran: co ve gia tri tham chieu theo Elo + trung binh ban thang" : "10 tran moi dau truong", partial: got.partial, statsFrom, ...(got.partial ? { why } : {}), eloAsOf: d.elo.asOf, eloHome: he, eloAway: ae, refElo: got.refElo, games: [pred.nHome, pred.nAway], eloEstimated: got.estimated };
+      }
     }
-    // Khong co phong do: 5 giai noi dia van tinh duoc tu cac tran trong giai.
+    // Khong co bang Elo: 5 giai noi dia van tinh duoc tu cac tran trong giai.
     if (!pred && model) { pred = predictWithModel(model, hid, aid, d.minGames, ctx); if (pred && d.elo) payload.ct1 = { basis: "chi cac tran trong giai", why }; }
     if (pred) {
       payload.dc_rho = DC_RHO;   // truy vet: rho Dixon-Coles da dung cho tran nay (de doi chieu khi backtest/doi rho)
