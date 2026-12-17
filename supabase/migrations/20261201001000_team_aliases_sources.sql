@@ -118,3 +118,9 @@ insert into team_aliases (alias, club_id, source) values
   ('Inter Escaldes', 'inter-club-d-escaldes', 'nguon'),
   ('Zalgiris Kaunas', 'fk-kauno-zalgiris', 'nguon')
 on conflict (alias) do nothing;
+
+-- Them 17/12/2026 (xem-ten-cho).
+insert into team_aliases (alias, club_id, source) values
+  ('F.C. København', 'fc-copenhagen', 'espn'),
+  ('Sint-Truidense', 'st-truiden', 'espn')
+on conflict do nothing;

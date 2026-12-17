@@ -206,6 +206,17 @@ async function liveScoreDay(): Promise<string> {
 }
 console.log(await liveScoreDay().catch((x) => "(ls-ngay) LOI: " + msg(x)));
 
+// 3d) Trang H2H cua livescore.com (API khong co H2H): luu JSON nhung trong trang de viet bo doc dung cau truc.
+async function liveScoreH2hPage(): Promise<string> {
+  const url = "https://www.livescore.com/en/football/europe/conference-league/ajax-vs-getafe/1883614/h2h/";
+  const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "text/html" }, signal: AbortSignal.timeout(20000) });
+  const html = await r.text();
+  const data = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
+  saveDebug(data ? "ls-h2h-page.json" : "ls-h2h-page.html", (data ?? html).slice(0, 2000000));
+  return `(ls-h2h-trang) HTTP ${r.status}, ${html.length} ky tu, ${data ? "da luu debug/ls-h2h-page.json" : "khong co __NEXT_DATA__, da luu debug/ls-h2h-page.html"}`;
+}
+console.log(await liveScoreH2hPage().catch((x) => "(ls-h2h-trang) LOI: " + msg(x)));
+
 const [rows, bdi, cupd, spi, lsh] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), probeBfFeeds(fetch, saveDebug).catch((x) => "kenh du lieu LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x)), liveScoreH2h().catch((x) => "(ls-h2h) LOI: " + msg(x))]);
 for (const r of rows) console.log(r.status === "fulfilled" ? r.value : "LOI: " + msg(r.reason));
 console.log(bdi); console.log(cupd); console.log(spi); console.log(lsh);
