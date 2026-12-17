@@ -1,13 +1,15 @@
 name: SOP Master van hanh
 # Mot file lam nhieu viec, chon o nut "Run workflow":
+#   cap-nhat-elo       : tai Elo moi tu clubelo.com vao data/clubelo.json. Tu chay thu Hai hang tuan 12:00 GMT+7.
 #   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo, xoa ban cu va xoa file zip sau khi xong
 #   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
 #   chay-gd2-gd3       : chay GD2 (quet keo: 2 lan, T-3h va T-2h) roi GD3 (doi hinh: 2 lan, T-1h va T-30p, roi len keo, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
 #   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 22:30 UTC = 05:30 GMT+7, TRUOC GD1 (23:00 UTC = 06:00 GMT+7).
 #   xem-ten-cho        : liet ke ten doi chua ghep duoc + san lenh SQL them vao team_aliases (chi doc database).
+#   mo-khoa-e17        : mo khoa vach do hieu chinh E-17 (GD3 ngung phat tin hieu cho den khi chay tac vu nay).
+#   chay-backtest      : do Brier, log-loss, ti le dung 1X2 tren 100 tran da kiem toan gan nhat (chi doc database).
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
-# Nguon du lieu: bien repo DATA_SOURCE (Settings > Secrets and variables > Actions > Variables). Mac dinh "free"; dat "apifootball" de dung lai API-Football.
 on:
   workflow_dispatch:
     inputs:
@@ -20,13 +22,18 @@ on:
           - chay-gd1
           - chay-gd2-gd3
           - chay-gd4b
+          - nap-lich-su-h2h
+          - mo-khoa-e17
+          - chay-backtest
           - kiem-tra-nguon
+          - cap-nhat-elo
           - xem-ten-cho
         default: giai-nen-zip
   schedule:
     - cron: "0 23 * * *"
     - cron: "*/15 8-22 * * *"
     - cron: "30 22 * * *"
+    - cron: "0 5 * * 1"
 
 permissions:
   contents: write
@@ -48,6 +55,10 @@ jobs:
           SRC=_unpack/app
           [ -d "$SRC" ] || SRC=_unpack
           rm -rf "$SRC/.github"
+          # Khong de ban Elo cu trong ZIP ghi de ban moi hon dang co tren repo
+          if [ -f data/clubelo.json ] && [ -f "$SRC/data/clubelo.json" ]; then
+            if [[ $(jq -r .asOf data/clubelo.json) > $(jq -r .asOf "$SRC/data/clubelo.json") ]]; then cp data/clubelo.json "$SRC/data/clubelo.json"; fi
+          fi
           # Xoa ban cu cua cac thu muc ma nguon de file thua (vd migration cu) khong con sot lai
           rm -rf src engine public scripts test supabase fixtures
           cp -a "$SRC"/. .
@@ -92,10 +103,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DC_RHO: ${{ vars.DC_RHO }}
           FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
-          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
-          DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
           BONGDAINFO: ${{ vars.BONGDAINFO }}
           BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
           BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
@@ -119,9 +129,8 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          DC_RHO: ${{ vars.DC_RHO }}
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
-          DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
           BONGDAINFO: ${{ vars.BONGDAINFO }}
           BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
           BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
@@ -145,14 +154,60 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
-          DATA_SOURCE: ${{ vars.DATA_SOURCE || 'free' }}
           BONGDAINFO: ${{ vars.BONGDAINFO }}
           BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
           BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
           BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
           BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
+
+  nap-lich-su-h2h:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-lich-su-h2h'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nap lich su doi dau tu football-data.co.uk
+        run: node --experimental-strip-types --no-warnings scripts/run-h2h-backfill.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  mo-khoa-e17:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'mo-khoa-e17'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: sop-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Mo khoa E-17
+        run: node --experimental-strip-types --no-warnings scripts/mo-khoa-e17.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  chay-backtest:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'chay-backtest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Backtest 100 tran
+        run: node --experimental-strip-types --no-warnings scripts/run-backtest.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
   kiem-tra-nguon:
     if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-nguon'
@@ -191,3 +246,24 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  cap-nhat-elo:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 5 * * 1') || (github.event_name == 'workflow_dispatch' && inputs.task == 'cap-nhat-elo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tai Elo moi (loi thi giu ban cu)
+        run: node --experimental-strip-types --no-warnings scripts/update-elo.ts
+      - name: Luu vao repo
+        run: |
+          git config user.name "sop-master-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/clubelo.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Cap nhat Elo"
+          git pull --rebase -q
+          git push
