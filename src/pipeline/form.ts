@@ -8,6 +8,9 @@ import { MIN_GAMES, combine, type MatchContext, type LeagueStats, type Predictio
 export interface FormMatch { date: string; opponent: string; gf: number; ga: number; atHome: boolean; competition: string | null }
 export interface TeamForm { home: FormMatch[]; away: FormMatch[] }
 
+/** Ty trong phong do so voi tham chieu Elo. Chon tu doi chieu 15 tran C3 ngay 17/12/2026 voi keo mo cua 1X2 (0.5-0.6 tot nhat); CHUA kiem tren ket qua that. */
+export const FORM_WEIGHT = 0.6;
+
 export interface FormPrior { avgGoals: number; teamElo: number; oppElo: number }
 
 /** Suc manh tu phong do. Du MIN_GAMES (6) tran: nhu cu. It hon (ke ca 0): VAN TINH, co ve gia tri tham chieu theo ti le n/6
@@ -21,12 +24,13 @@ export function formStrength(games: FormMatch[], refElo: number, elo: EloTable, 
     def.push(g.ga * opponentFactorByElo(refElo, opp));
   }
   const n = att.length;
-  if (n >= MIN_GAMES) return { attack: xgWeighted(att), defence: xgWeighted(def), n, estimated, partial: false };
-  if (!prior) return null;
+  if (!prior) return n >= MIN_GAMES ? { attack: xgWeighted(att), defence: xgWeighted(def), n, estimated, partial: false } : null;
   const pAtt = prior.avgGoals * opponentFactorByElo(prior.teamElo, prior.oppElo), pDef = prior.avgGoals * opponentFactorByElo(prior.oppElo, prior.teamElo);
   if (n === 0) return { attack: pAtt, defence: pDef, n, estimated, partial: true };
-  const w = n / MIN_GAMES;
-  return { attack: w * xgWeighted(att) + (1 - w) * pAtt, defence: w * xgWeighted(def) + (1 - w) * pDef, n, estimated, partial: true };
+  // Duoi 6 tran: bu phan thieu bang tham chieu Elo. Sau do MOI doi deu tron voi tham chieu (trung binh nhan) de chenh lech Elo hai doi vao thang xG.
+  const w = Math.min(1, n / MIN_GAMES);
+  const mix = (xs: number[], p: number): number => (w * xgWeighted(xs) + (1 - w) * p) ** FORM_WEIGHT * p ** (1 - FORM_WEIGHT);
+  return { attack: mix(att, pAtt), defence: mix(def, pDef), n, estimated, partial: n < MIN_GAMES };
 }
 
 /** Trung binh ban thang chu / khach tu chinh cac tran phong do (dung cho cup). Moi tran chi tinh mot lan. */
