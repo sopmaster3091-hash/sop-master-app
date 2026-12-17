@@ -94,3 +94,28 @@ test("GD1: CT5 cong SP_Edge thang vao xG baseline (kep +-0.25); CT10 ghi CCRI, >
   assert.deepEqual([hot.rep.formulas!.ccri.flagged, (hot.row.baseline_payload as { flags: string[] }).flags], [1, [CCRI_FLAG]]);
   assert.equal(a.row.composite_card_risk_index, undefined);
 });
+
+test("GD1: CT1 tinh tu 10 tran moi dau truong + Elo; doi Elo cao hon va doi thu manh hon duoc loi", async () => {
+  const { EloTable } = await import("../src/pipeline/elo.ts");
+  const elo = new EloTable({ asOf: "2026-12-17", clubs: [["ENG", "Arsenal", 2000], ["ENG", "Everton", 1600], ["ENG", "Leeds", 1700]] });
+  const games = Array.from({ length: 10 }, (_, i) => ({ date: `2026-11-${10 + i}`, opponent: "Leeds United", gf: 2, ga: 1, atHome: i % 2 === 0, competition: "England FA Cup" }));
+  const h2hExtra = { fixturesOnDate: async () => [{ providerFixtureId: "1", homeName: "Arsenal", awayName: "Everton", kickoffUtc: "2026-12-06T15:00:00.000Z" }], headToHead: async () => [], form: async () => ({ home: games, away: games }) };
+  const { row } = await run({ elo, h2hExtra });
+  const ct1 = (row.baseline_payload as { ct1: { refElo: number; games: number[] } }).ct1;
+  assert.deepEqual([ct1.refElo, ct1.games], [1800, [10, 10]]);
+  const same = await run({ elo: new EloTable({ asOf: "x", clubs: [["ENG", "Arsenal", 1800], ["ENG", "Everton", 1800], ["ENG", "Leeds", 1700]] }), h2hExtra });
+  assert.equal(row.xg_home_baseline, same.row.xg_home_baseline, "hai doi cung phong do, cung moc: lambda theo phong do, khong theo ten");
+  assert.equal(row.xg_source, "goals_based");
+});
+
+test("Elo: thieu thi uoc luong theo nuoc; doc trang xep hang va robots.txt", async () => {
+  const { EloTable } = await import("../src/pipeline/elo.ts");
+  const { parseRanking, robotsAllows } = await import("../src/pipeline/eloPage.ts");
+  const t = new EloTable({ asOf: "x", clubs: [["TUR", "Galatasaray", 1700], ["TUR", "Bodrum", 1300], ["AND", "Escaldes", 1000]] });
+  assert.deepEqual([t.estimate("Turkey Super Lig"), t.estimate("Turkey Turkish Cup"), t.estimate("Conference League League Stage")], [1300, 1200, 1000]);
+  assert.deepEqual([t.estimate("Turkey 1. Lig"), t.estimate("Turkey 2. Lig"), t.estimate("Turkey Super Lig")], [1200, 1100, 1300]);
+  const html = '<tr><td class="l"><a href="https://clubelo.com/ESP"><img></a> <small> 1 </small><a href="https://clubelo.com/Barcelona">Barcelona<span></span> </a></td><td class="r">2051</td><td class="r">+0.26</td></tr>';
+  assert.deepEqual(parseRanking(html), [["ESP", "Barcelona", 2051]]);
+  assert.equal(robotsAllows("User-agent: *\nDisallow: /", "/Ranking"), false);
+  assert.equal(robotsAllows("User-agent: GPTBot\nDisallow: /\n\nUser-agent: *\nDisallow: /api", "/Ranking"), true);
+});

@@ -116,6 +116,8 @@ test("cua so phu: H2H trong, xG co nguon, Poisson co ti so; ngon ngu doi theo lu
   assert.ok(p.includes("23%") && p.includes("Scores les plus probables") && p.includes("<b>"));
   const miss = S.modalHtml("poisson", { ...base, poisson_home_win_prob: null }, { lang: "en", tz: "UTC" });
   assert.ok(miss.includes("Data missing"));
+  assert.match(S.modalHtml("h2h", { ...base, h2h_history: [] }, { lang: "vi", tz: "UTC" }), /Chưa có lịch sử đối đầu trong vòng 3 năm/);
+  assert.doesNotMatch(S.modalHtml("h2h", { ...base, h2h_history: null }, { lang: "vi", tz: "UTC" }), /3 năm/);
   const h2h = S.modalHtml("h2h", { ...base, h2h_history: [{ date: "2025-10-01", home: "A", score: "2-1", away: "B" }, "x<y"] }, { lang: "en", tz: "UTC" });
   assert.ok(h2h.includes("2025-10-01 · A · 2-1 · B") && h2h.includes("x&lt;y"));
 });

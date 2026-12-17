@@ -165,28 +165,16 @@ async function sportApi(): Promise<string> {
   return out.join("\n");
 }
 
-// 3b) Tim endpoint H2H cua LiveScore (trang livescore.com co tab H2H day du 5 tran). Thu vai duong dan ung vien cho cac tran hom nay; cai nao tra 200 thi luu vao debug/ de doc cau truc.
+// 3b) H2H tu trang web LiveScore: chay dung bo doc cua GD1 cho 3 tran.
 async function liveScoreH2h(): Promise<string> {
   await Promise.allSettled(tasks);
   const seen = new Set<string>(), pick = allFx.filter((f) => !seen.has(f.providerFixtureId) && !!seen.add(f.providerFixtureId)).slice(0, 3);
-  const out = [`(ls-h2h) thu endpoint H2H LiveScore cho ${pick.length} tran: ${pick.map((f) => `${f.homeName}-${f.awayName} [${f.providerFixtureId}]`).join(" ; ")}`];
-  const cands = ["h2h/soccer", "head-2-head/soccer", "head-to-head/soccer", "headtohead/soccer", "h2h", "scoreboard/soccer", "incidents/soccer"];
+  const out: string[] = [];
   for (const f of pick) {
-    for (const c of cands) {
-      const path = `/${c}/${f.providerFixtureId}?locale=en`;
-      try {
-        const r = await ls.probe(path);
-        let keys = "", n = "";
-        try { const j = JSON.parse(r.text) as Record<string, unknown>; keys = Object.keys(j).slice(0, 12).join(","); n = /h2h|head/i.test(r.text) ? " [co chu h2h/head trong noi dung]" : ""; saveDebug(`ls-${c.replace(/\//g, "_")}-${f.providerFixtureId}.json`, r.text); } catch { keys = r.text.slice(0, 80).replace(/\s+/g, " "); }
-        out.push(`(ls-h2h) ${path} -> HTTP ${r.status}, ${r.text.length} bytes${r.status === 200 ? `, khoa: ${keys}${n}` : ""}`);
-      } catch (x) { out.push(`(ls-h2h) ${path} -> LOI ${msg(x)}`); }
-    }
+    try { const got = await ls.headToHead(f, 5); out.push(`(ls-h2h) ${f.homeName}-${f.awayName}: ${got === null ? "trang khong co khoi H2H" : `${got.length} tran ${JSON.stringify(got)}`}`); }
+    catch (x) { out.push(`(ls-h2h) ${f.homeName}-${f.awayName}: LOI ${msg(x)}`); }
   }
-  for (const f of pick) {
-    try { const got = await ls.headToHead(f, 5); out.push(`(ls-h2h) KET QUA CUOI ${f.homeName}-${f.awayName}: ${got === null ? "khong co duong dan nao dung" : `${got.length}/5 tran ${JSON.stringify(got.slice(0, 2))}`}`); }
-    catch (x) { out.push(`(ls-h2h) KET QUA CUOI ${f.homeName}-${f.awayName}: LOI ${msg(x)}`); }
-  }
-  return out.join("\n");
+  return out.join("\n") || "(ls-h2h) khong co tran de thu";
 }
 
 // 3c) Lich ngay tho cua LiveScore: luu vao debug/ va in ten that cua cac giai cup de doi chieu.
@@ -205,17 +193,6 @@ async function liveScoreDay(): Promise<string> {
   return out.join("\n");
 }
 console.log(await liveScoreDay().catch((x) => "(ls-ngay) LOI: " + msg(x)));
-
-// 3d) Trang H2H cua livescore.com (API khong co H2H): luu JSON nhung trong trang de viet bo doc dung cau truc.
-async function liveScoreH2hPage(): Promise<string> {
-  const url = "https://www.livescore.com/en/football/europe/conference-league/ajax-vs-getafe/1883614/h2h/";
-  const r = await fetch(url, { headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36", accept: "text/html" }, signal: AbortSignal.timeout(20000) });
-  const html = await r.text();
-  const data = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
-  saveDebug(data ? "ls-h2h-page.json" : "ls-h2h-page.html", (data ?? html).slice(0, 2000000));
-  return `(ls-h2h-trang) HTTP ${r.status}, ${html.length} ky tu, ${data ? "da luu debug/ls-h2h-page.json" : "khong co __NEXT_DATA__, da luu debug/ls-h2h-page.html"}`;
-}
-console.log(await liveScoreH2hPage().catch((x) => "(ls-h2h-trang) LOI: " + msg(x)));
 
 const [rows, bdi, cupd, spi, lsh] = await Promise.all([Promise.allSettled(tasks), bongdaInfo().catch((x) => "BongdaInfo LOI: " + msg(x)), probeBfFeeds(fetch, saveDebug).catch((x) => "kenh du lieu LOI: " + msg(x)), sportApi().catch((x) => "SportAPI LOI: " + msg(x)), liveScoreH2h().catch((x) => "(ls-h2h) LOI: " + msg(x))]);
 for (const r of rows) console.log(r.status === "fulfilled" ? r.value : "LOI: " + msg(r.reason));

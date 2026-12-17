@@ -96,7 +96,11 @@ export function predictWithModel(model: LeagueModel, homeId: string, awayId: str
   const { ls, games, avgs } = model;
   const h = teamStrength(homeId, games, avgs, ls.avgGoals, minGames);
   const a = teamStrength(awayId, games, avgs, ls.avgGoals, minGames);
-  if (!h || !a) return null;
+  return h && a ? combine(h, a, ls, ctx) : null;
+}
+
+/** CT1+CT2 -> lambda, ap CT3 (H2H) va CT5 (SP_Edge), roi Poisson Dixon-Coles. */
+export function combine(h: { attack: number; defence: number; n: number }, a: { attack: number; defence: number; n: number }, ls: LeagueStats, ctx?: MatchContext): Prediction {
   const ha = Math.sqrt(homeAdvantage(ls.homeAvg, ls.awayAvg));
   const fh = ctx?.h2h?.home ?? 1, fa = ctx?.h2h?.away ?? 1;
   const sp = ctx?.spEdge != null ? spAdjust(ctx.spEdge) : { home: 0, away: 0 };

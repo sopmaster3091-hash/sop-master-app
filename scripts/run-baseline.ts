@@ -1,5 +1,7 @@
 // Chay GD1 ngoai Worker (GitHub Actions hoac may cua ban): cung ma voi Worker, khong bi gioi han 10 ms CPU.
 // Bien moi truong: SUPABASE_URL, SUPABASE_SERVICE_KEY, FOOTBALL_DATA_TOKEN, LEAGUES, SEASON.
+import { readFileSync } from "node:fs";
+import { EloTable } from "../src/pipeline/elo.ts";
 import { SupabaseRepo } from "../src/repo.ts";
 import { buildProviders } from "../src/pipeline/providers.ts";
 import { parseCupIds, runBaseline } from "../src/pipeline/baseline.ts";
@@ -21,9 +23,10 @@ const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 // Ke mo cua (1X2, chap, tai/xiu) cho the tran GD1: nguon free (ESPN) hoac API-Football neu co khoa. Lich su doi dau tu SportAPI neu co SPORTAPI_KEY, LiveScore bo sung.
 const odds = liveSource(e) ?? undefined;
 const h2h = h2hSource(e);
+const elo = new EloTable(JSON.parse(readFileSync(new URL("../data/clubelo.json", import.meta.url), "utf8")));
 const h2hExtra = h2hSupplement();   // LiveScore bo sung H2H
 const extraSchedule = bongdaFeed(e) ?? undefined;   // BONGDAINFO=1: them lich/kèo tu BongdaInfo
-const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
+const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, elo, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
 // "khong phu C2/C3" chi la ghi chu (nguon theo mua khong co giai do, nguon theo ngay bu), khong phai loi.
 const errors = report.providerFailures.filter((x) => !x.includes(": khong phu "));

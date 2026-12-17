@@ -75,6 +75,7 @@
     tzAuto: L("My device", "Mon appareil", "Mi dispositivo", "Mein Gerät", "Il mio dispositivo", "Theo thiết bị"),
     close: L("Close", "Fermer", "Cerrar", "Schließen", "Chiudi", "Đóng"),
     h2hTitle: L("Head-to-head", "Confrontations directes", "Enfrentamientos directos", "Direkter Vergleich", "Scontri diretti", "Lịch sử đối đầu"),
+    h2hNone3y: L("No head-to-head meetings in the last 3 years.", "Aucune confrontation au cours des 3 dernières années.", "Sin enfrentamientos directos en los últimos 3 años.", "Keine direkten Duelle in den letzten 3 Jahren.", "Nessun precedente negli ultimi 3 anni.", "Chưa có lịch sử đối đầu trong vòng 3 năm."),
     h2hNone: L("No head-to-head data yet.", "Pas encore de données de confrontations.", "Aún no hay datos de enfrentamientos.", "Noch keine Daten zum direkten Vergleich.", "Ancora nessun dato sugli scontri diretti.", "Chưa có dữ liệu đối đầu."),
     xgTitle: L("xG baseline", "xG de base", "xG base", "xG-Basis", "xG di base", "xG nền"),
     xgHome: L("Home expected goals", "Buts attendus domicile", "Goles esperados local", "Erwartete Tore Heim", "Gol attesi casa", "Bàn thắng kỳ vọng đội nhà"),
@@ -324,7 +325,7 @@
           if (x && typeof x === "object") return "<li>" + escapeHtml([x.date, x.home, x.score, x.away].filter(Boolean).join(" · ")) + "</li>";
           return "<li>" + escapeHtml(x) + "</li>";
         }).join("") + "</ul>";
-      } else body = "<p class='muted'>" + escapeHtml(t(lang, "h2hNone")) + "</p>";
+      } else body = "<p class='muted'>" + escapeHtml(t(lang, Array.isArray(h) && h.length === 0 ? "h2hNone3y" : "h2hNone")) + "</p>";
     } else if (kind === "xg") {
       title = t(lang, "xgTitle");
       body = "<dl><dt>" + escapeHtml(t(lang, "xgHome")) + "</dt><dd>" + escapeHtml(m.xg_home_baseline == null ? "—" : m.xg_home_baseline) + "</dd>" +

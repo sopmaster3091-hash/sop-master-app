@@ -1,6 +1,8 @@
 // GD1: dong bo lich/ket qua, tinh xac suat Poisson theo ban thang, ghi baseline_scans. Moi so deu co nguon (D1).
+import type { EloTable } from "./elo.ts";
+import { formLeagueStats, predictFromForm, type TeamForm } from "./form.ts";
 import { checkPriorAudit } from "./priorAudit.ts";
-import { fillH2H } from "./h2h.ts";
+import { fillH2H, locateExtra } from "./h2h.ts";
 import type { H2HReport, H2HSource, H2HSupplement } from "./h2h.ts";
 import { ClubMatcher } from "../clubMatch.ts";
 import type { ClubRef } from "../clubMatch.ts";
@@ -19,7 +21,7 @@ import { openingColumns, pickOpeningOdds } from "./openingOdds.ts";
 import { fetchFixtures, flushUsage } from "./providers.ts";
 import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
-import { buildLeagueModel, predictWithModel } from "./strength.ts";
+import { buildLeagueModel, predictWithModel, type Prediction } from "./strength.ts";
 import type { LeagueModel } from "./strength.ts";
 import type { MatchContext } from "./strength.ts";
 import { scanWindowUtc, utcDateDashed } from "../time.ts";
@@ -51,6 +53,8 @@ export interface BaselineDeps {
   h2h?: H2HSource;
   /** Nhanh H2H bo sung (LiveScore). */
   h2hExtra?: H2HSupplement;
+  /** Bang Elo: co thi CT1 tinh tu 10 tran gan nhat o moi dau truong (ca 8 giai). */
+  elo?: EloTable;
   /** Nguon lich/kèo phu theo ngay UTC khong chia giai (BongdaInfo): chi dung lap cho trong khi cac nguon khac thieu tran, giai duoc suy tu CLB. */
   extraSchedule?: OddsFeed;
   /** Ma giai (leagueID) BongdaInfo -> C1/C2/C3. Chi hang co ma nam trong bang nay moi duoc lap cho trong cho cac cup; khong khai bao thi BongdaInfo KHONG lap C1/C2/C3. */
@@ -206,6 +210,22 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
   const cardRisk = d.cardRisk ?? (d.cardRiskFactory ? await d.cardRiskFactory((n, lg) => matcher.match(n, lg) ?? null).catch(() => null) : null);
   const fm = { h2h3d: { applied: 0, none: 0 }, spEdge: { applied: 0, none: 0 }, ccri: { applied: 0, flagged: 0, none: 0 } };
   const resolveAny = (name: string): string | null => matcher.match(name) ?? null;
+  // CT1: tai phong do cua moi tran truoc, vi trung binh ban thang cua cup tinh tu toan bo cac tran nay.
+  const forms = new Map<Record<string, unknown>, TeamForm>();
+  const formNote = new Map<Record<string, unknown>, string>();
+  if (d.elo && d.h2hExtra?.form) {
+    for (const { base } of pend) {
+      try {
+        const fx = await locateExtra(base, d.h2hExtra, d.season, (name, lg) => matcher.match(name, lg) ?? null);
+        const f = fx ? await d.h2hExtra.form(fx) : null;
+        if (f) forms.set(base, f); else formNote.set(base, fx ? "trang LiveScore khong co phong do" : "khong tim ra tran o LiveScore");
+      } catch (e) {
+        formNote.set(base, String(e));
+        if (e instanceof ProviderError && (e.kind === "auth" || e.kind === "rate")) break;    // bi chan thi dung, khong dap tiep
+      }
+    }
+  }
+  const pooled = formLeagueStats(pend.flatMap(({ base }) => { const f = forms.get(base); return f ? [{ team: String(base.home_team), games: f.home }, { team: String(base.away_team), games: f.away }] : []; }));
   for (const { base, row, league, label, home, away, ko } of pend) {
     const hid = row.home_club_id!, aid = row.away_club_id!;
     const payload: Record<string, unknown> = {};
@@ -219,23 +239,35 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       payload.ccri = { value: v, threshold: CCRI_THRESHOLD, flagged: hot, inputs: ci };
       if (hot) { flags.push(CCRI_FLAG); fm.ccri.flagged++; }
     } else fm.ccri.none++;
-    let pred = null;
-    if (DOMESTIC.includes(league)) {
-      if (!models.has(league)) models.set(league, buildLeagueModel(await d.repo.finishedFixtures(league, d.season)));
-      const model = models.get(league);
-      if (model) {
-        const ctx: MatchContext = {};
-        // CT3: ma tran H2H (chieu 1 CLB vs CLB, chieu 2 HLV vs HLV tai CLB hien tai; chieu 3 chua co nguon)
-        const hm = h2hContextFor(base.h2h_history as never, hid, aid, resolveAny, home.coach_since, away.coach_since);
-        if (hm) { ctx.h2h = { home: hm.home, away: hm.away }; fm.h2h3d.applied++; payload.h2h3d = { netDiff: hm.netDiff, mgrCurrent: hm.mgrCurrent, impact: hm.impact, homeFactor: hm.home, awayFactor: hm.away, dims: hm.dims }; } else fm.h2h3d.none++;
-        // CT5: SP_Edge cong thang vao xG baseline, kep +-0.25 moi ben
-        let sp: { home: SetPieceTeam; away: SetPieceTeam } | null = null;
-        if (d.setPieces) { try { sp = await d.setPieces(hid, aid, league, ko.toISOString()); } catch { sp = null; } }
-        if (sp) { ctx.spEdge = spEdge(sp.home, sp.away); fm.spEdge.applied++; } else fm.spEdge.none++;
-        pred = predictWithModel(model, hid, aid, d.minGames, ctx);
-        if (pred) payload.dc_rho = DC_RHO;   // truy vet: rho Dixon-Coles da dung cho tran nay (de doi chieu khi backtest/doi rho)
-        if (pred && sp) payload.spEdge = { edge: ctx.spEdge, homeAdj: pred.adj?.spHome, awayAdj: pred.adj?.spAway };
-      }
+    let pred: Prediction | null = null;
+    let why = formNote.get(base) ?? "chua du so tran de tinh";
+    if (DOMESTIC.includes(league) && !models.has(league)) models.set(league, buildLeagueModel(await d.repo.finishedFixtures(league, d.season)));
+    const model = DOMESTIC.includes(league) ? models.get(league) ?? null : null;
+    const ctx: MatchContext = {};
+    // CT3: ma tran H2H (chieu 1 CLB vs CLB, chieu 2 HLV vs HLV tai CLB hien tai; chieu 3 chua co nguon)
+    const hm = h2hContextFor(base.h2h_history as never, hid, aid, resolveAny, home.coach_since, away.coach_since);
+    if (hm) ctx.h2h = { home: hm.home, away: hm.away };
+    // CT5: SP_Edge cong thang vao xG baseline, kep +-0.25 moi ben
+    let sp: { home: SetPieceTeam; away: SetPieceTeam } | null = null;
+    if (d.setPieces) { try { sp = await d.setPieces(hid, aid, league, ko.toISOString()); } catch { sp = null; } }
+    if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
+    // CT1: 10 tran gan nhat o moi dau truong + Elo.
+    const form = forms.get(base), stats = model?.ls ?? pooled;
+    if (form && d.elo) {
+      const nation = ({ EPL: "England", LALIGA: "Spain", SERIE_A: "Italy", BUNDESLIGA: "Germany", LIGUE_1: "France" } as Partial<Record<LeagueCode, string>>)[league] ?? null;
+      const he = d.elo.get(home.club_name) ?? d.elo.estimate(nation), ae = d.elo.get(away.club_name) ?? d.elo.estimate(nation);
+      const got = stats ? predictFromForm(form, he, ae, d.elo, stats, ctx) : null;
+      if (got) {
+        pred = got.pred;
+        payload.ct1 = { basis: "10 tran moi dau truong", eloAsOf: d.elo.asOf, eloHome: he, eloAway: ae, refElo: got.refElo, games: [pred.nHome, pred.nAway], eloEstimated: got.estimated };
+      } else why = !stats ? "chua du tran de tinh trung binh ban thang" : "duoi 6 tran phong do";
+    }
+    // Khong co phong do: 5 giai noi dia van tinh duoc tu cac tran trong giai.
+    if (!pred && model) { pred = predictWithModel(model, hid, aid, d.minGames, ctx); if (pred && d.elo) payload.ct1 = { basis: "chi cac tran trong giai", why }; }
+    if (pred) {
+      payload.dc_rho = DC_RHO;   // truy vet: rho Dixon-Coles da dung cho tran nay (de doi chieu khi backtest/doi rho)
+      if (hm) { fm.h2h3d.applied++; payload.h2h3d = { netDiff: hm.netDiff, mgrCurrent: hm.mgrCurrent, impact: hm.impact, homeFactor: hm.home, awayFactor: hm.away, dims: hm.dims }; } else fm.h2h3d.none++;
+      if (sp) { fm.spEdge.applied++; payload.spEdge = { edge: ctx.spEdge, homeAdj: pred.adj?.spHome, awayAdj: pred.adj?.spAway }; } else fm.spEdge.none++;
     }
     if (pred) {
       Object.assign(base, {
@@ -245,9 +277,9 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       });
       report.withProbabilities++;
     } else {
-      // C1/C2/C3 can Elo hoac xG de so sanh khac giai; thieu du so tran thi cung de trong. Khong dien so thay the (D1).
+      // Thieu du lieu thi de trong, khong dien so thay the (D1).
       Object.assign(base, { xg_source: null, data_status: MISSING });
-      report.skipped.push({ fixture: label, reason: DOMESTIC.includes(league) ? "chua du so tran de tinh" : "giai cup can Elo/xG (buoc sau)" });
+      report.skipped.push({ fixture: label, reason: why });
     }
     if (flags.length) payload.flags = flags;
     if (Object.keys(payload).length) base.baseline_payload = payload;

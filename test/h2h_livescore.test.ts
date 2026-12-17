@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fillH2H } from "../src/pipeline/h2h.ts";
 import { addResults } from "../src/pipeline/results.ts";
-import { leagueOfStage, normalizeDay, normalizeH2H } from "../src/providers/liveScore.ts";
+import { leagueOfStage, h2hPageUrl, normalizeDay, parseH2HPage } from "../src/providers/liveScore.ts";
 import { ProviderError } from "../src/providers/types.ts";
 import { MemoryRepo } from "./helpers.ts";
 
@@ -26,9 +26,12 @@ test("H2H: SportAPI loi hoac khong co khoa thi van lay tu LiveScore", async () =
     assert.equal((r.h2h_history as unknown[]).length, 2);
   }
 });
-test("LiveScore H2H: chi nhan tran da xong giua dung hai doi", () => {
-  const ev = (a: string, b: string, eps = "FT") => ({ Eid: "9", Eps: eps, Esd: 20260301150000, T1: [{ Nm: a }], T2: [{ Nm: b }], Tr1: "1", Tr2: "0" });
-  assert.equal(normalizeH2H({ x: [ev("Rennes", "Lyon"), ev("AS Monaco", "Rennes"), ev("Rennes", "AS Monaco", "NS")] }, "Rennes", "AS Monaco", "1").length, 1);
+test("LiveScore H2H: doc trang web, chi nhan tran da xong giua dung hai doi", () => {
+  const ev = (homeName: string, awayName: string, statusCode = "FT") => ({ statusCode, startDateTimeString: "20220915164500", homeName, awayName, homeScore: "2", awayScore: "1", stage: { isCup: true, countryName: "Europa League 22/23" } });
+  const html = `<script id="__NEXT_DATA__" type="application/json">${JSON.stringify({ props: { pageProps: { initialEventData: { event: { headToHead: { h2h: [{ events: [ev("Rennes", "AS Monaco"), ev("Rennes", "Lyon"), ev("AS Monaco", "Rennes", "NS")] }] } } } } } })}</script>`;
+  assert.deepEqual(parseH2HPage(html, "Rennes", "AS Monaco"), [{ date: "2022-09-15", home: "Rennes", away: "AS Monaco", score: "2-1", competition: "Europa League 22/23" }]);
+  assert.equal(parseH2HPage("<html></html>", "Rennes", "AS Monaco"), null);
+  assert.equal(h2hPageUrl({ leagueCode: "C3", homeName: "FK Crvena Zvezda", awayName: "Trabzonspor", providerFixtureId: "1883630" } as never), "https://www.livescore.com/en/football/europe/conference-league/fk-crvena-zvezda-vs-trabzonspor/1883630/h2h/");
 });
 test("BXH: cong tran moi len bang da luu (ghi chong), khong tinh lai tran da co", () => {
   const saved = ["a", "b"].map((team_id, i) => ({ team_id, position: i + 1, played: 6, points: 10 - i, goal_diff: 0, updated_at: "2026-12-14T00:00:00Z" }));

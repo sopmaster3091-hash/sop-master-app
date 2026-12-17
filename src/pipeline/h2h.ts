@@ -1,6 +1,7 @@
 // H2H theo cap CLB: lan dau gap cap do thi lay 5 tran tu SportAPI (LiveScore bo sung neu thieu) roi luu vao bang h2h_pairs; tu do ve sau GD1 chi doc CSDL, khong goi nguon nua.
 // GD4b cong them ket qua moi khi tran ket thuc. Moi tran trong lich su ghi ro DOI NHA / DOI KHACH cua chinh tran do (home, away), nen cung mot cap
 // nhung dao san van hien dung ai da choi san nha. Thieu thi de trong, khong dien thay (D1).
+import type { TeamForm } from "./form.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { H2HItem, LeagueCode, NormFixture } from "../providers/types.ts";
 import { sameFixture } from "../providers/nameMatch.ts";
@@ -26,6 +27,19 @@ export interface H2HSupplement {
   fixturesOnDate(league: LeagueCode, season: string, dateUtc: string): Promise<NormFixture[]>;
   /** null = khong co duong dan H2H nao dung. */
   headToHead(fx: NormFixture, last?: number): Promise<H2HItem[] | null>;
+  /** 10 tran gan nhat cua hai doi (CT1). */
+  form?(fx: NormFixture): Promise<TeamForm | null>;
+}
+
+/** Tim dung tran o nguon bo sung (theo ma CLB, hoac ten + gio da). null = khong tim ra duy nhat mot tran. */
+export async function locateExtra(row: Record<string, unknown>, extra: H2HSupplement, season: string, resolveClub?: ClubResolver): Promise<NormFixture | null> {
+  const ko = String(row.kickoff_time_gmt7), league = row.league_code as LeagueCode;
+  const list = await extra.fixturesOnDate(league, season, new Date(ko).toISOString().slice(0, 10));
+  const [hc, ac] = clubIdsOf(String(row.match_id));
+  const near = (f: NormFixture) => Math.abs(Date.parse(f.kickoffUtc) - Date.parse(ko)) <= 3 * 3600000;
+  let hits = resolveClub ? list.filter((f) => near(f) && resolveClub(f.homeName, league) === hc && resolveClub(f.awayName, league) === ac) : [];
+  if (hits.length === 0) hits = list.filter((f) => sameFixture(f, { homeName: String(row.home_team), awayName: String(row.away_team), kickoffUtc: ko }));
+  return hits.length === 1 ? hits[0] : null;
 }
 /** Ten CLB (cua nguon) -> ma CLB trong CSDL; null neu khong nhan ra. */
 export type ClubResolver = (name: string, league: LeagueCode) => string | null;
@@ -83,12 +97,8 @@ export async function fillH2H(rows: Record<string, unknown>[], src: H2HSource | 
 
     if (extra && !asked.ls && !extraStopped && items.length < H2H_KEEP) {
       try {
-        const list = await extra.fixturesOnDate(league, season, day);
-        const [hc, ac] = clubIdsOf(String(row.match_id));
-        const near = (f: NormFixture) => Math.abs(Date.parse(f.kickoffUtc) - Date.parse(ko)) <= 3 * 3600000;
-        let hits = resolveClub ? list.filter((f) => near(f) && resolveClub(f.homeName, league) === hc && resolveClub(f.awayName, league) === ac) : [];
-        if (hits.length === 0) hits = list.filter((f) => sameFixture(f, target));
-        const got = hits.length === 1 ? await extra.headToHead(hits[0], H2H_KEEP) : null;
+        const fx = await locateExtra(row, extra, season, resolveClub);
+        const got = fx ? await extra.headToHead(fx, H2H_KEEP) : null;
         if (got) {
           items = recentH2H(mergeH2H(items, got));      // SportAPI thang khi trung tran
           asked.ls = true; called = true; rep.fromApi++;
@@ -101,7 +111,8 @@ export async function fillH2H(rows: Record<string, unknown>[], src: H2HSource | 
     }
 
     if (!called && fresh) rep.fromDb++;
-    if (items.length) { row.h2h_history = items; rep.filled++; } else rep.missing++;
+    // [] = da hoi nguon va khong co tran nao trong 3 nam; bo trong (null) = chua lay duoc du lieu. Giao dien ghi chu khac nhau.
+    if (items.length) { row.h2h_history = items; rep.filled++; } else { rep.missing++; if (asked.api || asked.ls) row.h2h_history = []; }
   }
   return rep;
 }

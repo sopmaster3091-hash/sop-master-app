@@ -4,6 +4,7 @@
 import type { FixtureDetail, FixtureStatus, H2HItem, LeagueCode, LineupSide, NormFixture, PlayerLine, QuotaState } from "./types.ts";
 import { ProviderError } from "./types.ts";
 import { canonPlayerId } from "./playerKey.ts";
+import type { FormMatch, TeamForm } from "../pipeline/form.ts";
 import { sameClub, sameFixture } from "./nameMatch.ts";
 
 export const LS_BASE = "https://prod-cdn-public-api.livescore.com/v1/api/app";
@@ -132,33 +133,53 @@ const HEADERS: Record<string, string> = {
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 
 // ---- lich su doi dau (H2H) ----
-/** Duong dan thu theo thu tu; cai nao tra du lieu thi nho lai cho ca lan chay. CHUA kiem chung voi may chu that: chay "kiem-tra-nguon" de xac nhan. */
-export const H2H_PATHS = ["head-2-head", "h2h", "head-to-head", "headtohead"];
+// API cua LiveScore khong co H2H (moi duong dan deu 404). Du lieu nam trong trang web: __NEXT_DATA__ -> ...event.headToHead.h2h[].events[].
+export const LS_WEB = "https://www.livescore.com/en/football";
+const WEB_PATH: Record<LeagueCode, string> = {
+  EPL: "england/premier-league", LALIGA: "spain/laliga", SERIE_A: "italy/serie-a", BUNDESLIGA: "germany/bundesliga", LIGUE_1: "france/ligue-1",
+  C1: "europe/champions-league", C2: "europe/europa-league", C3: "europe/conference-league",
+};
+const slug = (n: string): string => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+export const h2hPageUrl = (fx: NormFixture): string => `${LS_WEB}/${WEB_PATH[fx.leagueCode as LeagueCode]}/${slug(fx.homeName)}-vs-${slug(fx.awayName)}/${fx.providerFixtureId}/h2h/`;
 
-/** Doc moi su kien co dang {T1[], T2[], Esd, Tr1, Tr2, Eps} o bat ky cho nao trong JSON (cung kieu su kien voi lich ngay), giu lai tran DA XONG giua dung hai doi
- *  nay (hai chieu san), bo chinh tran dang xem, moi nhat truoc, bo trung theo ngay, toi da `last`. Khong doan: thieu ti so hoac sai doi thi bo qua. */
-export function normalizeH2H(json: unknown, homeName: string, awayName: string, selfId: string, last = 5): H2HItem[] {
-  const found: H2HItem[] = [];
-  const walk = (node: unknown, stage: string | null, depth: number): void => {
-    if (!node || typeof node !== "object" || depth > 10) return;
-    if (Array.isArray(node)) { for (const x of node) walk(x, stage, depth + 1); return; }
-    const o = node as Record<string, unknown>;
-    if (Array.isArray(o.T1) && Array.isArray(o.T2) && o.Esd !== undefined) {
-      const t1 = (o.T1[0] as RawTeam | undefined)?.Nm, t2 = (o.T2[0] as RawTeam | undefined)?.Nm;
-      const iso = esdToUtcIso(o.Esd, 0), g1 = goal(o.Tr1), g2 = goal(o.Tr2);
-      if (!t1 || !t2 || !iso || g1 === null || g2 === null) return;
-      if (String(o.Eid ?? "") === selfId || statusOf(o.Eps) !== "FT") return;
-      const straight = sameClub(t1, homeName) && sameClub(t2, awayName), flipped = sameClub(t1, awayName) && sameClub(t2, homeName);
-      if (!straight && !flipped) return;      // loai danh sach phong do cua tung doi neu JSON co kem
-      found.push({ date: iso.slice(0, 10), home: t1, away: t2, score: `${g1}-${g2}`, competition: stage });
-      return;
-    }
-    const st = typeof o.Snm === "string" ? o.Snm : stage;
-    for (const v of Object.values(o)) walk(v, st, depth + 1);
-  };
-  walk(json, null, 0);
-  const seen = new Set<string>();
-  return found.sort((a, b) => b.date.localeCompare(a.date)).filter((x) => !seen.has(x.date) && !!seen.add(x.date)).slice(0, last);
+interface PageEvent { statusCode?: string; startDateTimeString?: string; homeName?: string; awayName?: string; homeScore?: string; awayScore?: string; stage?: { stageName?: string; countryName?: string; isCup?: boolean } }
+
+interface PageGroup { stage?: { stageName?: string; countryName?: string }; events?: PageEvent[] }
+function pageBlock(html: string): { h2h?: PageGroup[]; home?: PageGroup[]; away?: PageGroup[] } | null {
+  const raw = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
+  if (!raw) return null;
+  try { return JSON.parse(raw)?.props?.pageProps?.initialEventData?.event?.headToHead ?? null; } catch { return null; }
+}
+
+/** Cac tran gan nhat cua tung doi (moi dau truong, bo giao huu), chi tran da xong truoc gio bong lan cua tran sap da. */
+export function parseFormPage(html: string, homeName: string, awayName: string, kickoffUtc: string): TeamForm | null {
+  const block = pageBlock(html);
+  if (!block || !Array.isArray(block.home) || !Array.isArray(block.away)) return null;
+  const side = (groups: PageGroup[], team: string): FormMatch[] => groups.flatMap((g) => g.events ?? []).flatMap((e) => {
+    const iso = esdToUtcIso(e.startDateTimeString, 0), g1 = goal(e.homeScore), g2 = goal(e.awayScore), h = e.homeName, a = e.awayName;
+    const comp = [e.stage?.countryName, e.stage?.stageName].filter(Boolean).join(" ");
+    if (!h || !a || !iso || iso >= kickoffUtc || g1 === null || g2 === null || statusOf(e.statusCode) !== "FT" || /friendl/i.test(comp)) return [];
+    const atHome = sameClub(h, team);
+    if (!atHome && !sameClub(a, team)) return [];
+    return [{ date: iso.slice(0, 10), opponent: atHome ? a : h, gf: atHome ? g1 : g2, ga: atHome ? g2 : g1, atHome, competition: comp || null }];
+  });
+  return { home: side(block.home, homeName), away: side(block.away, awayName) };
+}
+
+/** null = trang khong co khoi H2H (doi bo cuc / bi chan). Chi nhan tran DA XONG giua dung hai doi, moi nhat truoc. */
+export function parseH2HPage(html: string, homeName: string, awayName: string, last = 5): H2HItem[] | null {
+  const groups = pageBlock(html)?.h2h;
+  if (!Array.isArray(groups)) return null;
+  const out: H2HItem[] = [];
+  for (const e of groups.flatMap((g) => g.events ?? [])) {
+    const iso = esdToUtcIso(e.startDateTimeString, 0), g1 = goal(e.homeScore), g2 = goal(e.awayScore), h = e.homeName, a = e.awayName;
+    if (!h || !a || !iso || g1 === null || g2 === null || statusOf(e.statusCode) !== "FT") continue;
+    if (!(sameClub(h, homeName) && sameClub(a, awayName)) && !(sameClub(h, awayName) && sameClub(a, homeName))) continue;
+    const st = e.stage;
+    out.push({ date: iso.slice(0, 10), home: h, away: a, score: `${g1}-${g2}`, competition: (st?.isCup ? st.countryName : st?.stageName) ?? null });
+  }
+  return out.sort((x, y) => y.date.localeCompare(x.date)).slice(0, last);
 }
 
 export class LiveScore {
@@ -254,17 +275,36 @@ export class LiveScore {
     return out;
   }
 
-  private h2hPath: string | null = null;
-  /** H2H cua mot tran: null neu khong duong dan nao ton tai (endpoint chua dung), mang rong neu co phan hoi nhung khong co tran nao hop le. */
-  async headToHead(fx: NormFixture, last = 5): Promise<H2HItem[] | null> {
-    for (const p of this.h2hPath ? [this.h2hPath] : H2H_PATHS) {
-      let j: unknown | null;
-      try { j = await this.get(`/${p}/soccer/${fx.providerFixtureId}?locale=en`); }
-      catch (e) { if (e instanceof ProviderError && e.kind === "http") continue; throw e; }   // 400/loi la duong dan sai -> thu cai tiep
-      if (j === null) continue;
-      this.h2hPath = p;
-      return normalizeH2H(j, fx.homeName, fx.awayName, fx.providerFixtureId, last);
+  private pages = new Map<string, Promise<string | null>>();
+  /** Trang H2H cua mot tran (gom ca phong do hai doi); tai mot lan, dung chung cho H2H va CT1. */
+  private page(fx: NormFixture): Promise<string | null> {
+    let p = this.pages.get(fx.providerFixtureId);
+    if (!p) {
+      p = this.loadPage(fx);
+      this.pages.set(fx.providerFixtureId, p);
+      p.catch(() => this.pages.delete(fx.providerFixtureId));
     }
-    return null;
+    return p;
+  }
+  private async loadPage(fx: NormFixture): Promise<string | null> {
+    this.state.used += 1;
+    let status: number, html: string;
+    try {
+      const r = await this.fetchImpl(h2hPageUrl(fx), { headers: { ...HEADERS, accept: "text/html", "user-agent": BROWSER_UA }, signal: AbortSignal.timeout(20000) });
+      status = r.status; html = status === 200 ? await r.text() : "";
+    } catch (e) { throw new ProviderError("livescore", "http", String(e)); }
+    if (status === 404) return null;
+    if (status === 403 || status === 429) throw new ProviderError("livescore", status === 403 ? "auth" : "rate", `trang H2H ${status}`);
+    if (status !== 200) throw new ProviderError("livescore", "http", `trang H2H ${status}`);
+    return html;
+  }
+  /** null = khong co trang / trang khong co khoi H2H; mang rong = co khoi H2H nhung khong co tran hop le. */
+  async headToHead(fx: NormFixture, last = 5): Promise<H2HItem[] | null> {
+    const html = await this.page(fx);
+    return html === null ? null : parseH2HPage(html, fx.homeName, fx.awayName, last);
+  }
+  async form(fx: NormFixture): Promise<TeamForm | null> {
+    const html = await this.page(fx);
+    return html === null ? null : parseFormPage(html, fx.homeName, fx.awayName, fx.kickoffUtc);
   }
 }
