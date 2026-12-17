@@ -10,8 +10,15 @@ const robots = await get("https://clubelo.com/robots.txt");
 if (robots.ok && !robotsAllows(await robots.text(), "/Ranking")) throw new Error("robots.txt cua clubelo.com khong cho tu dong doc /Ranking: hay luu trang bang tay");
 const res = await get(PAGE);
 if (!res.ok) throw new Error(`clubelo.com tra ${res.status}: giu ban cu`);
-const clubs = parseRanking(await res.text());
+const html = await res.text();
+const clubs = parseRanking(html);
 const old = (JSON.parse(readFileSync(FILE, "utf8")) as { clubs: unknown[] }).clubs.length;
+if (clubs.length < old * 0.9) {
+  // In mot doan trang nhan duoc de sua bo doc cho dung bo cuc moi
+  const i = Math.max(0, html.indexOf("Arsenal") - 600);
+  console.log(`CHAN DOAN: ${res.url} | ${html.length} ky tu | ${html.split("<tr").length - 1} dong <tr | co Arsenal: ${html.includes("Arsenal")}`);
+  console.log(html.slice(i, i + 1500));
+}
 if (clubs.length < old * 0.9) throw new Error(`chi doc duoc ${clubs.length}/${old} CLB (doi bo cuc?): giu ban cu`);
 writeFileSync(FILE, JSON.stringify({ asOf: new Date().toISOString().slice(0, 10), source: PAGE, clubs }));
 console.log(`Da cap nhat Elo: ${clubs.length} CLB`);
