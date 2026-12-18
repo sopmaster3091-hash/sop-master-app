@@ -72,6 +72,7 @@ export function parseFotmobMatchXgDetails(data: any): MatchXgDetail | null {
   const SET_PIECE_SITUATIONS = new Set([
     "SetPiece",
     "Corner",
+    "FromCorner",   // CHUA kiem chung ten that cua FotMob (nghi la FromCorner): giu ca hai de khong sot phat goc. Chay kiem-tra-xg de xem tap situation that.
     "FreeKick",
     "DirectFreekick",
     "Penalty"

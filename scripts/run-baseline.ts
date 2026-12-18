@@ -10,6 +10,7 @@ import { bongdaFeed, dailyLimitOf, h2hSource, h2hSupplement, liveSource } from "
 import { DEFAULT_LEAGUES } from "../src/leagues.ts";
 import { loadCardRisk } from "../src/pipeline/cardRisk.ts";
 import { applyDcRho } from "../src/pipeline/rho.ts";
+import { makeRefereeOf } from "../src/pipeline/refereeOf.ts";
 import type { LeagueCode } from "../src/providers/types.ts";
 
 const e = process.env;
@@ -26,7 +27,7 @@ const h2h = h2hSource(e);
 const elo = new EloTable(JSON.parse(readFileSync(new URL("../data/clubelo.json", import.meta.url), "utf8")));
 const h2hExtra = h2hSupplement();   // LiveScore bo sung H2H
 const extraSchedule = bongdaFeed(e) ?? undefined;   // BONGDAINFO=1: them lich/kèo tu BongdaInfo
-const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, elo, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
+const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, elo, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, refereeOf: makeRefereeOf(h2hExtra, e.SEASON || seasonStartYearUtc(now), resolve) ?? undefined, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
 // "khong phu C2/C3" chi la ghi chu (nguon theo mua khong co giai do, nguon theo ngay bu), khong phai loi.
 const errors = report.providerFailures.filter((x) => !x.includes(": khong phu "));

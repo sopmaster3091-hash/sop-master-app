@@ -30,6 +30,8 @@ export interface XgRow { team: string; date: string; opponent: string; xg: numbe
 export interface Repo {
   /** xG 1 nam gan nhat. Tuy chon: repo gia lap khong can co. */
   loadXgHistory?(sinceDate: string): Promise<XgRow[]>;
+  /** Ghi xG tung tran (upsert theo team+match_date). Tuy chon: repo gia lap khong can co. */
+  upsertXgHistory?(rows: Record<string, unknown>[]): Promise<void>;
   loadClubs(): Promise<ClubRef[]>;
   loadAliases(): Promise<Record<string, string>>;
   upsertFixtures(rows: FixtureRow[]): Promise<void>;
@@ -158,6 +160,7 @@ export class SupabaseRepo implements Repo {
     if (!r.ok) throw new Error(`supabase upsert ${table}: ${r.status} ${await r.text()}`);
   }
   loadClubs() { return this.select<ClubRef>("clubs", { select: "club_id,club_name,competition_tags", limit: "500" }); }
+  upsertXgHistory(rows: Record<string, unknown>[]) { return this.upsert("team_xg_history", rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })), "team,match_date"); }
   async loadXgHistory(sinceDate: string): Promise<XgRow[]> {
     const out: XgRow[] = [], page = 1000;   // PostgREST tra toi da 1000 dong moi lan
     const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));

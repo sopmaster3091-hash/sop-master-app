@@ -6,6 +6,7 @@ import { ProviderError } from "./types.ts";
 import { canonPlayerId } from "./playerKey.ts";
 import type { FormMatch, TeamForm } from "../pipeline/form.ts";
 import { sameClub, sameFixture } from "./nameMatch.ts";
+import { parseRefereeFromHtml } from "./refereePage.ts";
 
 export const LS_BASE = "https://prod-cdn-public-api.livescore.com/v1/api/app";
 /** Tham so mui gio trong URL lich ngay. Esd trong danh sach ngay tinh theo mui gio nay
@@ -339,6 +340,11 @@ export class LiveScore {
     if (status === 403 || status === 429) throw new ProviderError("livescore", status === 403 ? "auth" : "rate", `trang H2H ${status}`);
     if (status !== 200) throw new ProviderError("livescore", "http", `trang H2H ${status}`);
     return html;
+  }
+  /** Ten trong tai tu chinh trang da tai cho H2H/CT1 (cache theo tran, khong them request). null = chua cong bo/khong tim thay. */
+  async referee(fx: NormFixture): Promise<string | null> {
+    const html = await this.page(fx);
+    return html === null ? null : parseRefereeFromHtml(html);
   }
   /** null = khong co trang / trang khong co khoi H2H; mang rong = co khoi H2H nhung khong co tran hop le. */
   async headToHead(fx: NormFixture, last = 5): Promise<H2HItem[] | null> {

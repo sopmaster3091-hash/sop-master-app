@@ -44,7 +44,11 @@ export type RefereeOf = (homeId: string, awayId: string, league: LeagueCode, kic
 /** Ghep CardStats + ten trong tai thanh dau vao CCRI; thieu mot trong ba (trong tai, pham loi nha, pham loi khach) thi null. */
 export function cardInputsFrom(stats: CardStats, refereeName: string | null, homeId: string, awayId: string): CardInputs | null {
   if (!refereeName) return null;
-  const r = stats.referee(refereeName), h = stats.fouls(homeId), a = stats.fouls(awayId);
+  // Trang web co the dinh them ten nuoc sau ten ("T. Gerach Germany"): thu ten day du truoc, khong khop thi bot tu cuoi (toi thieu 2 tu).
+  const toks = refereeName.trim().split(/\s+/);
+  let r: RefereeAvg | null = null;
+  for (let n = toks.length; n >= Math.min(2, toks.length) && !r; n--) r = stats.referee(toks.slice(0, n).join(" "));
+  const h = stats.fouls(homeId), a = stats.fouls(awayId);
   return r && h && a ? { yellowRefAvg: r.yellow, redRefAvg: r.red, foulsHome: h.avg, foulsAway: a.avg } : null;
 }
 

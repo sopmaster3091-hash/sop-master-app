@@ -29,6 +29,8 @@ export interface H2HSupplement {
   headToHead(fx: NormFixture, last?: number): Promise<H2HItem[] | null>;
   /** 10 tran gan nhat cua hai doi (CT1). */
   form?(fx: NormFixture): Promise<TeamForm | null>;
+  /** Ten trong tai (CT10) tu trang tran da tai; null neu chua cong bo/khong tim thay. */
+  referee?(fx: NormFixture): Promise<string | null>;
 }
 
 /** Tim dung tran o nguon bo sung (theo ma CLB, hoac ten + gio da). null = khong tim ra duy nhat mot tran. */
