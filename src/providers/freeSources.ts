@@ -93,7 +93,7 @@ export class FreeSources implements FixtureProvider, OddsProvider {
   async fixtureDetails(ids: string[], opts?: { lineupsOnly?: boolean }): Promise<FixtureDetail[]> {
     const espnLineups = async (id: string): Promise<FixtureDetail["lineups"]> => {
       const f = this.ls.known(id);
-      if (!f) return null;
+      if (!f) { this.espnNote(id, "nguon chua nap lich ngay nen khong biet tran"); return null; }
       const ev = matchEvents([f], await this.espn.eventsOnUtcDate(f.leagueCode, f.kickoffUtc.slice(0, 10))).get(id);
       if (!ev) { this.espnNote(id, "khong ghep duoc tran"); return null; }
       const lu = await this.espn.lineupFor(f.leagueCode, ev.id, f.homeName, f.awayName);
@@ -102,10 +102,10 @@ export class FreeSources implements FixtureProvider, OddsProvider {
     };
     const [primary, secondary] = await Promise.all([
       this.ls.fixtureDetails(ids, opts).catch((e) => { if (e instanceof ProviderError && opts?.lineupsOnly) return [] as FixtureDetail[]; throw e; }),
-      Promise.all(ids.map((id) => espnLineups(id).catch((e) => { if (e instanceof ProviderError) return null; throw e; }))),
+      Promise.all(ids.map((id) => espnLineups(id).catch((e) => { if (e instanceof ProviderError) { this.espnNote(id, `LOI ${e.message}`); return null; } throw e; }))),
     ]);
     const byId = new Map(primary.map((d) => [d.providerFixtureId, d]));
-    for (const id of ids) this.lineupDiag.set(id, `${this.ls.lineupDiag.get(id) ?? "livescore: loi/khong tra loi"} | espn: ${this.espnDiag.get(id) ?? "loi/khong tra loi"}`);
+    for (const id of ids) this.lineupDiag.set(id, `${this.ls.lineupDiag.get(id) ?? "livescore: khong tra loi"} | espn: ${this.espnDiag.get(id) ?? "loi/khong tra loi"}`);
     const out: FixtureDetail[] = [];
     ids.forEach((id, i) => {
       const f = this.ls.known(id);

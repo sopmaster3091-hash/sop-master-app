@@ -324,8 +324,10 @@ export class LiveScore {
     const out: FixtureDetail[] = [];
     for (const id of ids) {
       const fx = this.byId.get(id);
-      if (!fx) continue;                       // khong biet ten doi -> khong ghep duoc
-      const raw = await this.get(`/lineups/soccer/${id}?locale=en`);
+      if (!fx) { this.lineupDiag.set(id, "livescore: nguon chua nap lich ngay nen khong biet tran"); continue; }   // khong biet ten doi -> khong ghep duoc
+      let raw: unknown | null;
+      try { raw = await this.get(`/lineups/soccer/${id}?locale=en`); }
+      catch (e) { if (!(e instanceof ProviderError)) throw e; this.lineupDiag.set(id, `livescore: LOI ${e.message}`); continue; }
       this.lineupDiag.set(id, `livescore: ${describeLineupRaw(raw)}`);
       out.push({ providerFixtureId: id, status: fx.status, homeName: fx.homeName, awayName: fx.awayName, goalsHome: fx.goalsHome, goalsAway: fx.goalsAway,
         lineups: raw ? normalizeLineups(raw, fx.homeName, fx.awayName) : null, events: null, players: null, xg: null, stats: null, referee: null });
