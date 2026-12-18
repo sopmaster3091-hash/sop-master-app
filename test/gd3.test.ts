@@ -43,11 +43,11 @@ test("the tran GD3: chi co trang thai va nut bam, KHONG hien du doan hay chi so 
 
 test("cua so Tang 1/Tang 2/Top 3: hien keo, gia, Coin, xac suat, edge, rui ro; thieu thi bao ro", () => {
   const t1 = G.modalHtml("t1", locked, CTX);
-  assert.ok(t1.includes("Tầng 1 · Chính") && t1.includes("Chấp · Đội khách -0.50") && t1.includes("1.96") && t1.includes("45 Coin") && t1.includes("57.0%") && t1.includes("+6.1%") && t1.includes("Vừa"));
+  assert.ok(t1.includes("Tầng 1 · Chính") && t1.includes("Chấp · Đội khách +0.50") && t1.includes("1.96") && t1.includes("45 Coin") && t1.includes("57.0%") && t1.includes("+6.1%") && t1.includes("Vừa"));
   const t2 = G.modalHtml("t2", locked, CTX);
   assert.ok(t2.includes("Tầng 2 · Dự phòng") && t2.includes("Tài/Xỉu · Under 3.00") && t2.includes("35 Coin"));
   const top = G.modalHtml("top3", { ...locked, top3_predictions_summary: JSON.stringify(locked.top3_predictions_summary) }, CTX);
-  assert.ok(top.includes("Chấp · Đội khách -0.50") && top.includes("57.0%"));
+  assert.ok(top.includes("Chấp · Đội khách +0.50") && top.includes("57.0%"));
   assert.ok(G.modalHtml("t1", base, CTX).includes("Không có kèo đủ ngưỡng"));
   assert.ok(G.modalHtml("t1", { ...locked, execution_status: "CIRCUIT_BREAKER_CANCELLED" }, CTX).includes("phanh"));
   assert.ok(G.modalHtml("top3", base, CTX).includes("Chưa có dữ liệu"));
@@ -109,4 +109,12 @@ test("an thuat toan: view cong khai, API va ma giao dien khong chua LFI/RQI/truc
   const css = readFileSync(new URL("../public/gd3.css", import.meta.url), "utf-8");
   assert.ok(css.includes(".pitch"));
   assert.ok(readdirSync(new URL("../supabase/migrations/", import.meta.url)).length > 0);
+});
+
+test("marketText: duong chap luu theo doi nha, doi khach thi dao dau (loi Lecce-Inter 19/12: Inter chap 1.5 bi hien +1.50)", () => {
+  assert.equal(G.marketText("AH_AWAY_1.5", "vi"), "Chấp · Đội khách -1.50", "khach chap 1.5 phai la -1.50");
+  assert.equal(G.marketText("AH_HOME_1.5", "vi"), "Chấp · Đội nhà +1.50", "nha duoc chap 1.5 la +1.50");
+  assert.equal(G.marketText("AH_AWAY_-0.5", "vi"), "Chấp · Đội khách +0.50", "khach duoc chap 0.5 la +0.50");
+  assert.equal(G.marketText("AH_HOME_-0.5", "vi"), "Chấp · Đội nhà -0.50");
+  assert.equal(G.marketText("AH_AWAY_0", "vi"), "Chấp · Đội khách 0.00");
 });
