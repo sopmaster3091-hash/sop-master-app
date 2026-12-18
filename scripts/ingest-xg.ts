@@ -22,7 +22,7 @@ if (args.includes("--rows")) {
 } else {
   const file = args[0] ?? new URL("../data/xg-matches.json", import.meta.url).pathname;
   const matches = JSON.parse(readFileSync(file, "utf8")) as XgMatchRef[];
-  const rep = await ingestXg(repo, matches, (id) => fetchSingleMatchDetails(id));
+  const rep = await ingestXg(repo, matches, (id, ref) => fetchSingleMatchDetails(id, ref.pageUrl));
   console.log(JSON.stringify(rep, null, 2));
   if (rep.rowsWritten === 0 && rep.requested > 0) { console.error("Khong ghi duoc dong nao (xem skipped/stoppedEarly)."); process.exit(1); }
 }

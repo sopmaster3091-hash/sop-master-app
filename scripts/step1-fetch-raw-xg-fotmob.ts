@@ -60,7 +60,7 @@ export function parseFotmobMatchXgDetails(data: any): MatchXgDetail | null {
   // Lấy tổng xG từ bảng Thống kê chung (Periods.All.stats)
   for (const group of periodStats) {
     for (const item of group?.stats ?? []) {
-      if (item?.title === "Expected goals (xG)") {
+      if (item?.key === "expected_goals" || item?.title === "Expected goals (xG)") {
         const statsArray = item?.stats ?? [];
         homeXg = parseFloat(statsArray[0]) || 0;
         awayXg = parseFloat(statsArray[1]) || 0;
@@ -106,10 +106,32 @@ export function parseFotmobMatchXgDetails(data: any): MatchXgDetail | null {
   };
 }
 
+export const FOTMOB_PAGE_HEADERS = {
+  "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+  "Accept": "text/html,application/xhtml+xml",
+  "Accept-Language": "en-US,en;q=0.9"
+};
+
+/** Trang tran FotMob (cong khai) -> pageProps (cung dang voi /api/matchDetails: general, header, content...). null neu khong doc duoc. */
+export function fotmobPageProps(html: string): any {
+  const raw = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
+  try { return raw ? JSON.parse(raw)?.props?.pageProps ?? null : null; } catch { return null; }
+}
+
 /**
- * Cào dữ liệu xG 1 trận đấu cụ thể từ FotMob API
+ * Cào xG 1 trận. API /api/matchDetails hiện trả 404/403 (log 18/12/2026) nên có pageUrl thì đọc TRANG TRẬN trước
+ * (vd "/matches/lazio-vs-frosinone/2t636u#5749794"; bỏ tiền tố ngôn ngữ để tiêu đề thống kê là tiếng Anh), lỗi mới quay về API.
  */
-export async function fetchSingleMatchDetails(matchId: string | number): Promise<MatchXgDetail | null> {
+export async function fetchSingleMatchDetails(matchId: string | number, pageUrl?: string): Promise<MatchXgDetail | null> {
+  if (pageUrl && pageUrl.startsWith("/matches/")) {
+    try {
+      const res = await fetch(`https://www.fotmob.com${pageUrl.split("#")[0]}`, { headers: FOTMOB_PAGE_HEADERS, redirect: "follow", signal: AbortSignal.timeout(20000) });
+      if (res.ok) {
+        const detail = parseFotmobMatchXgDetails(fotmobPageProps(await res.text()));
+        if (detail && (detail.homeXg > 0 || detail.awayXg > 0)) return detail;   // 0/0 = trang khong co thong ke xG -> thu API
+      } else console.warn(`⚠️ Match ${matchId}: trang FotMob HTTP ${res.status}, thử API`);
+    } catch (err) { console.warn(`⚠️ Match ${matchId}: lỗi đọc trang (${err instanceof Error ? err.message : err}), thử API`); }
+  }
   const url = `https://www.fotmob.com/api/matchDetails?matchId=${encodeURIComponent(matchId)}`;
   try {
     const res = await fetch(url, { headers: FOTMOB_STEALTH_HEADERS });
