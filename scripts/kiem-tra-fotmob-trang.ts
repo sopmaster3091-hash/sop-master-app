@@ -2,7 +2,7 @@
 // Sau khi doc trang giai, tu chon 2 tran DA XONG moi nhat (co pageUrl) va soi trang tran do: xG, tap `situation` that, ten trong tai.
 // Tham so tuy chon FOTMOB_URLS (cach nhau dau cach). Tran Lazio vs Frosinone (19/12/2026) chua da nen chua co xG.
 import { parseFotmobLeague } from "../src/pipeline/xgMatches.ts";
-import { FOTMOB_PAGE_HEADERS, fotmobPageProps, parseFotmobMatchXgDetails } from "./step1-fetch-raw-xg-fotmob.ts";
+import { FOTMOB_PAGE_HEADERS, fotmobPageProps, parseFotmobMatchCards, parseFotmobMatchXgDetails } from "./step1-fetch-raw-xg-fotmob.ts";
 
 const DEFAULT = [
   "https://www.fotmob.com/vi/matches/lazio-vs-frosinone/2t636u#5749794",
@@ -43,6 +43,8 @@ function reportMatch(props: any) {
   for (const s of shots) { const k = String(s.situation); const v = by.get(k) ?? { n: 0, xg: 0 }; v.n++; v.xg += Number(s.expectedGoals) || 0; by.set(k, v); }
   console.log("So cu sut:", shots.length, "| situation that:", JSON.stringify(Object.fromEntries([...by].map(([k, v]) => [k, { cu_sut: v.n, xg: Math.round(v.xg * 100) / 100 }]))));
   console.log("xG parse (dang dung):", JSON.stringify(parseFotmobMatchXgDetails(props)));
+  console.log("The/pham loi (parseFotmobMatchCards):", JSON.stringify(parseFotmobMatchCards(props)));
+  console.log("Muc thong ke co chu card/foul:", JSON.stringify((props?.content?.stats?.Periods?.All?.stats ?? []).flatMap((g: any) => (g?.stats ?? []).filter((it: any) => /card|foul/i.test(`${it?.key} ${it?.title}`)).map((it: any) => ({ key: it.key, title: it.title, stats: it.stats })))));
   console.log("Trong tai:", JSON.stringify(refereePaths(props?.content), null, 1));
 }
 

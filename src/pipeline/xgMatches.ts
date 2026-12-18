@@ -37,7 +37,7 @@ export function selectXgMatches(all: { league: string; m: FotmobMatch }[], resol
     if (!a) unmatched[m.away] = (unmatched[m.away] ?? 0) + 1;
     if (!h || !a || h === a) continue;
     seen.add(m.id);
-    cand.push({ matchId: m.id, date: m.date, home: h, away: a, ...(m.pageUrl ? { pageUrl: m.pageUrl } : {}) });
+    cand.push({ matchId: m.id, date: m.date, home: h, away: a, league, ...(m.pageUrl ? { pageUrl: m.pageUrl } : {}) });
   }
   const cnt = new Map<string, number>();
   const kept: XgMatchRef[] = [];

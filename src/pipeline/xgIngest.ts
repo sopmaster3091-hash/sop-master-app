@@ -3,7 +3,7 @@
 import type { XgRow } from "../repo.ts";
 
 /** Mot tran can lay xG: matchId cua nguon (FotMob), ngay da (UTC, YYYY-MM-DD), ten hai doi (phai ghep duoc voi CLB qua team_aliases). */
-export interface XgMatchRef { matchId: string | number; date: string; home: string; away: string; /** Duong dan trang tran tren FotMob (vd /matches/lazio-vs-frosinone/2t636u#5749794); co thi doc xG tu trang thay vi /api/matchDetails (API bi 404/403). */ pageUrl?: string }
+export interface XgMatchRef { matchId: string | number; date: string; home: string; away: string; /** Duong dan trang tran tren FotMob (vd /matches/lazio-vs-frosinone/2t636u#5749794); co thi doc xG tu trang thay vi /api/matchDetails (API bi 404/403). */ pageUrl?: string; /** Ma giai noi bo (EPL, SERIE_A...), de gan the phat theo giai. */ league?: string }
 /** Dang tra ve cua parseFotmobMatchXgDetails (scripts/step1-fetch-raw-xg-fotmob.ts). */
 export interface MatchXg { homeXg: number; awayXg: number; homeSpXg: number; awaySpXg: number }
 /** Dong bang team_xg_history (ten cot SQL). */

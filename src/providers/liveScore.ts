@@ -343,9 +343,12 @@ export class LiveScore {
     if (status !== 200) throw new ProviderError("livescore", "http", `${label} ${status}`);
     return html;
   }
+  /** Nguon ten trong tai khac, thu TRUOC trang lineups (LiveScore khong co khoi trong tai o trang/API nao - log 18/12/2026). */
+  refereeSource?: (fx: NormFixture) => Promise<string | null>;
   private lineupPages = new Map<string, Promise<string | null>>();
   /** Ten trong tai tu trang LINEUPS cua tran (trang H2H khong co khoi trong tai). Them 1 request moi tran, cache theo tran. null = khong co trang/chua cong bo. */
   async referee(fx: NormFixture): Promise<string | null> {
+    if (this.refereeSource) { const r = await this.refereeSource(fx); if (r) return r; }
     let p = this.lineupPages.get(fx.providerFixtureId);
     if (!p) {
       p = this.loadUrl(lineupsPageUrl(fx), "trang lineups");

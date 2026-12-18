@@ -50,7 +50,7 @@ for (const [league, id] of Object.entries(FOTMOB_LEAGUES)) {
   }
   if (!got) console.log(`${league}: KHONG lay duoc danh sach tran`);
 }
-const rep = selectXgMatches(all, (n, lg) => { const id = matcher.match(n, lg); return id ? nameOf.get(id) ?? null : null; }, `${season}-07-01`, Number(e.XG_PER_TEAM) || 12);
+const rep = selectXgMatches(all, (n, lg) => { const id = matcher.match(n, lg); return id ? nameOf.get(id) ?? null : null; }, `${season}-07-01`, Number(e.XG_PER_TEAM) || 20);
 console.log(`Chon ${rep.matches.length} tran. Ten doi khong ghep duoc (them vao team_aliases neu la CLB trong 166 CLB):`);
 console.log(JSON.stringify(Object.entries(rep.unmatched).sort((a, b) => b[1] - a[1]).slice(0, 40)));
 if (rep.matches.length === 0) { console.error("Khong co tran nao: xem log HTTP o tren."); process.exit(1); }

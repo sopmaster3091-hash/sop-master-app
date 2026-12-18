@@ -20,7 +20,7 @@ test("selectXgMatches: doi ten ve ten chuan, bo doi khong ghep, loc ngay, gioi h
   const r = selectXgMatches(all, resolve, "2026-07-01", 2);
   assert.deepEqual(r.unmatched, { "Unknown FC": 1 });
   assert.ok(!r.matches.some((m) => m.matchId === "5"), "tran truoc ngay since bi loai");
-  assert.deepEqual(r.matches.find((m) => m.matchId === "1"), { matchId: "1", date: "2026-12-01", home: "Arsenal FC", away: "Everton FC" });
+  assert.deepEqual(r.matches.find((m) => m.matchId === "1"), { matchId: "1", date: "2026-12-01", home: "Arsenal FC", away: "Everton FC", league: "EPL" });
   // perTeam = 2: Arsenal co 1,2 ; Everton 1,3 ; Chelsea 2,3 -> ca 3 tran deu con it nhat mot doi thieu => giu du
   assert.equal(r.matches.length, 3);
   const r1 = selectXgMatches(all, resolve, "2026-07-01", 1);

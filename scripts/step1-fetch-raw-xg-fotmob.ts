@@ -72,7 +72,7 @@ export function parseFotmobMatchXgDetails(data: any): MatchXgDetail | null {
   const SET_PIECE_SITUATIONS = new Set([
     "SetPiece",
     "Corner",
-    "FromCorner",   // CHUA kiem chung ten that cua FotMob (nghi la FromCorner): giu ca hai de khong sot phat goc. Chay kiem-tra-xg de xem tap situation that.
+    "FromCorner",   // ten that cua FotMob (log 18/12/2026: RegularPlay, FreeKick, FromCorner, FastBreak, SetPiece, ThrowInSetPiece); nem bien (ThrowInSetPiece) KHONG tinh theo yeu cau
     "FreeKick",
     "DirectFreekick",
     "Penalty"
@@ -106,6 +106,31 @@ export function parseFotmobMatchXgDetails(data: any): MatchXgDetail | null {
   };
 }
 
+export interface MatchCards { referee: string | null; hf: number; af: number; hy: number; ay: number; hr: number; ar: number }
+
+/**
+ * Trang tran FotMob -> ten trong tai + pham loi + the vang/do moi doi (cho CCRI). Doc: content.matchFacts.infoBox.Referee.text va
+ * content.stats.Periods.All.stats[].stats[] (key fouls / yellow_cards / red_cards, [nha, khach]). Thieu pham loi hoac the vang -> null (khong doan).
+ * Khong thay muc the do thi coi la 0 (FotMob chi liet ke the do khi co).
+ */
+export function parseFotmobMatchCards(data: any): MatchCards | null {
+  const groups: any[] = data?.content?.stats?.Periods?.All?.stats ?? [];
+  const pair = (key: string, title: RegExp): [number, number] | null => {
+    for (const g of groups) for (const it of g?.stats ?? []) {
+      if (it?.key === key || title.test(String(it?.title ?? ""))) {
+        const [a, b] = it?.stats ?? [], x = Number(a), y = Number(b);
+        if (Number.isFinite(x) && Number.isFinite(y)) return [x, y];
+      }
+    }
+    return null;
+  };
+  const fouls = pair("fouls", /^fouls/i), yellow = pair("yellow_cards", /^yellow/i), red = pair("red_cards", /^red/i);
+  if (!fouls || !yellow) return null;
+  const t = data?.content?.matchFacts?.infoBox?.Referee?.text;
+  const ref = typeof t === "string" ? t.replace(/\s+/g, " ").trim() : "";
+  return { referee: ref.length >= 3 && ref.length <= 60 ? ref : null, hf: fouls[0], af: fouls[1], hy: yellow[0], ay: yellow[1], hr: red ? red[0] : 0, ar: red ? red[1] : 0 };
+}
+
 export const FOTMOB_PAGE_HEADERS = {
   "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36",
   "Accept": "text/html,application/xhtml+xml",
@@ -122,12 +147,14 @@ export function fotmobPageProps(html: string): any {
  * Cào xG 1 trận. API /api/matchDetails hiện trả 404/403 (log 18/12/2026) nên có pageUrl thì đọc TRANG TRẬN trước
  * (vd "/matches/lazio-vs-frosinone/2t636u#5749794"; bỏ tiền tố ngôn ngữ để tiêu đề thống kê là tiếng Anh), lỗi mới quay về API.
  */
-export async function fetchSingleMatchDetails(matchId: string | number, pageUrl?: string): Promise<MatchXgDetail | null> {
+export async function fetchSingleMatchDetails(matchId: string | number, pageUrl?: string, onProps?: (props: any) => void): Promise<MatchXgDetail | null> {
   if (pageUrl && pageUrl.startsWith("/matches/")) {
     try {
       const res = await fetch(`https://www.fotmob.com${pageUrl.split("#")[0]}`, { headers: FOTMOB_PAGE_HEADERS, redirect: "follow", signal: AbortSignal.timeout(20000) });
       if (res.ok) {
-        const detail = parseFotmobMatchXgDetails(fotmobPageProps(await res.text()));
+        const props = fotmobPageProps(await res.text());
+        if (props && onProps) onProps(props);   // cho phep lay them the phat/trong tai tu cung trang, khong tai lai
+        const detail = parseFotmobMatchXgDetails(props);
         if (detail && (detail.homeXg > 0 || detail.awayXg > 0)) return detail;   // 0/0 = trang khong co thong ke xG -> thu API
       } else console.warn(`⚠️ Match ${matchId}: trang FotMob HTTP ${res.status}, thử API`);
     } catch (err) { console.warn(`⚠️ Match ${matchId}: lỗi đọc trang (${err instanceof Error ? err.message : err}), thử API`); }

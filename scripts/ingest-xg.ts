@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { SupabaseRepo } from "../src/repo.ts";
 import { ingestXg, validRows } from "../src/pipeline/xgIngest.ts";
 import type { XgMatchRef } from "../src/pipeline/xgIngest.ts";
-import { fetchSingleMatchDetails } from "./step1-fetch-raw-xg-fotmob.ts";
+import { fetchSingleMatchDetails, parseFotmobMatchCards } from "./step1-fetch-raw-xg-fotmob.ts";
 
 const e = process.env;
 if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_URL hoac SUPABASE_SERVICE_KEY");
@@ -21,8 +21,27 @@ if (args.includes("--rows")) {
   console.log(JSON.stringify({ rowsWritten: ok.length, rowsRejected: bad }, null, 2));
 } else {
   const file = args[0] ?? new URL("../data/xg-matches.json", import.meta.url).pathname;
-  const matches = JSON.parse(readFileSync(file, "utf8")) as XgMatchRef[];
-  const rep = await ingestXg(repo, matches, (id, ref) => fetchSingleMatchDetails(id, ref.pageUrl));
+  const all = JSON.parse(readFileSync(file, "utf8")) as XgMatchRef[];
+  // Chi lay tran MOI: bo tran da co trong match_card_history (da nap lan truoc, xG va the phat ghi cung luc). Dat XG_FORCE=1 de lay lai tat ca.
+  let matches = all;
+  if (!e.XG_FORCE && all.length) {
+    try {
+      const done = new Set((await repo.loadCardHistory(all.reduce((m, x) => (x.date < m ? x.date : m), all[0].date))).map((r) => r.fotmob_match_id));
+      matches = all.filter((m) => !done.has(String(m.matchId)));
+      console.log(`Danh sach ${all.length} tran: da nap truoc do ${all.length - matches.length}, can lay moi ${matches.length}.`);
+    } catch (x) { console.log(`Khong doc duoc match_card_history (${x instanceof Error ? x.message : x}) -> lay het ${all.length} tran.`); }
+  }
+  if (matches.length === 0) { console.log("Khong co tran moi can lay."); process.exit(0); }
+  // Cung mot lan tai trang tran: lay them the phat / pham loi / trong tai cho CCRI (match_card_history).
+  const cards: Record<string, unknown>[] = [];
+  const rep = await ingestXg(repo, matches, (id, ref) => fetchSingleMatchDetails(id, ref.pageUrl, (props) => {
+    const c = parseFotmobMatchCards(props);
+    if (c && ref.league) cards.push({ fotmob_match_id: String(id), league_code: ref.league, match_date: ref.date, home: ref.home, away: ref.away, ...c });
+  }));
   console.log(JSON.stringify(rep, null, 2));
+  if (cards.length && repo.upsertCardHistory) {
+    try { await repo.upsertCardHistory(cards); console.log(`CCRI: da ghi ${cards.length} tran vao match_card_history (${cards.filter((c) => c.referee).length} co trong tai)`); }
+    catch (x) { console.error(`CCRI: khong ghi duoc match_card_history (da chay nap-co-so-du-lieu de tao bang chua?): ${x instanceof Error ? x.message : x}`); }
+  } else console.log("CCRI: khong doc duoc the phat/pham loi tu trang tran nao (xem kiem-tra-xg de biet cau truc that).");
   if (rep.rowsWritten === 0 && rep.requested > 0) { console.error("Khong ghi duoc dong nao (xem skipped/stoppedEarly)."); process.exit(1); }
 }

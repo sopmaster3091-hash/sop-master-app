@@ -53,11 +53,13 @@ export function cardInputsFrom(stats: CardStats, refereeName: string | null, hom
 }
 
 /** Tai CSV mua hien tai + mua truoc (de dau mua van du mau) cho cac giai VDQG; giai nao loi thi bo qua giai do. Tra ve ham cardRisk cho runBaseline, hoac null neu khong giai nao tai duoc. */
-export async function loadCardRisk(opts: { leagues: LeagueCode[]; season: string; now: Date; fetchImpl?: typeof fetch; resolve: (name: string, league: LeagueCode) => string | null; refereeOf?: RefereeOf; log?: (s: string) => void }): Promise<CardRiskFn | null> {
+export async function loadCardRisk(opts: { leagues: LeagueCode[]; /** The/pham loi/trong tai tung tran tu FotMob (bang match_card_history). Giai nao co dong o day thi dung FotMob, khong tai CSV. */ history?: (FdMatch & { league: string })[]; season: string; now: Date; fetchImpl?: typeof fetch; resolve: (name: string, league: LeagueCode) => string | null; refereeOf?: RefereeOf; log?: (s: string) => void }): Promise<CardRiskFn | null> {
   const { leagues, season, now, resolve, refereeOf } = opts, f = opts.fetchImpl ?? fetch, log = opts.log ?? (() => {});
   if (!refereeOf) { log("CCRI: chua co nguon ten trong tai cho tran sap da, bo qua (khong tai CSV)"); return null; }
   const per = new Map<LeagueCode, CardStats>();
   for (const lg of leagues) {
+    const own = (opts.history ?? []).filter((r) => r.league === lg);
+    if (own.length) { per.set(lg, buildCardStats(own, (n) => resolve(n, lg), now)); log(`CCRI ${lg}: ${own.length} tran FotMob, ${own.filter((r) => r.referee).length} co trong tai`); continue; }
     if (!FD_CSV_CODE[lg]) continue;
     const rows: FdMatch[] = [];
     for (const s of [String(Number(season) - 1), season]) {

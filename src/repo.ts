@@ -27,7 +27,13 @@ export interface LeagueCfg { league_code: string; team_count: number | null; dir
 /** Mot dong bang team_xg_history. */
 export interface XgRow { team: string; date: string; opponent: string; xg: number; xga: number; spXg: number | null; spXga: number | null }
 
+/** Mot dong bang match_card_history (the/pham loi/trong tai tung tran, nguon FotMob). Cung dang voi FdMatch cua football-data. */
+export interface CardRow { fotmob_match_id?: string; league: string; date: string; home: string; away: string; referee: string | null; hf: number | null; af: number | null; hy: number | null; ay: number | null; hr: number | null; ar: number | null }
+
 export interface Repo {
+  /** The/pham loi/trong tai tung tran cho CCRI. Tuy chon: repo gia lap khong can co. */
+  loadCardHistory?(sinceDate: string): Promise<CardRow[]>;
+  upsertCardHistory?(rows: Record<string, unknown>[]): Promise<void>;
   /** xG 1 nam gan nhat. Tuy chon: repo gia lap khong can co. */
   loadXgHistory?(sinceDate: string): Promise<XgRow[]>;
   /** Ghi xG tung tran (upsert theo team+match_date). Tuy chon: repo gia lap khong can co. */
@@ -160,6 +166,16 @@ export class SupabaseRepo implements Repo {
     if (!r.ok) throw new Error(`supabase upsert ${table}: ${r.status} ${await r.text()}`);
   }
   loadClubs() { return this.select<ClubRef>("clubs", { select: "club_id,club_name,competition_tags", limit: "500" }); }
+  upsertCardHistory(rows: Record<string, unknown>[]) { return this.upsert("match_card_history", rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })), "fotmob_match_id"); }
+  async loadCardHistory(sinceDate: string): Promise<CardRow[]> {
+    const out: CardRow[] = [], page = 1000;
+    const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+    for (let offset = 0; ; offset += page) {
+      const rows = await this.select<Record<string, unknown>>("match_card_history", { select: "fotmob_match_id,league_code,match_date,home,away,referee,hf,af,hy,ay,hr,ar", match_date: `gte.${sinceDate}`, order: "match_date.desc,fotmob_match_id.asc", limit: String(page), offset: String(offset) });
+      for (const r of rows) out.push({ fotmob_match_id: String(r.fotmob_match_id), league: String(r.league_code), date: String(r.match_date), home: String(r.home), away: String(r.away), referee: r.referee ? String(r.referee) : null, hf: n(r.hf), af: n(r.af), hy: n(r.hy), ay: n(r.ay), hr: n(r.hr), ar: n(r.ar) });
+      if (rows.length < page) return out;
+    }
+  }
   upsertXgHistory(rows: Record<string, unknown>[]) { return this.upsert("team_xg_history", rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })), "team,match_date"); }
   async loadXgHistory(sinceDate: string): Promise<XgRow[]> {
     const out: XgRow[] = [], page = 1000;   // PostgREST tra toi da 1000 dong moi lan

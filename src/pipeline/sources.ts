@@ -7,6 +7,7 @@ import { LiveScore } from "../providers/liveScore.ts";
 import { SportApi } from "../providers/sportApi.ts";
 import type { FixtureProvider, OddsProvider } from "../providers/types.ts";
 import type { H2HSource, H2HSupplement } from "./h2h.ts";
+import { FotmobReferee } from "../providers/fotmobReferee.ts";
 
 export interface SourceEnv { SPORTAPI_KEY?: string; SOURCE_DAILY_LIMIT?: string; BONGDAINFO?: string; BONGDAINFO_UTC_OFFSET?: string; BONGDAINFO_URL?: string; BONGDAINFO_URLS?: string; BONGDAINFO_CUP_IDS?: string; BONGDAINFO_FEED?: string }
 export type Source = OddsProvider & FixtureProvider;
@@ -34,6 +35,8 @@ export function h2hSource(e: SourceEnv, fetchImpl?: typeof fetch): (H2HSource & 
 }
 /** GD1: nhanh H2H bo sung tu LiveScore (khong can khoa). */
 export function h2hSupplement(fetchImpl?: typeof fetch): H2HSupplement {
-  return new LiveScore(fetchImpl);
+  const ls = new LiveScore(fetchImpl), fm = new FotmobReferee(fetchImpl);
+  ls.refereeSource = (fx) => fm.referee(fx);   // ten trong tai (CT10) lay tu trang tran FotMob
+  return ls;
 }
 export const dailyLimitOf = (e: SourceEnv, fallback: number): number => Number(e.SOURCE_DAILY_LIMIT) || fallback;
