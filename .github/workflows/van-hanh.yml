@@ -9,6 +9,10 @@ name: SOP Master van hanh
 #   xem-ten-cho        : liet ke ten doi chua ghep duoc + san lenh SQL them vao team_aliases (chi doc database).
 #   mo-khoa-e17        : mo khoa vach do hieu chinh E-17 (GD3 ngung phat tin hieu cho den khi chay tac vu nay).
 #   chay-backtest      : do Brier, log-loss, ti le dung 1X2 tren 100 tran da kiem toan gan nhat (chi doc database).
+#   backtest-rho       : chon he so Dixon-Coles rho tren CSV football-data 2022-2025 (chi doc, can mang).
+#   nap-xg             : tu lap danh sach tran da da (FotMob) roi ghi xG tung tran vao team_xg_history cho CT1-xG va CT5.
+#   kiem-tra-xg        : soi 1 tran FotMob (bien repo FOTMOB_MATCH_ID): tap `situation` that + xG, khong ghi.
+#   kiem-tra-trong-tai : soi 1 trang LiveScore (bien repo LIVESCORE_PAGE_URL): tim ten trong tai trong JSON/trang, khong ghi.
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
 on:
   workflow_dispatch:
@@ -25,6 +29,10 @@ on:
           - nap-lich-su-h2h
           - mo-khoa-e17
           - chay-backtest
+          - backtest-rho
+          - nap-xg
+          - kiem-tra-xg
+          - kiem-tra-trong-tai
           - kiem-tra-nguon
           - cap-nhat-elo
           - xem-ten-cho
@@ -208,6 +216,66 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  backtest-rho:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'backtest-rho'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Backtest rho Dixon-Coles
+        run: node --experimental-strip-types --no-warnings scripts/backtest-rho.ts 2022,2023,2024,2025
+
+  nap-xg:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-xg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Lap danh sach tran can lay xG (data/xg-matches.json)
+        run: node --experimental-strip-types --no-warnings scripts/build-xg-matches.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Nap xG vao team_xg_history
+        run: node --experimental-strip-types --no-warnings scripts/ingest-xg.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  kiem-tra-xg:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-xg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Soi mot tran FotMob
+        run: node --experimental-strip-types --no-warnings scripts/kiem-tra-xg.ts
+        env:
+          FOTMOB_MATCH_ID: ${{ vars.FOTMOB_MATCH_ID }}
+
+  kiem-tra-trong-tai:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-trong-tai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Soi mot trang LiveScore tim trong tai
+        run: node --experimental-strip-types --no-warnings scripts/kiem-tra-trong-tai.ts
+        env:
+          LIVESCORE_PAGE_URL: ${{ vars.LIVESCORE_PAGE_URL }}
 
   kiem-tra-nguon:
     if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-nguon'
