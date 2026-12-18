@@ -26,3 +26,15 @@ test("selectXgMatches: doi ten ve ten chuan, bo doi khong ghep, loc ngay, gioi h
   const r1 = selectXgMatches(all, resolve, "2026-07-01", 1);
   assert.deepEqual(r1.matches.map((m) => m.matchId), ["2", "1"]);   // tran moi nhat (1) giu; tran 2 con Chelsea thieu; tran 3 ca hai doi da du
 });
+
+test("parseFotmobLeague giu pageUrl (chi duong dan /matches/...) va selectXgMatches chuyen no sang XgMatchRef", () => {
+  const json = { fixtures: { allMatches: [
+    { id: 5749645, pageUrl: "/matches/inter-vs-monza/abc123#5749645", home: { name: "Inter" }, away: { name: "Monza" }, status: { finished: true, utcTime: "2026-08-22T18:45:00.000Z" } },
+    { id: 5749648, pageUrl: "https://evil.example/x", home: { name: "Udinese" }, away: { name: "Como" }, status: { finished: true, utcTime: "2026-08-22T16:00:00.000Z" } },
+  ] } };
+  const ms = parseFotmobLeague(json);
+  assert.equal(ms[0].pageUrl, "/matches/inter-vs-monza/abc123#5749645");
+  assert.equal(ms[1].pageUrl, undefined);
+  const rep = selectXgMatches(ms.map((m) => ({ league: "SERIE_A", m })), (n) => n, "2026-07-01");
+  assert.equal(rep.matches.find((x) => x.matchId === "5749645")?.pageUrl, "/matches/inter-vs-monza/abc123#5749645");
+});
