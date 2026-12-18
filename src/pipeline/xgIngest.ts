@@ -3,7 +3,7 @@
 import type { XgRow } from "../repo.ts";
 
 /** Mot tran can lay xG: matchId cua nguon (FotMob), ngay da (UTC, YYYY-MM-DD), ten hai doi (phai ghep duoc voi CLB qua team_aliases). */
-export interface XgMatchRef { matchId: string | number; date: string; home: string; away: string }
+export interface XgMatchRef { matchId: string | number; date: string; home: string; away: string; /** Duong dan trang tran tren FotMob (vd /matches/lazio-vs-frosinone/2t636u#5749794); co thi doc xG tu trang thay vi /api/matchDetails (API bi 404/403). */ pageUrl?: string }
 /** Dang tra ve cua parseFotmobMatchXgDetails (scripts/step1-fetch-raw-xg-fotmob.ts). */
 export interface MatchXg { homeXg: number; awayXg: number; homeSpXg: number; awaySpXg: number }
 /** Dong bang team_xg_history (ten cot SQL). */
@@ -48,7 +48,7 @@ type XgSink = { upsertXgHistory?(rows: Record<string, unknown>[]): Promise<void>
 
 /** Lay xG tung tran qua fetchDetail (vd fetchSingleMatchDetails cua FotMob), ghi bang upsert (chay lai khong nhan doi).
  *  Lien tiep `maxConsecutiveFailures` lan loi/thieu (thuong la bi chan) thi dung han, phan da lay van duoc ghi. */
-export async function ingestXg(repo: XgSink, matches: XgMatchRef[], fetchDetail: (id: string | number) => Promise<MatchXg | null>, o: IngestOpts = {}): Promise<IngestReport> {
+export async function ingestXg(repo: XgSink, matches: XgMatchRef[], fetchDetail: (id: string | number, ref: XgMatchRef) => Promise<MatchXg | null>, o: IngestOpts = {}): Promise<IngestReport> {
   if (!repo.upsertXgHistory) throw new Error("repo khong ho tro upsertXgHistory");
   const { delayMs = 300, maxConsecutiveFailures = 5, batch = 200, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) } = o;
   const rep: IngestReport = { requested: matches.length, fetched: 0, rowsWritten: 0, skipped: [], stoppedEarly: null };
@@ -56,7 +56,7 @@ export async function ingestXg(repo: XgSink, matches: XgMatchRef[], fetchDetail:
   let fails = 0;
   for (const m of matches) {
     let d: MatchXg | null = null, why = "";
-    try { d = await fetchDetail(m.matchId); if (!d) why = "nguon khong tra du lieu (HTTP loi/bi chan/tran chua co xG)"; } catch (e) { why = String(e); }
+    try { d = await fetchDetail(m.matchId, m); if (!d) why = "nguon khong tra du lieu (HTTP loi/bi chan/tran chua co xG)"; } catch (e) { why = String(e); }
     const mine = d ? xgRowsFromMatch(m, d) : [];
     if (mine.length === 0) {
       rep.skipped.push({ matchId: String(m.matchId), reason: why || "khong co xG hop le (0/0, ngoai [0,10], ngay/ten sai)" });

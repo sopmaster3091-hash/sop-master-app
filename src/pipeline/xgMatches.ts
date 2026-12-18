@@ -5,7 +5,7 @@ import type { XgMatchRef } from "./xgIngest.ts";
 /** Ma giai FotMob. CHUA kiem chung tren may that (47/87/55/54/53 la 5 giai VDQG, 42/73/10216 la C1/C2/C3): chay tac vu nap-xg va xem log. */
 export const FOTMOB_LEAGUES: Record<string, string> = { EPL: "47", LALIGA: "87", SERIE_A: "55", BUNDESLIGA: "54", LIGUE_1: "53", C1: "42", C2: "73", C3: "10216" };
 
-export interface FotmobMatch { id: string; home: string; away: string; date: string }
+export interface FotmobMatch { id: string; home: string; away: string; date: string; pageUrl?: string }
 
 /** JSON giai cua FotMob -> cac tran da xong (khong huy). Chap nhan fixtures.allMatches hoac matches.allMatches; tran thieu truong bi bo. */
 export function parseFotmobLeague(json: unknown): FotmobMatch[] {
@@ -13,12 +13,12 @@ export function parseFotmobLeague(json: unknown): FotmobMatch[] {
   const list = j?.fixtures?.allMatches ?? j?.matches?.allMatches ?? [];
   const out: FotmobMatch[] = [];
   for (const x of list) {
-    const m = x as { id?: number | string; home?: { name?: string; longName?: string }; away?: { name?: string; longName?: string }; status?: { finished?: boolean; cancelled?: boolean; utcTime?: string } };
+    const m = x as { id?: number | string; pageUrl?: string; home?: { name?: string; longName?: string }; away?: { name?: string; longName?: string }; status?: { finished?: boolean; cancelled?: boolean; utcTime?: string } };
     const home = m.home?.longName || m.home?.name, away = m.away?.longName || m.away?.name, t = m.status?.utcTime;
     if (m.id === undefined || !home || !away || !t || !m.status?.finished || m.status.cancelled) continue;
     const date = new Date(t).toISOString().slice(0, 10);
     if (Number.isNaN(Date.parse(t))) continue;
-    out.push({ id: String(m.id), home, away, date });
+    out.push({ id: String(m.id), home, away, date, ...(typeof m.pageUrl === "string" && m.pageUrl.startsWith("/matches/") ? { pageUrl: m.pageUrl } : {}) });
   }
   return out;
 }
@@ -37,7 +37,7 @@ export function selectXgMatches(all: { league: string; m: FotmobMatch }[], resol
     if (!a) unmatched[m.away] = (unmatched[m.away] ?? 0) + 1;
     if (!h || !a || h === a) continue;
     seen.add(m.id);
-    cand.push({ matchId: m.id, date: m.date, home: h, away: a });
+    cand.push({ matchId: m.id, date: m.date, home: h, away: a, ...(m.pageUrl ? { pageUrl: m.pageUrl } : {}) });
   }
   const cnt = new Map<string, number>();
   const kept: XgMatchRef[] = [];
