@@ -63,8 +63,11 @@ export default {
         const rep = job.kind === "baseline"
           ? await runBaseline({ repo, providers, now, leagues: [leagues[job.leagueIndex]], season })
           : await runResults({ repo, providers, now, season, details, dailyLimit: dailyLimitOf(env, 1000), daySources: [new LiveScore(), ...(env.SPORTAPI_KEY ? [new SportApi(env.SPORTAPI_KEY)] : [])] });
-        if (job.kind === "results" && details)
-          console.log("stats4a", JSON.stringify(await runStats4a({ repo, source: details, now, season })));
+        if (job.kind === "results" && details) {
+          // Loi the/goc khong duoc che mat bao cao ty so/phut vua chay xong.
+          try { console.log("stats4a", JSON.stringify(await runStats4a({ repo, source: details, now, season }))); }
+          catch (e) { console.log(`loi stats4a: ${String(e)}`); try { await repo.recordError("E-13", null, "G4A", { message: `stats4a: ${String(e)}` }); } catch { /* bo qua */ } }
+        }
         console.log(JSON.stringify({ job: job.kind, ...rep }));
       } catch (e) {
         console.log(`loi ${job.kind}: ${String(e)}`);
