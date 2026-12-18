@@ -37,6 +37,22 @@ test("4a: ghi the/thay nguoi mot lan, giu nguyen payload cu", async () => {
   assert.equal((await runStats4a({ repo, source, now, season: "2026" })).filled, 0);
 });
 
+test("4a: nguon chua co chi tiet thi nghi 60 phut, khong goi lai moi 15 phut va khong bo doi cac tran sau", async () => {
+  const repo = new MemoryRepo(CLUBS);
+  repo.baselines.set(id, base);
+  repo.audits.set(id, { match_id: id, audit_verified: true });
+  repo.clock = now;   // dong ho gia lap cua MemoryRepo dung cho done_at trong scan_log
+  let calls = 0;
+  const source = { fixturesOnDate: async () => { calls++; return []; }, fixtureDetails: async () => [] };
+  assert.deepEqual(await runStats4a({ repo, source, now, season: "2026" }), { filled: 0, missing: 1 });
+  const soon = new Date(now.getTime() + 15 * 60000);
+  assert.deepEqual(await runStats4a({ repo, source, now: soon, season: "2026" }), { filled: 0, missing: 0 });
+  assert.equal(calls, 1);
+  const later = new Date(now.getTime() + 61 * 60000);
+  await runStats4a({ repo, source, now: later, season: "2026" });
+  assert.equal(calls, 2);
+});
+
 test("BXH theo luat tung giai: cung diem, La Liga xet doi dau, Premier League xet hieu so", () => {
   const m = (h: string, a: string, gh: number, ga: number) => ({ home_club_id: h, away_club_id: a, goals_home: gh, goals_away: ga }) as never;
   // a va b cung 6 diem; a thang doi dau, b hieu so hon.
