@@ -1,1 +1,0 @@
-function getIndex(){}function getTop(){}function getFly(){}function getAd(){}function getbftxt(){}function getAnList(){}function getBottomFly(){}var adinfo1=new Array,adinfo2=new Array,admiddleCount=0;
