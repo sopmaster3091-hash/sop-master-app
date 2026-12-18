@@ -77,7 +77,7 @@
     h2hTitle: L("Head-to-head", "Confrontations directes", "Enfrentamientos directos", "Direkter Vergleich", "Scontri diretti", "Lịch sử đối đầu"),
     h2hNone3y: L("No head-to-head meetings in the last 3 years.", "Aucune confrontation au cours des 3 dernières années.", "Sin enfrentamientos directos en los últimos 3 años.", "Keine direkten Duelle in den letzten 3 Jahren.", "Nessun precedente negli ultimi 3 anni.", "Chưa có lịch sử đối đầu trong vòng 3 năm."),
     h2hNone: L("No head-to-head data yet.", "Pas encore de données de confrontations.", "Aún no hay datos de enfrentamientos.", "Noch keine Daten zum direkten Vergleich.", "Ancora nessun dato sugli scontri diretti.", "Chưa có dữ liệu đối đầu."),
-    xgTitle: L("xG baseline", "xG de base", "xG base", "xG-Basis", "xG di base", "xG nền"),
+    xgTitle: L("xG baseline", "xG de base", "xG base", "xG-Basis", "xG di base", "xG SopMaster"),
     xgHome: L("Home expected goals", "Buts attendus domicile", "Goles esperados local", "Erwartete Tore Heim", "Gol attesi casa", "Bàn thắng kỳ vọng đội nhà"),
     xgAway: L("Away expected goals", "Buts attendus extérieur", "Goles esperados visitante", "Erwartete Tore Auswärts", "Gol attesi trasferta", "Bàn thắng kỳ vọng đội khách"),
     xgSource: L("Source", "Source", "Fuente", "Quelle", "Fonte", "Nguồn"),
