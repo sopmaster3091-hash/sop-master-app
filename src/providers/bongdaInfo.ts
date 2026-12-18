@@ -132,7 +132,7 @@ export class BongdaInfo {
     let last = "";
     for (let i = 0; i < 3; i++) {
       try {
-        const r = await this.fetchImpl(url, { headers: HEADERS, redirect: "follow" });
+        const r = await this.fetchImpl(url, { headers: HEADERS, redirect: "follow", signal: AbortSignal.timeout(12000) });
         if (r.status === 404) return null;
         if (r.status === 429 || r.status >= 500) { last = String(r.status); await this.sleep(1500 * (i + 1)); continue; }
         if (!r.ok) throw new ProviderError("livescore", "http", `bongdainfo ${r.status}`);

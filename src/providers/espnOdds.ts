@@ -112,7 +112,7 @@ export class EspnOdds {
     for (let i = 0; i < 3; i++) {
       this.state.used += 1;
       try {
-        const r = await this.fetchImpl(`${this.base}/${ESPN_SLUG[league]}/scoreboard?dates=${compact}`, { headers: HEADERS });
+        const r = await this.fetchImpl(`${this.base}/${ESPN_SLUG[league]}/scoreboard?dates=${compact}`, { headers: HEADERS, signal: AbortSignal.timeout(12000) });
         if (r.status === 429 || r.status >= 500) { last = String(r.status); await this.sleep(1500 * (i + 1)); continue; }
         if (!r.ok) throw new ProviderError("livescore", "http", `espn ${r.status}`);
         const list = parseScoreboard(await r.json());
@@ -132,7 +132,7 @@ export class EspnOdds {
     for (let i = 0; i < 3; i++) {
       this.state.used += 1;
       try {
-        const r = await this.fetchImpl(`${this.base}/${ESPN_SLUG[league]}/summary?event=${encodeURIComponent(eventId)}`, { headers: HEADERS });
+        const r = await this.fetchImpl(`${this.base}/${ESPN_SLUG[league]}/summary?event=${encodeURIComponent(eventId)}`, { headers: HEADERS, signal: AbortSignal.timeout(12000) });
         if (r.status === 404) return null;
         if (r.status === 429 || r.status >= 500) { last = String(r.status); await this.sleep(1500 * (i + 1)); continue; }
         if (!r.ok) throw new ProviderError("livescore", "http", `espn ${r.status}`);

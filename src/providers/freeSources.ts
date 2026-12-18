@@ -87,18 +87,25 @@ export class FreeSources implements FixtureProvider, OddsProvider {
   }
 
   /** Doi hinh: LiveScore va ESPN hoi SONG SONG; uu tien LiveScore, thieu thi dung ESPN. Tran nao ca hai deu chua du 11 nguoi thi lineups = null (GD3 cho luot sau). */
+  lineupDiag = new Map<string, string>();
+  private espnDiag = new Map<string, string>();
+  private espnNote(id: string, s: string): void { this.espnDiag.set(id, s); }
   async fixtureDetails(ids: string[], opts?: { lineupsOnly?: boolean }): Promise<FixtureDetail[]> {
     const espnLineups = async (id: string): Promise<FixtureDetail["lineups"]> => {
       const f = this.ls.known(id);
       if (!f) return null;
       const ev = matchEvents([f], await this.espn.eventsOnUtcDate(f.leagueCode, f.kickoffUtc.slice(0, 10))).get(id);
-      return ev ? this.espn.lineupFor(f.leagueCode, ev.id, f.homeName, f.awayName) : null;
+      if (!ev) { this.espnNote(id, "khong ghep duoc tran"); return null; }
+      const lu = await this.espn.lineupFor(f.leagueCode, ev.id, f.homeName, f.awayName);
+      this.espnNote(id, lu ? "du 11+11" : "chua cong bo");
+      return lu;
     };
     const [primary, secondary] = await Promise.all([
       this.ls.fixtureDetails(ids, opts).catch((e) => { if (e instanceof ProviderError && opts?.lineupsOnly) return [] as FixtureDetail[]; throw e; }),
       Promise.all(ids.map((id) => espnLineups(id).catch((e) => { if (e instanceof ProviderError) return null; throw e; }))),
     ]);
     const byId = new Map(primary.map((d) => [d.providerFixtureId, d]));
+    for (const id of ids) this.lineupDiag.set(id, `${this.ls.lineupDiag.get(id) ?? "livescore: loi/khong tra loi"} | espn: ${this.espnDiag.get(id) ?? "loi/khong tra loi"}`);
     const out: FixtureDetail[] = [];
     ids.forEach((id, i) => {
       const f = this.ls.known(id);

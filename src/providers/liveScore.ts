@@ -112,6 +112,15 @@ export function formationOf(fo: unknown): string | null {
   return null;
 }
 
+/** Mo ta ngan du lieu doi hinh tho: so doi trong Lu va so cau thu da chinh moi doi (de biet thieu o dau). */
+export function describeLineupRaw(raw: unknown): string {
+  if (raw === null || raw === undefined) return "khong co du lieu (404)";
+  const lu = ((raw as { Lu?: RawLineupTeam[] }).Lu ?? []) as RawLineupTeam[];
+  if (!Array.isArray(lu) || lu.length === 0) return "chua cong bo (Lu rong)";
+  const n = (tnb: number) => { const t = lu.find((x) => Number(x.Tnb) === tnb); return t && Array.isArray(t.Ps) ? `${t.Ps.filter(isStarter).length}/${t.Ps.length}` : "thieu"; };
+  return `da chinh/tong nha ${n(1)}, khach ${n(2)}`;
+}
+
 /** null neu khong du 11 cau thu da chinh moi doi (hoac sai logic: khong dung 1 thu mon). */
 export function normalizeLineups(raw: unknown, homeName: string, awayName: string): FixtureDetail["lineups"] {
   const lu = ((raw as { Lu?: RawLineupTeam[] } | null)?.Lu ?? []) as RawLineupTeam[];
@@ -133,6 +142,8 @@ const HEADERS: Record<string, string> = {
   "Accept": "application/json, text/plain, */*", "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
   "Origin": "https://www.livescore.com", "Referer": "https://www.livescore.com/",
 };
+/** Moi request toi da 12 giay: khong co thi mot nguon treo se keo ca lan chay (GD2 da mat 2m20s o log 18/12). */
+export const REQ_TIMEOUT_MS = 12000;
 const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, "");
 
 // ---- lich su doi dau (H2H) ----
@@ -244,7 +255,7 @@ export class LiveScore {
     for (let i = 0; i < 3; i++) {
       this.state.used += 1;
       try {
-        const r = await this.fetchImpl(`${this.base}${path}`, { headers: HEADERS });
+        const r = await this.fetchImpl(`${this.base}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(REQ_TIMEOUT_MS) });
         if (r.status === 404) return null;
         if (r.status === 403) throw new ProviderError("livescore", "auth", "403 bi chan");
         if (r.status === 429 || r.status >= 500) { last = String(r.status); await this.sleep(1500 * (i + 1)); continue; }
@@ -261,7 +272,7 @@ export class LiveScore {
   /** Chan doan: goi mot duong dan LiveScore mot lan (khong thu lai), tra ma HTTP + noi dung tho de tim endpoint H2H that. */
   async probe(path: string): Promise<{ status: number; text: string }> {
     this.state.used += 1;
-    const r = await this.fetchImpl(`${this.base}${path}`, { headers: HEADERS });
+    const r = await this.fetchImpl(`${this.base}${path}`, { headers: HEADERS, signal: AbortSignal.timeout(REQ_TIMEOUT_MS) });
     return { status: r.status, text: (await r.text()).slice(0, 2000000) };
   }
 
@@ -305,6 +316,8 @@ export class LiveScore {
     return home !== null && away !== null ? { home, away } : null;
   }
 
+  /** Chan doan doi hinh theo tran (doc boi GD3 de ghi log). */
+  lineupDiag = new Map<string, string>();
   async fixtureDetails(ids: string[], opts?: { lineupsOnly?: boolean }): Promise<FixtureDetail[]> {
     // Chi ho tro doi hinh truoc tran (GD3). Chi tiet sau tran (su kien, phut thi dau) chua duoc kiem chung -> khong tra du lieu doan.
     if (!opts?.lineupsOnly) throw new ProviderError("livescore", "shape", "chi tiet sau tran chua ho tro (chi lineupsOnly)");
@@ -313,6 +326,7 @@ export class LiveScore {
       const fx = this.byId.get(id);
       if (!fx) continue;                       // khong biet ten doi -> khong ghep duoc
       const raw = await this.get(`/lineups/soccer/${id}?locale=en`);
+      this.lineupDiag.set(id, `livescore: ${describeLineupRaw(raw)}`);
       out.push({ providerFixtureId: id, status: fx.status, homeName: fx.homeName, awayName: fx.awayName, goalsHome: fx.goalsHome, goalsAway: fx.goalsAway,
         lineups: raw ? normalizeLineups(raw, fx.homeName, fx.awayName) : null, events: null, players: null, xg: null, stats: null, referee: null });
     }
