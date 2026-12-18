@@ -1,12 +1,17 @@
-// Soi MOT tran FotMob: in tong xG, xG bong chet tinh duoc va TAP GIA TRI `situation` that cua cac cu sut (de chot danh sach tinh huong bong chet). Chi doc, khong ghi.
+// Soi MOT tran FotMob: in tong xG, xG bong chet tinh duoc va TAP GIA TRI `situation` that cua cac cu sut. Chi doc, khong ghi.
 // Chay: FOTMOB_MATCH_ID=4506123 node --experimental-strip-types --no-warnings scripts/kiem-tra-xg.ts
+// Thieu FOTMOB_MATCH_ID: in huong dan va thoat 0 (khong lam do chay) - job nay chi co y nghia khi co ma tran cu the.
 import { FOTMOB_STEALTH_HEADERS, parseFotmobMatchXgDetails } from "./step1-fetch-raw-xg-fotmob.ts";
 
-const id = process.env.FOTMOB_MATCH_ID;
-if (!id) throw new Error("thieu FOTMOB_MATCH_ID");
-const r = await fetch(`https://www.fotmob.com/api/matchDetails?matchId=${encodeURIComponent(id)}`, { headers: FOTMOB_STEALTH_HEADERS });
+const id = process.env.FOTMOB_MATCH_ID?.trim();
+if (!id) {
+  console.log("Chua nhap FOTMOB_MATCH_ID -> bo qua. Lay ma tran tu duong dan fotmob.com/matches/<ten>/<ma>#<MA_TRAN> roi nhap vao o tham so khi Run workflow.");
+  console.log("Luu y: neu tac vu nap-xg dang bi FotMob chan (HTTP 403/404) thi tac vu nay cung se bi chan.");
+  process.exit(0);
+}
+const r = await fetch(`https://www.fotmob.com/api/matchDetails?matchId=${encodeURIComponent(id)}`, { headers: FOTMOB_STEALTH_HEADERS, signal: AbortSignal.timeout(20000) });
 console.log("HTTP", r.status);
-if (!r.ok) process.exit(1);
+if (!r.ok) { console.error(r.status === 403 || r.status === 404 ? "FotMob chan/doi duong dan API (khong phai loi code)." : "Loi HTTP."); process.exit(1); }
 const data = await r.json();
 const shots: { situation?: string; expectedGoals?: number }[] = data?.content?.shotmap?.shots ?? [];
 const by = new Map<string, { n: number; xg: number }>();
