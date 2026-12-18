@@ -31,17 +31,29 @@ if (args.includes("--rows")) {
       console.log(`Danh sach ${all.length} tran: da nap truoc do ${all.length - matches.length}, can lay moi ${matches.length}.`);
     } catch (x) { console.log(`Khong doc duoc match_card_history (${x instanceof Error ? x.message : x}) -> lay het ${all.length} tran.`); }
   }
+  // API /api/matchDetails da chet (404): tran khong co pageUrl thi khong lay duoc.
+  const noUrl = matches.filter((m) => !m.pageUrl).length;
+  if (noUrl) {
+    console.log(`Bo ${noUrl} tran khong co pageUrl (khong co duong dan trang tran).`);
+    matches = matches.filter((m) => m.pageUrl);
+    if (matches.length === 0) { console.error("Khong tran nao co pageUrl: chay lai 'Lap danh sach' (build-xg-matches) va kiem tra trang giai FotMob."); process.exit(1); }
+  }
   if (matches.length === 0) { console.log("Khong co tran moi can lay."); process.exit(0); }
   // Cung mot lan tai trang tran: lay them the phat / pham loi / trong tai cho CCRI (match_card_history).
   const cards: Record<string, unknown>[] = [];
+  let noCards = 0;
   const rep = await ingestXg(repo, matches, (id, ref) => fetchSingleMatchDetails(id, ref.pageUrl, (props) => {
     const c = parseFotmobMatchCards(props);
     if (c && ref.league) cards.push({ fotmob_match_id: String(id), league_code: ref.league, match_date: ref.date, home: ref.home, away: ref.away, ...c });
+    else if (++noCards <= 3) {   // chan doan: trang tai duoc nhung khong co the phat/pham loi -> in cau truc de chinh parser
+      const titles = (props?.content?.stats?.Periods?.All?.stats ?? []).flatMap((g: any) => (g?.stats ?? []).map((it: any) => `${it?.key}|${it?.title}`)).slice(0, 40);
+      console.log(`CCRI chan doan: ${ref.league} ${ref.date} ${ref.home}-${ref.away} (${id}) khong co the/pham loi. content: ${Object.keys(props?.content ?? {}).join(",")} | thong ke: ${titles.join("; ") || "(khong co)"}`);
+    }
   }));
   console.log(JSON.stringify(rep, null, 2));
   if (cards.length && repo.upsertCardHistory) {
     try { await repo.upsertCardHistory(cards); console.log(`CCRI: da ghi ${cards.length} tran vao match_card_history (${cards.filter((c) => c.referee).length} co trong tai)`); }
     catch (x) { console.error(`CCRI: khong ghi duoc match_card_history (da chay nap-co-so-du-lieu de tao bang chua?): ${x instanceof Error ? x.message : x}`); }
   } else console.log("CCRI: khong doc duoc the phat/pham loi tu trang tran nao (xem kiem-tra-xg de biet cau truc that).");
-  if (rep.rowsWritten === 0 && rep.requested > 0) { console.error("Khong ghi duoc dong nao (xem skipped/stoppedEarly)."); process.exit(1); }
+  if (rep.rowsWritten === 0 && cards.length === 0 && rep.requested > 0) { console.error("Khong ghi duoc dong nao (xem skipped/stoppedEarly)."); process.exit(1); }
 }

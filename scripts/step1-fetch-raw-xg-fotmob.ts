@@ -153,9 +153,14 @@ export async function fetchSingleMatchDetails(matchId: string | number, pageUrl?
       const res = await fetch(`https://www.fotmob.com${pageUrl.split("#")[0]}`, { headers: FOTMOB_PAGE_HEADERS, redirect: "follow", signal: AbortSignal.timeout(20000) });
       if (res.ok) {
         const props = fotmobPageProps(await res.text());
-        if (props && onProps) onProps(props);   // cho phep lay them the phat/trong tai tu cung trang, khong tai lai
-        const detail = parseFotmobMatchXgDetails(props);
-        if (detail && (detail.homeXg > 0 || detail.awayXg > 0)) return detail;   // 0/0 = trang khong co thong ke xG -> thu API
+        if (props) {
+          if (onProps) onProps(props);   // cho phep lay them the phat/trong tai tu cung trang, khong tai lai
+          // Trang tai duoc nhung khong co xG (vd vong loai cup, tran it du lieu) = KHONG co du lieu, khong phai bi chan -> tra ve 0/0, khong thu API
+          return parseFotmobMatchXgDetails(props);
+        }
+        console.warn(`⚠️ Match ${matchId}: trang tai duoc nhung khong co __NEXT_DATA__ (nghi bi chan/thu thach), thử API`);
+      } else if (res.status === 404 || res.status === 410) {
+        return parseFotmobMatchXgDetails(null);   // trang khong ton tai = khong co du lieu (khong dem la bi chan)
       } else console.warn(`⚠️ Match ${matchId}: trang FotMob HTTP ${res.status}, thử API`);
     } catch (err) { console.warn(`⚠️ Match ${matchId}: lỗi đọc trang (${err instanceof Error ? err.message : err}), thử API`); }
   }
