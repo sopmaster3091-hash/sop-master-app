@@ -11,12 +11,15 @@ export interface CardStats {
   referee(name: string): RefereeAvg | null;
   /** TB pham loi cua CLB trong cac tran gan nhat (san nha lay HF, san khach lay AF). null neu chua du tran. */
   fouls(clubId: string): { avg: number; games: number } | null;
+  /** So tran da biet cua trong tai / CLB (de ghi ly do khi thieu mau). Tuy chon. */
+  refereeGames?(name: string): number;
+  foulGames?(clubId: string): number;
 }
 export interface CardStatsOpts { minRefGames?: number; teamGames?: number; minTeamGames?: number }
 
 /** rows: cac tran da da (moi ngay, co the gop 2 mua). resolve: ten doi trong CSV -> ma CLB. Chi dung tran truoc asOf. */
 export function buildCardStats(rows: FdMatch[], resolve: (teamName: string) => string | null, asOf: Date, o: CardStatsOpts = {}): CardStats {
-  const { minRefGames = 5, teamGames = 10, minTeamGames = 5 } = o;
+  const { minRefGames = 3, teamGames = 10, minTeamGames = 5 } = o;   // trong tai: toi thieu 3 tran; doi: 5 tran tro len
   const cutoff = asOf.toISOString().slice(0, 10);
   const past = rows.filter((r) => r.date < cutoff);
   const refRows = past.filter((r) => r.referee && [r.hy, r.ay, r.hr, r.ar].every((x) => x !== null));
@@ -31,6 +34,8 @@ export function buildCardStats(rows: FdMatch[], resolve: (teamName: string) => s
       if (m.length < minRefGames) return null;
       return { yellow: m.reduce((s, r) => s + r.hy! + r.ay!, 0) / m.length, red: m.reduce((s, r) => s + r.hr! + r.ar!, 0) / m.length, games: m.length };
     },
+    refereeGames(name) { return refRows.filter((r) => sameReferee(r.referee!, name)).length; },
+    foulGames(clubId) { return (byClub.get(clubId) ?? []).length; },
     fouls(clubId) {
       const a = (byClub.get(clubId) ?? []).sort((x, y) => y.date.localeCompare(x.date)).slice(0, teamGames);
       return a.length < minTeamGames ? null : { avg: a.reduce((s, x) => s + x.f, 0) / a.length, games: a.length };
@@ -41,15 +46,29 @@ export function buildCardStats(rows: FdMatch[], resolve: (teamName: string) => s
 export type CardRiskFn = (homeId: string, awayId: string, league: LeagueCode, kickoffUtc: string) => Promise<CardInputs | null>;
 export type RefereeOf = (homeId: string, awayId: string, league: LeagueCode, kickoffUtc: string) => Promise<string | null>;
 
-/** Ghep CardStats + ten trong tai thanh dau vao CCRI; thieu mot trong ba (trong tai, pham loi nha, pham loi khach) thi null. */
-export function cardInputsFrom(stats: CardStats, refereeName: string | null, homeId: string, awayId: string): CardInputs | null {
-  if (!refereeName) return null;
+/** Nhu cardInputsFrom nhung kem LY DO khi khong tinh duoc (ghi vao log de biet vi sao CCRI trong). */
+export function cardInputsWhy(stats: CardStats, refereeName: string | null, homeId: string, awayId: string, minTeamGames = 5): { inputs: CardInputs | null; why: string } {
+  if (!refereeName) return { inputs: null, why: "chua co ten trong tai (FotMob chua cong bo, hoac khong ghep duoc tran tren trang giai)" };
   // Trang web co the dinh them ten nuoc sau ten ("T. Gerach Germany"): thu ten day du truoc, khong khop thi bot tu cuoi (toi thieu 2 tu).
   const toks = refereeName.trim().split(/\s+/);
-  let r: RefereeAvg | null = null;
-  for (let n = toks.length; n >= Math.min(2, toks.length) && !r; n--) r = stats.referee(toks.slice(0, n).join(" "));
+  let r: RefereeAvg | null = null, seen = 0;
+  for (let n = toks.length; n >= Math.min(2, toks.length) && !r; n--) {
+    const nm = toks.slice(0, n).join(" ");
+    r = stats.referee(nm);
+    seen = Math.max(seen, stats.refereeGames?.(nm) ?? 0);
+  }
   const h = stats.fouls(homeId), a = stats.fouls(awayId);
-  return r && h && a ? { yellowRefAvg: r.yellow, redRefAvg: r.red, foulsHome: h.avg, foulsAway: a.avg } : null;
+  if (r && h && a) return { inputs: { yellowRefAvg: r.yellow, redRefAvg: r.red, foulsHome: h.avg, foulsAway: a.avg }, why: "" };
+  const parts: string[] = [];
+  if (!r) parts.push(seen ? `trong tai ${refereeName}: moi co ${seen} tran trong lich su (can toi thieu 3)` : `trong tai ${refereeName}: khong co tran nao trong lich su (chua thay tran nao hoac ten khong khop)`);
+  if (!h) parts.push(`doi nha ${homeId}: ${stats.foulGames?.(homeId) ?? "?"} tran co so pham loi (can ${minTeamGames})`);
+  if (!a) parts.push(`doi khach ${awayId}: ${stats.foulGames?.(awayId) ?? "?"} tran co so pham loi (can ${minTeamGames})`);
+  return { inputs: null, why: parts.join("; ") };
+}
+
+/** Ghep CardStats + ten trong tai thanh dau vao CCRI; thieu mot trong ba (trong tai, pham loi nha, pham loi khach) thi null. */
+export function cardInputsFrom(stats: CardStats, refereeName: string | null, homeId: string, awayId: string): CardInputs | null {
+  return cardInputsWhy(stats, refereeName, homeId, awayId).inputs;
 }
 
 /** Tai CSV mua hien tai + mua truoc (de dau mua van du mau) cho cac giai VDQG; giai nao loi thi bo qua giai do. Tra ve ham cardRisk cho runBaseline, hoac null neu khong giai nao tai duoc. */
@@ -72,6 +91,8 @@ export async function loadCardRisk(opts: { leagues: LeagueCode[]; /** The/pham l
   return async (homeId, awayId, league, ko) => {
     const st = per.get(league);
     if (!st) return null;
-    return cardInputsFrom(st, await refereeOf!(homeId, awayId, league, ko), homeId, awayId);
+    const res = cardInputsWhy(st, await refereeOf!(homeId, awayId, league, ko), homeId, awayId);
+    if (!res.inputs) log(`CCRI trong ${league} ${homeId} vs ${awayId}: ${res.why}`);
+    return res.inputs;
   };
 }
