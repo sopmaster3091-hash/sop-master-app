@@ -237,3 +237,15 @@ test("describeLineupRaw: noi ro thieu o dau (404, Lu rong, so cau thu da chinh)"
   const ps = (n: number) => Array.from({ length: n }, (_, i) => ({ Fp: `${i + 1}:1` })).concat([{ Fp: "0:0" } as never]);
   assert.match(describeLineupRaw({ Lu: [{ Tnb: 1, Ps: ps(11) }, { Tnb: 2, Ps: ps(3) }] }), /nha 11\/12, khach 3\/4/);
 });
+
+test("runLockin: lich da nam trong database thi VAN nap lich ngay vao nguon truoc khi hoi doi hinh (loi 19/12: nguon khong biet tran)", async () => {
+  const t1 = new Date("2026-12-06T14:27:00Z"), t2 = new Date("2026-12-06T14:42:00Z");
+  const repo = new MemoryRepo(CLUBS); seed(repo); repo.clock = t1;
+  const odds = mk({});
+  await runLockin({ repo, odds, now: t1, season: "2026" });   // lan 1: locate() nap lich vao repo
+  let n = 0;
+  const spy = new Proxy(odds, { get(t, p) { if (p === "fixturesOnDate") return (...a: unknown[]) => { n++; return (t as never as Record<string, (...x: unknown[]) => unknown>).fixturesOnDate(...a); }; const v = (t as never as Record<string | symbol, unknown>)[p]; return typeof v === "function" ? (v as (...x: unknown[]) => unknown).bind(t) : v; } });
+  repo.clock = t2;
+  await runLockin({ repo, odds: spy as typeof odds, now: t2, season: "2026" });   // lan 2: lich da co trong repo
+  assert.ok(n >= 1, "phai goi fixturesOnDate de nguon biet tran truoc khi hoi doi hinh");
+});
