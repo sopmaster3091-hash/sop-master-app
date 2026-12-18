@@ -16,7 +16,8 @@ test("Worker chi goi GitHub khi co tran trong lich GD1 dang o cua so GD2/GD3 va 
   assert.deepEqual((await dueLiveStages(repo, at(25))).map((x) => x.stage), ["G3B"]);
   assert.deepEqual((await dueLiveStages(repo, at(50))).map((x) => x.stage), ["G3A"]);
   assert.deepEqual((await dueLiveStages(repo, at(8))).map((x) => x.stage), ["G3C"]);
-  assert.deepEqual(await dueLiveStages(repo, at(5)), [], "qua cua so G3C");
+  assert.deepEqual((await dueLiveStages(repo, at(5))).map((x) => x.stage), ["G3C"], "T-5 van con cua so (cu: bi lo)");
+  assert.deepEqual(await dueLiveStages(repo, at(0)), [], "da bong lan thi khong goi");
   assert.deepEqual(await dueLiveStages(new MemoryRepo(CLUBS), at(170)), [], "khong co tran GD1 thi khong goi");
 
   repo.clock = at(168);

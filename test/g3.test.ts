@@ -27,10 +27,13 @@ const T_B = new Date("2026-12-06T14:30:00Z");   // 30 phut -> G3B
 const mk = (cfg: Parameters<typeof fakeApiFootball>[0]) => { const f = fakeApiFootball(cfg); return { odds: new ApiFootball("k", f.fetch), calls: f.calls }; };
 
 test("chon moc GD3: G3A T-1h, G3B T-30p, G3C T-15p (phanh tran), ngoai cua so thi khong quet", () => {
-  // 3 moc: T-1h (35 < m <= 60), T-30p (10 < m <= 30), T-15p (5 < m <= 15)
-  assert.equal(pickStageG3(61), null); assert.equal(pickStageG3(60), "G3A"); assert.equal(pickStageG3(36), "G3A"); assert.equal(pickStageG3(35), null);
-  assert.equal(pickStageG3(31), null); assert.equal(pickStageG3(30), "G3B"); assert.equal(pickStageG3(11), "G3B"); assert.equal(pickStageG3(10), "G3C"); assert.equal(pickStageG3(5), null);
-  assert.deepEqual(stagesG3(12), ["G3B", "G3C"]); assert.deepEqual(stagesG3(15), ["G3B", "G3C"]); assert.equal(pickStageG3(15), "G3B", "15 phut van trong cua so G3B, G3B chua xong thi chot truoc");
+  // 3 moc (cua so rong, khong con ho giua cac moc): T-1h (30 < m <= 60), T-30p (0 < m <= 30), T-15p (0 < m <= 15)
+  assert.equal(pickStageG3(61), null); assert.equal(pickStageG3(60), "G3A"); assert.equal(pickStageG3(36), "G3A"); assert.equal(pickStageG3(31), "G3A", "T-31 truoc day la lo: nay van thuoc G3A");
+  assert.equal(pickStageG3(30), "G3B"); assert.equal(pickStageG3(11), "G3B"); assert.equal(pickStageG3(10), "G3C"); assert.equal(pickStageG3(5), "G3C"); assert.equal(pickStageG3(1), "G3C", "con 1 phut van chot duoc neu doi hinh da co");
+  assert.equal(pickStageG3(0), null, "da bong lan thi khong quet"); assert.equal(pickStageG3(-3), null);
+  assert.deepEqual(stagesG3(12), ["G3B", "G3C"]); assert.deepEqual(stagesG3(15), ["G3B", "G3C"]); assert.deepEqual(stagesG3(16), ["G3B"]); assert.deepEqual(stagesG3(5), ["G3C", "G3B"], "<= 10 phut: G3C truoc");
+  assert.equal(pickStageG3(15), "G3B", "15 phut van trong cua so G3B, G3B chua xong thi chot truoc");
+  for (let m = 1; m <= 60; m++) assert.ok(pickStageG3(m), `moi phut tu T-60 den T-1 deu co mot moc (m=${m})`);
 });
 
 test("GD3: G3A ra Tang tam thoi, G3B chot FINAL_LOCKED va BAT BIEN; goals_based thi khong co Tang 1 nhung co Tang 2", async () => {

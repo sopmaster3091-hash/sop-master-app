@@ -221,3 +221,19 @@ test("runLockin: doi hinh chi hien sat gio (T-8p, chi con cua so G3C) thi G3C ch
   assert.equal(r.locked, 1, JSON.stringify(r)); assert.equal(repo.lockins.get(ID1)!.execution_status, "FINAL_LOCKED");
   assert.equal(repo.oddsRows.find((o) => o.stage === "CLOSING")?.bookmaker, "CONSENSUS");
 });
+
+test("runLockin: T-33p (truoc day roi vao ke ho giua G3A va G3B) van quet G3A, va ghi chan doan tung tran", async () => {
+  const t = new Date("2026-12-06T14:27:00Z");
+  const repo = new MemoryRepo(CLUBS); seed(repo); repo.clock = t;
+  const r = await runLockin({ repo, odds: mk({}), now: t, season: "2026" });
+  assert.equal(r.considered, 1, JSON.stringify(r));
+  assert.ok(r.notes && r.notes.length === 1 && /G3A/.test(r.notes[0]) && /con 33 phut/.test(r.notes[0]) && /doi hinh:/.test(r.notes[0]), JSON.stringify(r.notes));
+});
+
+test("describeLineupRaw: noi ro thieu o dau (404, Lu rong, so cau thu da chinh)", async () => {
+  const { describeLineupRaw } = await import("../src/providers/liveScore.ts");
+  assert.match(describeLineupRaw(null), /404/);
+  assert.match(describeLineupRaw({ Lu: [] }), /Lu rong/);
+  const ps = (n: number) => Array.from({ length: n }, (_, i) => ({ Fp: `${i + 1}:1` })).concat([{ Fp: "0:0" } as never]);
+  assert.match(describeLineupRaw({ Lu: [{ Tnb: 1, Ps: ps(11) }, { Tnb: 2, Ps: ps(3) }] }), /nha 11\/12, khach 3\/4/);
+});
