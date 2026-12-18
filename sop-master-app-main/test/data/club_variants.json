@@ -1,0 +1,617 @@
+{
+"manchester-city": [
+"Man City",
+"Manchester City FC"
+],
+"arsenal": [
+"Arsenal FC"
+],
+"brighton-hove-albion": [
+"Brighton",
+"Brighton Hove Albion",
+"Brighton and Hove Albion",
+"Brighton & Hove Albion FC"
+],
+"chelsea": [
+"Chelsea FC"
+],
+"liverpool": [
+"Liverpool FC"
+],
+"brentford": [
+"Brentford FC"
+],
+"leeds-united": [
+"Leeds",
+"Leeds Utd",
+"Leeds United AFC"
+],
+"everton": [
+"Everton FC"
+],
+"hull-city": [
+"Hull",
+"Hull City AFC"
+],
+"ipswich-town": [
+"Ipswich",
+"Ipswich Town FC"
+],
+"newcastle-united": [
+"Newcastle",
+"Newcastle Utd",
+"Newcastle United FC"
+],
+"aston-villa": [
+"Aston Villa FC"
+],
+"manchester-united": [
+"Man United",
+"Man Utd",
+"Manchester Utd",
+"Manchester United FC"
+],
+"crystal-palace": [
+"Crystal Palace FC"
+],
+"afc-bournemouth": [
+"Bournemouth",
+"AFC Bournemouth"
+],
+"tottenham-hotspur": [
+"Tottenham",
+"Spurs",
+"Tottenham Hotspur FC"
+],
+"coventry-city": [
+"Coventry",
+"Coventry City FC"
+],
+"fulham": [
+"Fulham FC"
+],
+"nottingham-forest": [
+"Nottm Forest",
+"Nottingham",
+"Nottingham Forest FC"
+],
+"sunderland": [
+"Sunderland AFC"
+],
+"barcelona": [
+"FC Barcelona",
+"Barca"
+],
+"atletico-madrid": [
+"Atlético Madrid",
+"Club Atlético de Madrid",
+"Atl. Madrid",
+"Atletico de Madrid",
+"Atletico Madrid"
+],
+"real-madrid": [
+"Real Madrid CF"
+],
+"real-betis": [
+"Real Betis Balompié",
+"Betis"
+],
+"real-sociedad": [
+"Real Sociedad de Fútbol"
+],
+"sevilla": [
+"Sevilla FC"
+],
+"deportivo-alaves": [
+"Deportivo Alavés",
+"Alaves",
+"Alavés"
+],
+"celta-vigo": [
+"RC Celta de Vigo",
+"Celta de Vigo",
+"Celta"
+],
+"deportivo-a-coruna": [
+"RC Deportivo La Coruña",
+"Deportivo La Coruna",
+"Deportivo La Coruña"
+],
+"osasuna": [
+"CA Osasuna"
+],
+"levante": [
+"Levante UD"
+],
+"villarreal": [
+"Villarreal CF"
+],
+"athletic-club": [
+"Athletic Bilbao"
+],
+"rayo-vallecano": [
+"Rayo Vallecano de Madrid"
+],
+"getafe": [
+"Getafe CF"
+],
+"espanyol": [
+"RCD Espanyol de Barcelona",
+"RCD Espanyol"
+],
+"racing-santander": [
+"Real Racing Club de Santander",
+"Racing de Santander"
+],
+"elche": [
+"Elche CF"
+],
+"valencia": [
+"Valencia CF"
+],
+"malaga": [
+"Málaga CF",
+"Malaga CF"
+],
+"bayern-munich": [
+"FC Bayern München",
+"Bayern Munchen",
+"Bayern"
+],
+"borussia-dortmund": [
+"BV Borussia 09 Dortmund",
+"Dortmund"
+],
+"freiburg": [
+"SC Freiburg"
+],
+"bayer-leverkusen": [
+"Bayer 04 Leverkusen",
+"Leverkusen"
+],
+"mainz-05": [
+"1. FSV Mainz 05",
+"FSV Mainz 05",
+"Mainz"
+],
+"elversberg": [
+"SV Elversberg",
+"SV 07 Elversberg"
+],
+"rb-leipzig": [
+"Leipzig",
+"RasenBallsport Leipzig"
+],
+"werder-bremen": [
+"SV Werder Bremen",
+"Bremen"
+],
+"hamburger-sv": [
+"Hamburg",
+"HSV"
+],
+"augsburg": [
+"FC Augsburg"
+],
+"eintracht-frankfurt": [
+"E. Frankfurt",
+"Frankfurt"
+],
+"fc-cologne": [
+"1. FC Köln",
+"FC Koln",
+"Köln",
+"Cologne",
+"1. FC Koln"
+],
+"vfb-stuttgart": [
+"Stuttgart"
+],
+"hoffenheim": [
+"TSG 1899 Hoffenheim",
+"TSG Hoffenheim"
+],
+"schalke-04": [
+"FC Schalke 04",
+"Schalke"
+],
+"paderborn": [
+"SC Paderborn 07",
+"Paderborn 07"
+],
+"union-berlin": [
+"1. FC Union Berlin"
+],
+"borussia-m-gladbach": [
+"Borussia Mönchengladbach",
+"Borussia Monchengladbach",
+"Gladbach",
+"M'gladbach"
+],
+"inter": [
+"FC Internazionale Milano",
+"Internazionale",
+"Inter Milan",
+"Inter Milano"
+],
+"lazio": [
+"SS Lazio"
+],
+"as-roma": [
+"Roma"
+],
+"ac-milan": [
+"Milan"
+],
+"como-1907": [
+"Como"
+],
+"frosinone": [
+"Frosinone Calcio"
+],
+"cagliari": [
+"Cagliari Calcio"
+],
+"juventus": [
+"Juventus FC",
+"Juve"
+],
+"napoli": [
+"SSC Napoli"
+],
+"torino": [
+"Torino FC"
+],
+"atalanta": [
+"Atalanta BC"
+],
+"lecce": [
+"US Lecce"
+],
+"sassuolo": [
+"US Sassuolo Calcio"
+],
+"monza": [
+"AC Monza"
+],
+"bologna": [
+"Bologna FC 1909"
+],
+"udinese": [
+"Udinese Calcio"
+],
+"genoa": [
+"Genoa CFC"
+],
+"fiorentina": [
+"ACF Fiorentina"
+],
+"parma": [
+"Parma Calcio 1913"
+],
+"venezia": [
+"Venezia FC"
+],
+"lyon": [
+"Olympique Lyonnais",
+"Olympique Lyon"
+],
+"paris-saint-germain": [
+"Paris Saint-Germain FC",
+"Paris Saint Germain",
+"Paris SG",
+"PSG"
+],
+"paris-fc": [
+"Paris FC"
+],
+"lille": [
+"LOSC Lille",
+"Lille OSC"
+],
+"as-monaco": [
+"Monaco",
+"AS Monaco FC"
+],
+"rennes": [
+"Stade Rennais FC 1901",
+"Stade Rennais"
+],
+"lorient": [
+"FC Lorient"
+],
+"lens": [
+"RC Lens",
+"Racing Club de Lens"
+],
+"marseille": [
+"Olympique de Marseille",
+"Olympique Marseille"
+],
+"brest": [
+"Stade Brestois 29",
+"Stade Brestois"
+],
+"toulouse": [
+"Toulouse FC"
+],
+"auxerre": [
+"AJ Auxerre"
+],
+"nice": [
+"OGC Nice"
+],
+"strasbourg": [
+"RC Strasbourg Alsace"
+],
+"angers": [
+"Angers SCO"
+],
+"le-mans": [
+"Le Mans FC"
+],
+"troyes": [
+"ESTAC Troyes"
+],
+"le-havre": [
+"Le Havre AC"
+],
+"aek-athens": [
+"AEK Athens FC",
+"AEK",
+"PAE AEK"
+],
+"bod-glimt": [
+"FK Bodø/Glimt",
+"Bodo/Glimt",
+"Bodo Glimt"
+],
+"club-brugge": [
+"Club Brugge KV"
+],
+"fc-porto": [
+"Porto"
+],
+"fenerbahce": [
+"Fenerbahçe SK",
+"Fenerbahce"
+],
+"feyenoord": [
+"Feyenoord Rotterdam"
+],
+"galatasaray": [
+"Galatasaray SK"
+],
+"lask": [
+"LASK Linz"
+],
+"psv-eindhoven": [
+"PSV"
+],
+"sabah-fk": [
+"Sabah"
+],
+"shakhtar-donetsk": [
+"FC Shakhtar Donetsk"
+],
+"slavia-prague": [
+"SK Slavia Praha",
+"Slavia Praha"
+],
+"slovan-bratislava": [
+"ŠK Slovan Bratislava"
+],
+"sporting-cp": [
+"Sporting Clube de Portugal",
+"Sporting Lisbon",
+"Sporting Clube Portugal"
+],
+"viking": [
+"Viking FK"
+],
+"union-st-gilloise": [
+"Royale Union Saint-Gilloise",
+"Union Saint-Gilloise",
+"Union St Gilloise"
+],
+"ferencvaros": [
+"Ferencvárosi TC",
+"Ferencvarosi TC"
+],
+"benfica": [
+"SL Benfica",
+"Sport Lisboa e Benfica"
+],
+"besiktas": [
+"Beşiktaş JK",
+"Besiktas JK",
+"Besiktas"
+],
+"omonia-nicosia": [
+"AC Omonia",
+"Omonia"
+],
+"az-alkmaar": [
+"AZ"
+],
+"olympiacos": [
+"Olympiacos FC",
+"Olympiakos Piraeus",
+"Olympiakos"
+],
+"dinamo-zagreb": [
+"GNK Dinamo Zagreb"
+],
+"sparta-prague": [
+"AC Sparta Praha",
+"Sparta Praha"
+],
+"torreense": [
+"SC Torreense"
+],
+"sturm-graz": [
+"SK Sturm Graz"
+],
+"jagiellonia-bialystok": [
+"Jagiellonia Białystok"
+],
+"ofi-crete": [
+"OFI Kriti",
+"OFI"
+],
+"fc-salzburg": [
+"FC Red Bull Salzburg",
+"RB Salzburg",
+"Red Bull Salzburg",
+"Salzburg"
+],
+"nec-nijmegen": [
+"N.E.C.",
+"NEC"
+],
+"lillestroem": [
+"Lillestrøm SK",
+"Lillestrom"
+],
+"levski-sofia": [
+"PFC Levski Sofia"
+],
+"hapoel-beer-sheva": [
+"Hapoel Be'er Sheva",
+"Hapoel Beersheba"
+],
+"anderlecht": [
+"RSC Anderlecht"
+],
+"viktoria-plzen": [
+"FC Viktoria Plzeň",
+"Viktoria Plzeň"
+],
+"celtic": [
+"Celtic FC"
+],
+"nk-celje": [
+"Celje"
+],
+"ararat-armenia": [
+"FC Ararat-Armenia",
+"Ararat-Armenia"
+],
+"lech-poznan": [
+"Lech Poznań",
+"KKS Lech Poznan"
+],
+"panathinaikos": [
+"Panathinaikos FC"
+],
+"lugano": [
+"FC Lugano"
+],
+"trabzonspor": [
+"Trabzonspor AS"
+],
+"brann": [
+"SK Brann"
+],
+"cs-universitatea-craiova": [
+"Universitatea Craiova",
+"U Craiova",
+"Craiova"
+],
+"mjaellby": [
+"Mjällby AIF",
+"Mjallby AIF",
+"Mjallby"
+],
+"fc-copenhagen": [
+"FC København",
+"Copenhagen",
+"FC Kobenhavn"
+],
+"st-truiden": [
+"Sint-Truidense VV",
+"St Truiden",
+"Sint-Truiden",
+"STVV"
+],
+"hajduk-split": [
+"HNK Hajduk Split"
+],
+"gent": [
+"KAA Gent",
+"Ghent"
+],
+"fc-twente": [
+"Twente"
+],
+"fk-crvena-zvezda": [
+"Crvena Zvezda",
+"Red Star Belgrade"
+],
+"pfc-cska-sofia": [
+"CSKA Sofia"
+],
+"riga-fc": [
+"Riga"
+],
+"fc-midtjylland": [
+"Midtjylland"
+],
+"kf-egnatia": [
+"Egnatia"
+],
+"jablonec": [
+"FK Jablonec"
+],
+"fc-nordsjaelland": [
+"FC Nordsjælland",
+"Nordsjaelland"
+],
+"hearts": [
+"Heart of Midlothian"
+],
+"pafos-fc": [
+"Pafos"
+],
+"fc-iberia-1999": [
+"Iberia 1999"
+],
+"kairat-almaty": [
+"FC Kairat Almaty",
+"Kairat"
+],
+"ajax": [
+"AFC Ajax",
+"Ajax Amsterdam"
+],
+"borac-banja-luka": [
+"FK Borac Banja Luka"
+],
+"lincoln-red-imps-fc": [
+"Lincoln Red Imps"
+],
+"agf": [
+"Aarhus GF",
+"AGF Aarhus"
+],
+"thun": [
+"FC Thun"
+],
+"kups": [
+"Kuopion Palloseura",
+"KuPS Kuopio"
+],
+"sc-braga": [
+"Sporting Braga",
+"Braga"
+],
+"inter-club-d-escaldes": [
+"Inter d'Escaldes",
+"Inter Escaldes"
+],
+"fk-kauno-zalgiris": [
+"FK Kauno Žalgiris",
+"Kauno Zalgiris",
+"Zalgiris Kaunas"
+]
+}
