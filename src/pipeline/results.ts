@@ -50,8 +50,9 @@ export async function runResults(d: ResultsDeps): Promise<ResultsReport> {
   if (pending.length > 0) await recordScores(d, pending, report, newly, scores);
   // Phut thi dau: moi tran da co ti so (ke ca tran audit o lan truoc ma chua co phut) cho den khi ghi duoc.
   const audited = [...baselines.filter((b) => done.has(b.match_id)), ...newly];
-  if (d.details && audited.length) await logMinutes(d, audited, report);
+  // BXH + Live Standings Trigger chay TRUOC phut thi dau: goi Free chi cho 50 subrequest/lan chay, phut thi dau ton nhieu nhat nen de sau, khong lam mat BXH.
   if (newly.length) await updateStandings(d, newly, scores, report);
+  if (d.details && audited.length) await logMinutes(d, audited, report);
   return report;
 }
 
