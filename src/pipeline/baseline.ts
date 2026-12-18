@@ -21,7 +21,7 @@ import { openingColumns, pickOpeningOdds } from "./openingOdds.ts";
 import { fetchFixtures, flushUsage } from "./providers.ts";
 import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
-import { buildLeagueModel, lastXg, predictWithModel, xgSetPiece, type Prediction } from "./strength.ts";
+import { MIN_GAMES, buildLeagueModel, lastXg, predictWithModel, xgSetPiece, type Prediction } from "./strength.ts";
 import type { LeagueModel } from "./strength.ts";
 import type { MatchContext } from "./strength.ts";
 import { scanWindowUtc, utcDateDashed } from "../time.ts";
@@ -123,6 +123,8 @@ export function dedupeFixtureRows(rows: FixtureRow[]): FixtureRow[] {
 }
 
 export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
+  // Mac dinh 6 tran. Truoc day minGames khong ai truyen -> undefined -> "n >= undefined" luon false -> khong bao gio dung xG that.
+  const minGames = d.minGames ?? MIN_GAMES;
   const clubs = await d.repo.loadClubs();
   const matcher = new ClubMatcher(clubs, await d.repo.loadAliases());
   const clubById = new Map<string, ClubRef>(clubs.map((c) => [c.club_id, c]));
@@ -266,8 +268,8 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     if (!sp) { const xh = xgSetPiece(ctx.xg.home), xa = xgSetPiece(ctx.xg.away); if (xh && xa) sp = { home: xh, away: xa }; }
     if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
     // Giai noi dia co xG cua ca hai doi: dung xG that, bo qua nhanh Elo (CT1 tren xG, CT2 theo loi the san cua giai).
-    if (model && ctx.xg.home.length >= d.minGames && ctx.xg.away.length >= d.minGames) {
-      pred = predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10));
+    if (model && ctx.xg.home.length >= minGames && ctx.xg.away.length >= minGames) {
+      pred = predictWithModel(model, hid, aid, minGames, ctx, ko.toISOString().slice(0, 10));
       if (pred) payload.ct1 = { basis: "xG that (team_xg_history)", games: [pred.nHome, pred.nAway] };
     }
     // CT1: 10 tran gan nhat o moi dau truong + Elo, CA 8 GIAI. Thieu / duoi 6 tran van tinh (co ve gia tri tham chieu theo Elo), danh dau partial.
@@ -280,7 +282,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       const got = stats ? predictFromForm(form, he, ae, d.elo, stats, ctx) : null;
       if (!stats) why = "chua co tran phong do nao de tinh trung binh ban thang (" + why + ")";
       // Noi dia: phong do chua du ma co du tran trong giai thi dung cac tran trong giai (nhu truoc).
-      const inLeague = got?.partial && model ? predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10)) : null;
+      const inLeague = got?.partial && model ? predictWithModel(model, hid, aid, minGames, ctx, ko.toISOString().slice(0, 10)) : null;
       if (inLeague) { pred = inLeague; payload.ct1 = { basis: "chi cac tran trong giai", why }; }
       else if (got) {
         pred = got.pred;
@@ -288,7 +290,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
       }
     }
     // Khong co bang Elo: 5 giai noi dia van tinh duoc tu cac tran trong giai.
-    if (!pred && model) { pred = predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10)); if (pred && d.elo) payload.ct1 = { basis: "chi cac tran trong giai", why }; }
+    if (!pred && model) { pred = predictWithModel(model, hid, aid, minGames, ctx, ko.toISOString().slice(0, 10)); if (pred && d.elo) payload.ct1 = { basis: "chi cac tran trong giai", why }; }
     if (pred) {
       payload.dc_rho = DC_RHO;   // truy vet: rho Dixon-Coles da dung cho tran nay (de doi chieu khi backtest/doi rho)
       if (hm) { fm.h2h3d.applied++; payload.h2h3d = { netDiff: hm.netDiff, mgrCurrent: hm.mgrCurrent, impact: hm.impact, homeFactor: hm.home, awayFactor: hm.away, dims: hm.dims }; } else fm.h2h3d.none++;
