@@ -1,4 +1,4 @@
-// Ten trong tai tu trang tran LiveScore (trang H2H/lineups da tai san cho H2H va CT1, KHONG goi them request).
+// Ten trong tai tu trang LINEUPS cua tran LiveScore (khoi 'Referee': chu R o avatar, ten, roi ten nuoc). Trang H2H khong co khoi nay.
 // Cach 1: JSON __NEXT_DATA__ -> props.pageProps.initialEventData.event, khoa co ten bat dau bang "referee" (bo nhanh headToHead: do la tran cua nguoi khac).
 // Cach 2 (du phong, theo mau Python): tim chu "Referee" trong van ban trang roi lay ten ngay sau.
 // CHUA kiem chung tren trang that: chay tac vu kiem-tra-trong-tai de xem trang that dat ten trong tai o dau, roi chinh KEY_RE neu can.
@@ -28,8 +28,14 @@ function walk(node: unknown, depth = 0): string | null {
 export function parseRefereeFromHtml(html: string): string | null {
   const raw = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/.exec(html)?.[1];
   if (raw) { try { const ev = JSON.parse(raw)?.props?.pageProps?.initialEventData?.event; const r = walk(ev); if (r) return r; } catch { /* roi xuong cach 2 */ } }
-  const text = clean(html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&"));
-  const m = /\bReferee\b\s*:?\s*((?:[A-Z]\.?\s+)?[A-ZÀ-Ý][\p{L}'’.-]+(?:\s+[A-ZÀ-Ý][\p{L}'’-]+){0,2})/u.exec(text);
+  const noScript = html.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>/gi, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&");
+  // Cach 2a: giu ranh gioi the HTML ("|") de lay dung o chua ten, khong dinh ten nuoc / muc ke tiep. Bo chu R o avatar.
+  const seg = clean(noScript.replace(/<[^>]+>/g, "|")).replace(/(\s*\|\s*)+/g, "|");
+  const m1 = /\bReferee\b\|(?:R\|)?([A-ZÀ-Ý][^|]{1,40})/u.exec(seg);
+  if (m1 && okName(clean(m1[1]))) return clean(m1[1]);
+  // Cach 2b: van ban lien (khong co the): "Referee: T. Gerach" (co the dinh ten nuoc phia sau; cardInputsFrom se bot tu cuoi khi ghep).
+  const text = clean(noScript.replace(/<[^>]+>/g, " "));
+  const m = /\bReferee\b\s*:?\s*(?:R\s+)?((?:[A-Z]\.?\s+)?[A-ZÀ-Ý][\p{L}'’.-]+(?:\s+[A-ZÀ-Ý][\p{L}'’-]+){0,2})/u.exec(text);
   return m && okName(clean(m[1])) ? clean(m[1]) : null;
 }
 

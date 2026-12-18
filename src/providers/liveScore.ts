@@ -144,6 +144,7 @@ const WEB_PATH: Record<LeagueCode, string> = {
 };
 const slug = (n: string): string => n.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36";
+export const lineupsPageUrl = (fx: NormFixture): string => h2hPageUrl(fx).replace(/\/h2h\/$/, "/lineups/");
 export const h2hPageUrl = (fx: NormFixture): string => `${LS_WEB}/${WEB_PATH[fx.leagueCode as LeagueCode]}/${slug(fx.homeName)}-vs-${slug(fx.awayName)}/${fx.providerFixtureId}/h2h/`;
 
 interface PageEvent { statusCode?: string; startDateTimeString?: string; homeName?: string; awayName?: string; homeScore?: string; awayScore?: string; stage?: { stageName?: string; countryName?: string; isCup?: boolean } }
@@ -329,21 +330,29 @@ export class LiveScore {
     }
     return p;
   }
-  private async loadPage(fx: NormFixture): Promise<string | null> {
+  private loadPage(fx: NormFixture): Promise<string | null> { return this.loadUrl(h2hPageUrl(fx), "trang H2H"); }
+  private async loadUrl(url: string, label: string): Promise<string | null> {
     this.state.used += 1;
     let status: number, html: string;
     try {
-      const r = await this.fetchImpl(h2hPageUrl(fx), { headers: { ...HEADERS, accept: "text/html", "user-agent": BROWSER_UA }, signal: AbortSignal.timeout(20000) });
+      const r = await this.fetchImpl(url, { headers: { ...HEADERS, accept: "text/html", "user-agent": BROWSER_UA }, signal: AbortSignal.timeout(20000) });
       status = r.status; html = status === 200 ? await r.text() : "";
     } catch (e) { throw new ProviderError("livescore", "http", String(e)); }
     if (status === 404) return null;
-    if (status === 403 || status === 429) throw new ProviderError("livescore", status === 403 ? "auth" : "rate", `trang H2H ${status}`);
-    if (status !== 200) throw new ProviderError("livescore", "http", `trang H2H ${status}`);
+    if (status === 403 || status === 429) throw new ProviderError("livescore", status === 403 ? "auth" : "rate", `${label} ${status}`);
+    if (status !== 200) throw new ProviderError("livescore", "http", `${label} ${status}`);
     return html;
   }
-  /** Ten trong tai tu chinh trang da tai cho H2H/CT1 (cache theo tran, khong them request). null = chua cong bo/khong tim thay. */
+  private lineupPages = new Map<string, Promise<string | null>>();
+  /** Ten trong tai tu trang LINEUPS cua tran (trang H2H khong co khoi trong tai). Them 1 request moi tran, cache theo tran. null = khong co trang/chua cong bo. */
   async referee(fx: NormFixture): Promise<string | null> {
-    const html = await this.page(fx);
+    let p = this.lineupPages.get(fx.providerFixtureId);
+    if (!p) {
+      p = this.loadUrl(lineupsPageUrl(fx), "trang lineups");
+      this.lineupPages.set(fx.providerFixtureId, p);
+      p.catch(() => this.lineupPages.delete(fx.providerFixtureId));
+    }
+    const html = await p;
     return html === null ? null : parseRefereeFromHtml(html);
   }
   /** null = khong co trang / trang khong co khoi H2H; mang rong = co khoi H2H nhung khong co tran hop le. */

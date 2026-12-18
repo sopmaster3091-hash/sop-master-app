@@ -1,5 +1,5 @@
-// CT10: ten trong tai cua tran sap da (loadCardRisk can ham nay). Tai dung trang LiveScore da tai cho H2H/CT1 (cache theo tran), khong them request.
-// Trong tai thuong chi duoc cong bo gan gio da: luc chua co thi tra null va CCRI de trong (D1), khong doan.
+// CT10: ten trong tai cua tran sap da (loadCardRisk can ham nay), lay tu trang lineups LiveScore (1 request moi tran, cache theo tran).
+// Chua co trong tai (hoac khong tim thay) thi tra null va CCRI de trong (D1), khong doan.
 import { matchIdFromClubIds } from "../../engine/index.ts";
 import { locateExtra } from "./h2h.ts";
 import type { ClubResolver, H2HSupplement } from "./h2h.ts";

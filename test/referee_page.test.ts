@@ -21,7 +21,8 @@ test("Khong lay nham trong tai cua tran khac nam trong nhanh headToHead", () => 
 });
 
 test("Du phong theo van ban: 'Referee T. Gerach'; bo gia tri rac (Referee, R, TBC)", () => {
-  assert.equal(parseRefereeFromHtml("<div><span>Referee</span> <span>T. Gerach</span> <span>Germany</span></div>"), "T. Gerach Germany");   // parser lay ca ten nuoc; cardInputsFrom bot tu cuoi khi ghep
+  assert.equal(parseRefereeFromHtml("<div><span>Referee</span> <span>T. Gerach</span> <span>Germany</span></div>"), "T. Gerach");
+  assert.equal(parseRefereeFromHtml("<p>Referee: T. Gerach Germany</p>"), "T. Gerach Germany");   // van ban lien: dinh ten nuoc, cardInputsFrom bot tu cuoi khi ghep
   assert.equal(parseRefereeFromHtml("<p>Referee: TBC</p>"), null);
   assert.equal(parseRefereeFromHtml("<p>Khong co gi o day</p>"), null);
   assert.equal(parseRefereeFromHtml(page({ referee: "TBC" })), null);
@@ -58,4 +59,9 @@ test("cardInputsFrom: ten co dinh them nuoc ('T. Gerach Germany') van ghep duoc 
   assert.deepEqual(got, { yellowRefAvg: 4.2, redRefAvg: 0.2, foulsHome: 11, foulsAway: 11 });
   assert.equal(cardInputsFrom(stats, "Anthony Taylor England", "a", "b"), null);
   assert.equal(cardInputsFrom(stats, null, "a", "b"), null);
+});
+
+test("Khoi 'Referee' kieu trang lineups that (anh chup): avatar R, ten, nuoc -> khong lay nham chu R", () => {
+  const html = "<section><h3>Referee</h3><div><div class=\"avatar\"><span>R</span></div><div><span>T. Gerach</span><span>Germany</span></div></div></section><section><h3>Injuries &amp; Suspensions</h3></section>";
+  assert.equal(parseRefereeFromHtml(html), "T. Gerach");
 });
