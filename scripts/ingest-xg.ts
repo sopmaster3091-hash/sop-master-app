@@ -29,6 +29,14 @@ if (args.includes("--rows")) {
       const done = new Set((await repo.loadCardHistory(all.reduce((m, x) => (x.date < m ? x.date : m), all[0].date))).map((r) => r.fotmob_match_id));
       matches = all.filter((m) => !done.has(String(m.matchId)));
       console.log(`Danh sach ${all.length} tran: da nap truoc do ${all.length - matches.length}, can lay moi ${matches.length}.`);
+      // Da co du lieu tu lan truoc: chi xet tran da gan day (mac dinh 10 ngay). Tran cu ma FotMob khong co thong ke (vong loai cup, dau mua) se khong co ve sau, khong thu lai moi tuan.
+      if (done.size > 0) {
+        const days = Number(e.XG_RECENT_DAYS) > 0 ? Number(e.XG_RECENT_DAYS) : 10;
+        const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+        const before = matches.length;
+        matches = matches.filter((m) => m.date >= cutoff);
+        console.log(`Chi lay tran tu ${cutoff} tro di (XG_RECENT_DAYS=${days}): bo ${before - matches.length} tran cu chua co du lieu. Dat XG_FORCE=1 de lay lai tat ca.`);
+      }
     } catch (x) { console.log(`Khong doc duoc match_card_history (${x instanceof Error ? x.message : x}) -> lay het ${all.length} tran.`); }
   }
   // API /api/matchDetails da chet (404): tran khong co pageUrl thi khong lay duoc.
