@@ -58,7 +58,8 @@
     var p = String(code).split("_"), mk = p[0], sel = p[1], line = p.length > 2 ? Number(p.slice(2).join("_")) : null;
     var side = { HOME: t(lang, "home"), AWAY: t(lang, "away"), DRAW: t(lang, "draw") }[sel];
     if (mk === "1X2" && side) return "1X2 · " + side;
-    if (mk === "AH" && side) return t(lang, "hcShort") + " · " + side + (line === null || isNaN(line) ? "" : " " + fmtLine(line));
+    // Ma thi truong luu duong chap TINH THEO DOI NHA (am = nha chap). Doi khach thi dao dau: Inter (khach) chap 1.5 -> "Doi khach -1.50".
+    if (mk === "AH" && side) { var shown = line === null || isNaN(line) ? null : (sel === "AWAY" ? -line : line); return t(lang, "hcShort") + " · " + side + (shown === null ? "" : " " + fmtLine(shown === 0 ? 0 : shown)); }
     if (mk === "OU" && (sel === "OVER" || sel === "UNDER")) return t(lang, "ouShort") + " · " + (sel === "OVER" ? "Over" : "Under") + (line === null || isNaN(line) ? "" : " " + Math.abs(line).toFixed(2));
     return String(code);
   }
