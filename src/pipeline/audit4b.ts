@@ -73,7 +73,7 @@ export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
   const loc = new FixtureLocator(d.repo, d.odds, matcher, d.season, budget);
   const fxOf = new Map<string, string>();
   try {
-    for (const b of pending) { const fx = await loc.locate(b); if (fx) fxOf.set(b.match_id, fx.provider_fixture_id); else rep.skipped.push({ match: String(b.match_title), reason: "khong tim thay tran tren API-Football" }); }
+    for (const b of pending) { const fx = await loc.locate(b); if (fx) fxOf.set(b.match_id, fx.provider_fixture_id); else rep.skipped.push({ match: String(b.match_title), reason: "khong tim thay tran tren nguon du lieu" }); }
     if (fxOf.size === 0) { await flushUsage(d.repo, [d.odds], d.now); return rep; }
     if (budget.left() < Math.ceil(new Set(fxOf.values()).size / 20)) throw new OutOfBudget();
     const details = new Map((await d.odds.fixtureDetails([...new Set(fxOf.values())])).map((x) => [x.providerFixtureId, x]));

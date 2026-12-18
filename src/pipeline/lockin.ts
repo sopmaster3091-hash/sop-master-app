@@ -33,7 +33,9 @@ import { flushUsage } from "./providers.ts";
 export type G3Stage = "G3A" | "G3B" | "G3C";
 // GĐ3: 3 mốc T-1h (G3A), T-30p (G3B), T-15p (G3C, phanh trận). Cửa sổ sau mỗi mốc để cron còn thử lại.
 export const G3_WINDOW = { horizonAfter: 240 } as const;
-const G3_SLACK_MIN: Record<G3Stage, number> = { G3A: 25, G3B: 20, G3C: 10 };
+// Cua so rong de KHONG LO khi lich chay thuc te thua (log 18/12/2026: cron GitHub chay cach nhau 31-51 phut thay vi 15).
+// G3A: 60 -> 30 phut truoc gio da; G3B: 30 phut -> luc bong lan; G3C: 15 phut -> luc bong lan. Van chi quet TRUOC gio da (minutesToKickoff > 0).
+const G3_SLACK_MIN: Record<G3Stage, number> = { G3A: 30, G3B: 30, G3C: 15 };
 export const RETRY_G3_MIN = 10;
 // Cửa sổ G3C chỉ 10 phút nên thử lại sau 4 phút (nhỏ hơn chu kỳ 5 phút của Worker).
 export const retryG3Min = (st: G3Stage): number => (st === "G3C" ? 4 : RETRY_G3_MIN);
@@ -41,10 +43,12 @@ export const G3_SNAPSHOT: Record<G3Stage, "T1H" | "T30M" | "CLOSING"> = { G3A: "
 
 /** Mọi mốc đang trong cửa sổ (G3B và G3C chồng nhau trong 15..10 phút), theo thứ tự ưu tiên. */
 export function stagesG3(minutesToKickoff: number): G3Stage[] {
-  return (["G3A", "G3B", "G3C"] as const).filter((st) => {
+  const hit = (["G3A", "G3B", "G3C"] as const).filter((st) => {
     const off = STAGE_OFFSETS_MIN[st];
     return minutesToKickoff <= off && minutesToKickoff > off - G3_SLACK_MIN[st];
   });
+  // Con <= 10 phut: uu tien G3C (chot muon, anh chup kèo CLOSING) truoc G3B.
+  return minutesToKickoff <= 10 && hit.includes("G3C") ? ["G3C", ...hit.filter((x) => x !== "G3C")] : hit;
 }
 export const pickStageG3 = (minutesToKickoff: number): G3Stage | null => stagesG3(minutesToKickoff)[0] ?? null;
 
@@ -52,6 +56,8 @@ export interface LockinDeps { repo: Repo; odds: OddsProvider & FixtureProvider; 
 export interface LockinReport {
   e17Locked: boolean; considered: number; written: number; locked: number; ticketsCreated: number; breakers: number;
   skipped: { match: string; reason: string }[]; stoppedEarly: string | null;
+  /** Chan doan tung tran (moc, con may phut, nguon doi hinh tra ve gi) de doc log GitHub Actions. */
+  notes?: string[];
 }
 
 // ------------------------------------------------------------------ đánh giá một trận (hàm thuần)
@@ -318,7 +324,7 @@ function lockSnapshot(stage: G3Stage, f: Record<string, unknown>, brakeLevel: nu
 export async function runLockin(d: LockinDeps): Promise<LockinReport> {
   const e17 = await d.repo.getFlag(E17_LOCK);
   const locked = e17?.active === true;   // vach do hieu chinh: khong phat tin hieu moi, ve cu van tat toan o GD4b
-  const rep: LockinReport = { e17Locked: locked, considered: 0, written: 0, locked: 0, ticketsCreated: 0, breakers: 0, skipped: [], stoppedEarly: null };
+  const rep: LockinReport = { e17Locked: locked, considered: 0, written: 0, locked: 0, ticketsCreated: 0, breakers: 0, skipped: [], stoppedEarly: null, notes: [] };
   const iso = (m: number) => new Date(d.now.getTime() + m * 60000).toISOString().replace("Z", "+00:00");
   const horizon = await d.repo.baselinesSince(iso(-30), iso(G3_WINDOW.horizonAfter));
   if (horizon.length === 0) return rep;
@@ -362,7 +368,7 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
       for (const { b } of due) {
         const fx = await loc.locate(b);
         if (fx) fxMap.set(b.match_id, fx.provider_fixture_id);
-        else rep.skipped.push({ match: String(b.match_title), reason: "khong tim thay tran tren API-Football" });
+        else rep.skipped.push({ match: String(b.match_title), reason: "khong tim thay tran tren nguon du lieu (ten doi chua ghep hoac khac gio)" });
       }
       const fxIds = [...new Set(fxMap.values())];
       if (fxIds.length > 0 && budget.left() < Math.ceil(fxIds.length / 20)) throw new OutOfBudget();
@@ -384,6 +390,11 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
         const fxId = fxMap.get(b.match_id);
         if (!fxId) continue;
         rep.considered++;
+        {
+          const lu = details.get(fxId)?.lineups ?? null;
+          const dg = (d.odds as { lineupDiag?: Map<string, string> }).lineupDiag?.get(fxId);
+          rep.notes!.push(`${b.match_title} | ${st} | con ${Math.round(minsTo(b))} phut | doi hinh: ${lu ? "du 11+11" : "CHUA CO"}${dg ? " | " + dg : ""}`);
+        }
         try {
           const cl = clubIdsFromMatchId(b.match_id, b.league_code)!;
           const dateC = dateUtc(new Date(b.kickoff_time_gmt7));
