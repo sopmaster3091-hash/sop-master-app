@@ -84,9 +84,9 @@
   .sheet h2 { margin:0 0 2px; font-size:1.25rem; }
   .sheet h3 { margin:16px 0 6px; font-size:.95rem; color:var(--soft); }
   .sheet .muted { color:var(--soft); font-size:.9rem; margin-bottom:10px; }
-  .sheet dl { display:grid; grid-template-columns:1fr auto; gap:8px 12px; margin:10px 0 0; }
-  .sheet dt { color:var(--soft); }
-  .sheet dd { margin:0; font-weight:700; text-align:right; }
+  .sheet dl { display:grid; grid-template-columns:minmax(0,1fr) fit-content(55%); gap:8px 12px; margin:10px 0 0; }
+  .sheet dt { color:var(--soft); overflow-wrap:break-word; }
+  .sheet dd { margin:0; font-weight:700; text-align:right; overflow-wrap:anywhere; }
   .sheet ul.list { margin:0; padding-left:18px; }
   .sheet .closebtn { width:100%; margin-top:16px; padding:12px; border-radius:14px; border:1px solid var(--line); background:#1f2937; }
 </style>

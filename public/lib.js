@@ -81,6 +81,7 @@
     xgHome: L("Home expected goals", "Buts attendus domicile", "Goles esperados local", "Erwartete Tore Heim", "Gol attesi casa", "Bàn thắng kỳ vọng đội nhà"),
     xgAway: L("Away expected goals", "Buts attendus extérieur", "Goles esperados visitante", "Erwartete Tore Auswärts", "Gol attesi trasferta", "Bàn thắng kỳ vọng đội khách"),
     xgSource: L("Source", "Source", "Fuente", "Quelle", "Fonte", "Nguồn"),
+    xgReal: L("Real xG (team_xg_history, last matches).", "xG réel (team_xg_history, derniers matchs).", "xG real (team_xg_history, últimos partidos).", "Echte xG (team_xg_history, letzte Spiele).", "xG reali (team_xg_history, ultime partite).", "xG thật (team_xg_history, các trận gần đây)."),
     xgGoals: L("Estimate based on recent goals (no xG data feed yet).", "Estimation basée sur les buts récents (pas encore de flux xG).", "Estimación basada en goles recientes (aún sin fuente de xG).", "Schätzung auf Basis der letzten Tore (noch keine xG-Daten).", "Stima basata sui gol recenti (ancora nessun feed xG).", "Ước tính từ bàn thắng gần đây (chưa có nguồn xG)."),
     poissonTitle: L("Poisson model", "Modèle de Poisson", "Modelo de Poisson", "Poisson-Modell", "Modello di Poisson", "Mô hình Poisson"),
     topScores: L("Most likely scores", "Scores les plus probables", "Marcadores más probables", "Wahrscheinlichste Ergebnisse", "Risultati più probabili", "Tỷ số có khả năng nhất"),
@@ -330,7 +331,7 @@
       title = t(lang, "xgTitle");
       body = "<dl><dt>" + escapeHtml(t(lang, "xgHome")) + "</dt><dd>" + escapeHtml(m.xg_home_baseline == null ? "—" : m.xg_home_baseline) + "</dd>" +
         "<dt>" + escapeHtml(t(lang, "xgAway")) + "</dt><dd>" + escapeHtml(m.xg_away_baseline == null ? "—" : m.xg_away_baseline) + "</dd>" +
-        "<dt>" + escapeHtml(t(lang, "xgSource")) + "</dt><dd>" + escapeHtml(m.xg_source === "goals_based" ? t(lang, "xgGoals") : (m.xg_source || "—")) + "</dd></dl>";
+        "<dt>" + escapeHtml(t(lang, "xgSource")) + "</dt><dd>" + escapeHtml(m.xg_source === "goals_based" ? t(lang, "xgGoals") : m.xg_source === "xg_manual" ? t(lang, "xgReal") : (m.xg_source || "—")) + "</dd></dl>";
     } else if (kind === "poisson") {
       title = t(lang, "poissonTitle");
       var hp = [m.poisson_home_win_prob, m.poisson_draw_prob, m.poisson_away_win_prob];
