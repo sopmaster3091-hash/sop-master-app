@@ -22,3 +22,5 @@ GH_REPO = "sopmaster3091-hash/sop-master-app"
 GH_WORKFLOW = "van-hanh.yml"
 GH_REF = "main"
 # SEASON = "2026"   # de trong thi tu tinh theo thang
+[observability]
+enabled = true
