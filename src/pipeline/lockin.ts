@@ -370,6 +370,13 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
         if (fx) fxMap.set(b.match_id, fx.provider_fixture_id);
         else rep.skipped.push({ match: String(b.match_title), reason: "khong tim thay tran tren nguon du lieu (ten doi chua ghep hoac khac gio)" });
       }
+      // LOI GOC (log 19/12): locate() doc lich tu database nen nguon (LiveScore/ESPN) KHONG biet tran -> khong hoi duoc doi hinh.
+      // Nap lich ngay vao chinh nguon truoc khi hoi doi hinh (moi giai+ngay mot lan, da chung voi locate).
+      for (const { b } of due) {
+        if (!fxMap.has(b.match_id)) continue;
+        try { await loc.refreshDay(b.league_code as LeagueCode, new Date(b.kickoff_time_gmt7).toISOString().slice(0, 10)); }
+        catch (e) { if (!(e instanceof ProviderError)) throw e; }
+      }
       const fxIds = [...new Set(fxMap.values())];
       if (fxIds.length > 0 && budget.left() < Math.ceil(fxIds.length / 20)) throw new OutOfBudget();
       const details = new Map((fxIds.length ? await d.odds.fixtureDetails(fxIds, { lineupsOnly: true }) : []).map((x) => [x.providerFixtureId, x]));
