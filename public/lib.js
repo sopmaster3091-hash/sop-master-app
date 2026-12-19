@@ -181,6 +181,8 @@
     return Math.round(v <= 1 ? v * 100 : v) + "%";
   }
   function fmtOdd(x) { return x === null || x === undefined || x === "" || isNaN(Number(x)) ? "—" : Number(x).toFixed(2); }
+  // Chap va Tai/Xiu duoc LUU kieu HK (thap phan - 1, xem hongKong() trong openingOdds.ts); hien thi doi lai thap phan (0.86 -> 1.86) de dong bo voi 1X2.
+  function fmtHk(x) { return x === null || x === undefined || x === "" || isNaN(Number(x)) ? "—" : (Number(x) + 1).toFixed(2); }
   // Cua so van hanh = ca ngay UTC (trung ngay trong Match_ID). Gio VN chi de hien thi gio da. Phai khop src/time.ts.
   function scanWindow(nowMs) { var d0 = Math.floor(nowMs / 86400000) * 86400000; return { from: d0, to: d0 + 86400000 }; }
   /** Ngay bong da (UTC, dang YYYY-MM-DD): chi doi khi qua 00:00 UTC. */
@@ -279,12 +281,12 @@
       '<div class="colh">' + escapeHtml(t(lang, "col3")) + "</div>" +
       '<div class="colh">' + escapeHtml(t(lang, "colSide")) + "<small>" + escapeHtml(t(lang, "colSideNote")) + "</small></div>" +
       teamHtml(m.home_team || m.match_title, sc && sc[0]) +
-      cell(t(lang, "home"), h) + cell(fmtLine(m.handicap_opening), fmtOdd(m.odds_home_opening)) + cell(ouLabel("o", m.overunder_opening), fmtOdd(m.odds_over_opening)) +
+      cell(t(lang, "home"), h) + cell(fmtLine(m.handicap_opening), fmtHk(m.odds_home_opening)) + cell(ouLabel("o", m.overunder_opening), fmtHk(m.odds_over_opening)) +
       sideBtn("corner", id, "flag", t(lang, "btnCorner"), "violet") +
       teamHtml(m.away_team || "", sc && sc[1]) +
       cell(t(lang, "draw"), d) +
-      cell(m.handicap_opening === null || m.handicap_opening === undefined ? "—" : fmtLine(-Number(m.handicap_opening)), fmtOdd(m.odds_away_opening)) +
-      cell(ouLabel("u", m.overunder_opening), fmtOdd(m.odds_under_opening)) +
+      cell(m.handicap_opening === null || m.handicap_opening === undefined ? "—" : fmtLine(-Number(m.handicap_opening)), fmtHk(m.odds_away_opening)) +
+      cell(ouLabel("u", m.overunder_opening), fmtHk(m.odds_under_opening)) +
       sideBtn("card", id, "card", t(lang, "btnCard"), "amber") +
       '<button type="button" class="act" data-modal="h2h" data-id="' + id + '">' + svg("eye", 18) + "<span>" + escapeHtml(t(lang, "btnH2H")) + "</span></button>" +
       cell(t(lang, "away"), a) +
@@ -348,10 +350,10 @@
       '<div class="colh">' + escapeHtml(t(lang, "col3")) + "</div>" +
       '<div class="colh">' + escapeHtml(t(lang, "colSide")) + "<small>" + escapeHtml(t(lang, "colSideNote")) + "</small></div>" +
       teamHtml(m.home_team || m.match_title, sc && sc[0]) +
-      cell(t(lang, "home"), fmtOdd(m.odds_1x2_home_current)) + cell(fmtLine(hc), fmtOdd(m.odds_home_current)) + cell(ouLabel("o", ou), fmtOdd(m.odds_over_current)) +
+      cell(t(lang, "home"), fmtOdd(m.odds_1x2_home_current)) + cell(fmtLine(hc), fmtHk(m.odds_home_current)) + cell(ouLabel("o", ou), fmtHk(m.odds_over_current)) +
       sideBtn("corner", id, "flag", t(lang, "btnCorner"), "violet") +
       teamHtml(m.away_team || "", sc && sc[1]) +
-      cell(t(lang, "draw"), fmtOdd(m.odds_1x2_draw_current)) + cell(hcAway, fmtOdd(m.odds_away_current)) + cell(ouLabel("u", ou), fmtOdd(m.odds_under_current)) +
+      cell(t(lang, "draw"), fmtOdd(m.odds_1x2_draw_current)) + cell(hcAway, fmtHk(m.odds_away_current)) + cell(ouLabel("u", ou), fmtHk(m.odds_under_current)) +
       sideBtn("card", id, "card", t(lang, "btnCard"), "amber") +
       chip("ev", t(lang, "ev"), evView(m.expected_edge_current), id) +
       cell(t(lang, "away"), fmtOdd(m.odds_1x2_away_current)) +
@@ -449,7 +451,7 @@
     t: t, detectLang: detectLang, localeOf: localeOf, detectTz: detectTz, resolveTz: resolveTz,
     footballDayOf: footballDayOf, todayFootballDay: todayFootballDay, shiftDay: shiftDay, toApiDate: toApiDate,
     formatKickoff: formatKickoff, tzOffsetLabel: tzOffsetLabel, tzOptionLabel: tzOptionLabel,
-    pctText: pctText, fmtOdd: fmtOdd, fmtLine: fmtLine, escapeHtml: escapeHtml,
+    pctText: pctText, fmtOdd: fmtOdd, fmtHk: fmtHk, fmtLine: fmtLine, escapeHtml: escapeHtml,
     poissonPmf: poissonPmf, topScorelines: topScorelines,
     svg: svg, logoHtml: logoHtml, cardHtml: cardHtml, trackCardHtml: trackCardHtml, modalHtml: modalHtml,
     isBlank: isBlank, isMissingText: isMissingText,
