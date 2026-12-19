@@ -119,3 +119,13 @@ test("evaluateMatch: gay truc doc/bay odds loai keo ung ho ben do; thieu keo thi
   const t1 = trapped.fields.tier1_line_odds_stakes as { selection: string; market: string } | null;
   assert.ok(!t1 || !(t1.market === "1X2" && t1.selection === "HOME"));
 });
+
+test("Top 3: moi thi truong mot keo, Edge duong, khong co hai phia cua cung thi truong", async () => {
+  const repo = new MemoryRepo(CLUBS); seed(repo, 1, [2.4, 0.7]);
+  const { odds } = mk({ fixtures: FX, books: { 7001: [bookFull("A", ["1.70", "3.80", "5.00"], -1, "1.90", "1.95"), bookFull("B", ["1.72", "3.70", "4.90"], -1, "1.92", "1.93")] } });
+  await runLockin({ repo, odds, now: T_A, season: "2026" });
+  const tp = repo.lockins.get(ID1)!.top3_predictions_summary as { market_code: string; edge: number }[];
+  const mk3 = tp.map((x) => x.market_code.split("_")[0]);
+  assert.equal(new Set(mk3).size, mk3.length, "mot thi truong chi mot keo: " + JSON.stringify(tp));
+  assert.ok(tp.every((x) => x.edge > 0), "khong co Edge am: " + JSON.stringify(tp));
+});

@@ -192,8 +192,12 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const noPick = !tiers.tier1 && !tiers.tier2;
   const risk = noPick ? "NO_SIGNAL" : codes.filter((c) => c !== "E-12" && c !== "E-13").length === 0 ? "LOW" : codes.filter((c) => c !== "E-13").length === 1 ? "MEDIUM" : "HIGH";
 
-  const top3 = [...cands].sort((a, b) => b.pFinal - a.pFinal).slice(0, 3).map((c) => ({
-    market_code: candidateCode(c), odds: c.odds, p_final: c.pFinal, p_market: c.pMarket, p_model: c.pModel, edge: c.edge }));
+  // Top 3: moi thi truong (1X2, Chap, Tai/Xiu) CHI MOT keo (phia co Edge cao nhat), Edge > 0, bo phia bi loai (E-03/E-04).
+  // Truoc day lay 3 ung vien theo xac suat nen Chap nha va Chap khach cung xuat hien (mau thuan, co ca Edge am).
+  const seenMarkets = new Set<string>();
+  const top3 = allowed.filter((c) => c.edge > 0).sort((a, b) => b.edge - a.edge || b.pFinal - a.pFinal)
+    .filter((c) => (seenMarkets.has(c.market) ? false : (seenMarkets.add(c.market), true))).slice(0, 3).map((c) => ({
+      market_code: candidateCode(c), odds: c.odds, p_final: c.pFinal, p_market: c.pMarket, p_model: c.pModel, edge: c.edge }));
 
   return {
     verified, codes, labels, leg: legCand ? { marketCode: candidateCode(legCand), odds: legCand.odds, pFinal: legCand.pFinal, edge: legCand.edge } : null, pickStake,

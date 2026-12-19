@@ -147,3 +147,16 @@ test("GD2: nguon chua co keo thi khong bia; G2B khong de len du lieu G2A da co; 
   const r3 = await runTracking({ repo: repo3, odds: new ApiFootball("k", c.fetch), now: T_A, season: "2026" });
   assert.equal(r3.tracked, 0); assert.ok(r3.stoppedEarly); assert.equal(c.calls.total, 0);
 });
+
+import { fullMovement } from "../src/pipeline/sideMarkets.ts";
+test("fullMovement: cung dong thi so gia, doi dong thi ghi dong keo", () => {
+  const open = { handicap: -0.5, odds_home: 2.0, odds_away: 1.9, overunder: 3, odds_over: 2.0, odds_under: 1.9, odds_1x2: { odds: { home: 1.94, draw: 3.5, away: 3.34 } } };
+  const now = { ...open, odds_home: 2.08, odds_1x2: { odds: { home: 2.08, draw: 3.67, away: 3.35 } } };
+  const r = fullMovement(open, now);
+  assert.ok(r.every((x) => x.group === "full"));
+  assert.ok(r.some((x) => x.label === "AH Home -0.50" && x.open === 1 && x.now === 1.08));
+  assert.ok(r.some((x) => x.label === "AH Away +0.50"));
+  const moved = fullMovement(open, { ...now, handicap: -0.25, overunder: 2.75 });
+  assert.ok(moved.some((x) => x.label === "AH line (home)" && x.open === -0.5 && x.now === -0.25));
+  assert.ok(moved.some((x) => x.label === "O/U line"));
+});

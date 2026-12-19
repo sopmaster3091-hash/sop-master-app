@@ -123,6 +123,51 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
   return rep;
 }
 
+// ------------------------------------------------------------------ Bien dong keo TOAN TRAN (nhom "full")
+// Truoc day chi co nhom "corner" duoc ghi vao odds_movement, nen the Bien dong keo cua tran khong co keo goc luon hien "Chua co du lieu".
+// Mo cua = anh chup T3H (G2A), hien tai = anh chup moi nhat. Chap va Tai/Xiu chi so gia khi CUNG dong; doi dong thi them mot dong "dong keo".
+type SnapLike = { handicap: number | null; odds_home: number | null; odds_away: number | null; overunder: number | null; odds_over: number | null; odds_under: number | null; odds_1x2: { odds?: { home?: number; draw?: number; away?: number } } | null };
+const f2 = (x: number): string => (x > 0 ? "+" : "") + x.toFixed(2);
+const hk = (d: number | null | undefined): number | null => (d === null || d === undefined ? null : Math.round((d - 1) * 1000) / 1000);   // cung kieu Hong Kong voi the GD1/GD2
+export function fullMovement(open: SnapLike, now: SnapLike): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  const add = (label: string, o: number | null, n: number | null) => { if (o !== null && n !== null && Number.isFinite(o) && Number.isFinite(n)) out.push({ group: "full", label, open: o, now: n }); };
+  const ox = open.odds_1x2?.odds, nx = now.odds_1x2?.odds;
+  if (ox && nx) { add("1X2 Home", ox.home ?? null, nx.home ?? null); add("1X2 Draw", ox.draw ?? null, nx.draw ?? null); add("1X2 Away", ox.away ?? null, nx.away ?? null); }
+  if (open.handicap !== null && now.handicap !== null) {
+    if (open.handicap === now.handicap) { add(`AH Home ${f2(now.handicap)}`, hk(open.odds_home), hk(now.odds_home)); add(`AH Away ${f2(-now.handicap)}`, hk(open.odds_away), hk(now.odds_away)); }
+    else add("AH line (home)", open.handicap, now.handicap);
+  }
+  if (open.overunder !== null && now.overunder !== null) {
+    if (open.overunder === now.overunder) { add(`Over ${now.overunder.toFixed(2)}`, hk(open.odds_over), hk(now.odds_over)); add(`Under ${now.overunder.toFixed(2)}`, hk(open.odds_under), hk(now.odds_under)); }
+    else add("O/U line", open.overunder, now.overunder);
+  }
+  return out;
+}
+
+const LATEST_STAGES = ["CLOSING", "T30M", "T1H", "T2H"] as const;
+/** Ghi movement toan tran cho cac tran sap da (khong phu thuoc co keo goc hay khong). Giu nguyen cac nhom khac (corner/card). */
+export async function runFullMovement(d: { repo: Repo; db: SideDb; now: Date; horizonHours?: number }): Promise<{ considered: number; written: number; skipped: string[] }> {
+  const rep = { considered: 0, written: 0, skipped: [] as string[] };
+  const iso = (ms: number) => new Date(d.now.getTime() + ms).toISOString().replace("Z", "+00:00");
+  const baselines = await d.repo.baselinesSince(iso(-30 * 60000), iso((d.horizonHours ?? 30) * 3600000));
+  rep.considered = baselines.length;
+  for (const b of baselines) {
+    try {
+      const open = await d.repo.oddsSnapshot(b.match_id, "T3H", "CONSENSUS");
+      let cur: Awaited<ReturnType<Repo["oddsSnapshot"]>> = null;
+      for (const st of LATEST_STAGES) { cur = await d.repo.oddsSnapshot(b.match_id, st, "CONSENSUS"); if (cur) break; }
+      if (!open || !cur) { rep.skipped.push(`${b.match_id}: ${!open ? "chua co moc T3H" : "chua co moc thu hai"}`); continue; }
+      const mv = fullMovement(open as unknown as SnapLike, cur as unknown as SnapLike);
+      if (mv.length === 0) { rep.skipped.push(`${b.match_id}: khong co keo cung dong de so`); continue; }
+      const old = await d.db.movementOf(b.match_id);
+      await d.db.upsertSide({ match_id: b.match_id, odds_movement: [...old.filter((m) => (m.group ?? "full") !== "full"), ...mv] });
+      rep.written++;
+    } catch (x) { rep.skipped.push(`${b.match_id}: ${x instanceof Error ? x.message : x}`); }
+  }
+  return rep;
+}
+
 // ------------------------------------------------------------------ GD3: goc vao nhan E-08 / SP_Edge / payload (CHUA vao Tang 1-2)
 export interface ExtraInputs { lines: ExtraLine[]; corners: MuPair | null; cards?: MuPair | null }
 

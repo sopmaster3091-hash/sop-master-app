@@ -11,7 +11,7 @@ const g3src = readFileSync(new URL("../public/gd3.js", import.meta.url), "utf-8"
 const gmod: { exports: any } = { exports: {} };
 new Function("module", "exports", "SopLib", g3src)(gmod, gmod.exports, S);
 const G = gmod.exports;
-const CTX = { lang: "vi", tz: "Asia/Ho_Chi_Minh" };
+const CTX = { lang: "vi", tz: "Asia/Ho_Chi_Minh", now: Date.parse("2026-12-07T10:00:00Z") };   // truoc gio da cua du lieu mau
 const clean = (h: string) => assert.ok(!/undefined|null|NaN/.test(h), "khong duoc co undefined/null/NaN");
 
 const P = (id: number, name: string, pos: string, grid: string, number: number) => ({ id: String(id), name, pos, grid, number });
@@ -117,4 +117,13 @@ test("marketText: duong chap luu theo doi nha, doi khach thi dao dau (loi Lecce-
   assert.equal(G.marketText("AH_AWAY_-0.5", "vi"), "Chấp · Đội khách +0.50", "khach duoc chap 0.5 la +0.50");
   assert.equal(G.marketText("AH_HOME_-0.5", "vi"), "Chấp · Đội nhà -0.50");
   assert.equal(G.marketText("AH_AWAY_0", "vi"), "Chấp · Đội khách 0.00");
+});
+
+test("GD3: da qua gio da ma chua FINAL_LOCKED thi hien LO CHOT, khong hien CO DOI HINH", () => {
+  const verified = { ...base, execution_status: "T1H_LINEUP_VERIFIED", official_lineup_check: true };
+  const late = { ...CTX, now: Date.parse("2026-12-07T17:45:00Z") };
+  assert.ok(G.lockCardHtml(verified, late).includes("LỠ CHỐT"));
+  assert.ok(!G.lockCardHtml(verified, late).includes("CÓ ĐỘI HÌNH"));
+  assert.ok(G.lockCardHtml(verified, CTX).includes("CÓ ĐỘI HÌNH"));
+  assert.ok(G.lockCardHtml({ ...base, execution_status: "FINAL_LOCKED" }, late).includes("ĐÃ CHỐT"));
 });

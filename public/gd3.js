@@ -11,6 +11,7 @@
     simNote: L("Simulated Coin, predictions only. No real betting.", "Coins simulés, prédictions uniquement. Aucun pari réel.", "Coins simulados, solo predicciones. Sin apuestas reales.", "Simulations-Coins, nur Prognosen. Keine echten Wetten.", "Coin simulati, solo previsioni. Nessuna scommessa reale.", "Coin mô phỏng, chỉ là dự đoán. Không nhận cược thật."),
     stLocked: L("LOCKED", "VERROUILLÉ", "CERRADO", "FESTGELEGT", "BLOCCATO", "ĐÃ CHỐT"),
     stLineup: L("LINE-UP OK", "COMPO OK", "ALINEACIÓN OK", "AUFSTELLUNG OK", "FORMAZIONE OK", "CÓ ĐỘI HÌNH"),
+    stMissed: L("LOCK MISSED", "VERROUILLAGE RATÉ", "CIERRE PERDIDO", "SPERRE VERPASST", "BLOCCO PERSO", "LỠ CHỐT"),
     stWait: L("WAITING FOR LINE-UP", "EN ATTENTE DE COMPO", "ESPERANDO ALINEACIÓN", "WARTE AUF AUFSTELLUNG", "IN ATTESA FORMAZIONE", "CHỜ ĐỘI HÌNH"),
     stBrake: L("MATCH BRAKE", "FREIN MATCH", "FRENO DE PARTIDO", "SPIELBREMSE", "FRENO PARTITA", "PHANH TRẬN"),
     riskLow: L("Low", "Faible", "Bajo", "Gering", "Basso", "Thấp"), riskMed: L("Medium", "Moyen", "Medio", "Mittel", "Medio", "Vừa"),
@@ -78,6 +79,9 @@
   function lockCardHtml(m, ctx) {
     var lang = ctx.lang, pinned = !!ctx.pinned, id = esc(m.match_id);
     var league = String(m.league_name || m.league_code || "").toUpperCase(), st = statusView(m.execution_status, lang);
+    // Da qua gio da ma khong FINAL_LOCKED / khong bi phanh: khong con co hoi chot, dung hien "CO DOI HINH" gay hieu nham.
+    var kt = Date.parse(m.kickoff_time_gmt7);
+    if (m.execution_status !== "FINAL_LOCKED" && m.execution_status !== "CIRCUIT_BREAKER_CANCELLED" && !isNaN(kt) && kt < (ctx.now || Date.now())) st = { text: t(lang, "stMissed"), tone: "bad" };
     var lockedAt = isBlank(m.lock_timestamp) ? "" : esc(t(lang, "lockedAt")) + " " + esc(S.formatKickoff(m.lock_timestamp, ctx.tz, lang).split(" - ")[1] || "");
     return '<li class="card lock' + (pinned ? " pinned" : "") + '" data-id="' + id + '">' +
       '<div class="cardhead"><span class="league">' + esc(league) + '</span><span class="badge tone-' + st.tone + '">' + esc(st.text) + "</span>" +

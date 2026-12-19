@@ -247,7 +247,9 @@
   function cell(label, value) {
     return '<div class="cell"><span class="cl">' + escapeHtml(label) + '</span><span class="cv">' + escapeHtml(value) + "</span></div>";
   }
-  function ouLabel(prefix, line) { return line === null || line === undefined || isNaN(Number(line)) ? "—" : prefix + " " + fmtLine(line); }
+  /** Dong tai/xiu: khong dau +, bo so 0 thua (3.00 -> "3", 2.50 -> "2.5", 2.75 -> "2.75"). */
+  function fmtTotal(x) { return String(Math.round(Number(x) * 100) / 100); }
+  function ouLabel(prefix, line) { return line === null || line === undefined || line === "" || isNaN(Number(line)) ? "—" : prefix + fmtTotal(line); }
 
   // ---------- the tran: ty so, nut keo phu ----------
   /** "2-1" -> [2, 1]; chua co ket qua -> null. Ty so chi hien khi tran da ket thuc. */
@@ -401,7 +403,7 @@
       var nz = function (k) { return m[k] === undefined ? null : m[k]; };
       if (cr) {
         var chl = nz("corner_handicap_line"), cou = nz("corner_ou_line");
-        rowsK = [[t(lang, "sideHome"), fmtLine(chl), fmtOdd(nz("corner_odds_home"))], [t(lang, "sideAway"), fmtLine(chl), fmtOdd(nz("corner_odds_away"))],
+        rowsK = [[t(lang, "sideHome"), fmtLine(chl), fmtOdd(nz("corner_odds_home"))], [t(lang, "sideAway"), chl === null || isNaN(Number(chl)) ? "—" : fmtLine(Number(chl) === 0 ? 0 : -Number(chl)), fmtOdd(nz("corner_odds_away"))],
           [t(lang, "sideOver"), ouLabel("o", cou), fmtOdd(nz("corner_odds_over"))], [t(lang, "sideUnder"), ouLabel("u", cou), fmtOdd(nz("corner_odds_under"))]];
       } else {
         var kou = nz("card_ou_line");
