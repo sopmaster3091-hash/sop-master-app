@@ -88,8 +88,8 @@
   .sheet h2 { margin:0 0 2px; font-size:1.25rem; }
   .sheet h3 { margin:16px 0 6px; font-size:.95rem; color:var(--soft); }
   .sheet .muted { color:var(--soft); font-size:.9rem; margin-bottom:10px; }
-  .sheet dl { display:grid; grid-template-columns:1fr auto; gap:8px 12px; margin:10px 0 0; }
-  .sheet dt { color:var(--soft); }
+  .sheet dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:8px 16px; margin:10px 0 0; align-items:baseline; }
+  .sheet dt { color:var(--soft); white-space:nowrap; }
   .sheet dd { margin:0; font-weight:700; text-align:right; }
   .sheet ul.list { margin:0; padding-left:18px; }
   .h2h { display:grid; grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr); gap:10px 8px; align-items:center; margin-top:10px; font-size:.9rem; }
