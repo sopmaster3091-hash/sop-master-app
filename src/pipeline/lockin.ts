@@ -29,6 +29,8 @@ import { lambdasOf } from "./tracking.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { flushUsage } from "./providers.ts";
+import { extraForLockin } from "./sideMarkets.ts";
+import type { ExtraInputs } from "./sideMarkets.ts";
 
 export type G3Stage = "G3A" | "G3B" | "G3C";
 // GĐ3: 3 mốc T-1h (G3A), T-30p (G3B), T-15p (G3C, phanh trận). Cửa sổ sau mỗi mốc để cron còn thử lại.
@@ -52,7 +54,9 @@ export function stagesG3(minutesToKickoff: number): G3Stage[] {
 }
 export const pickStageG3 = (minutesToKickoff: number): G3Stage | null => stagesG3(minutesToKickoff)[0] ?? null;
 
-export interface LockinDeps { repo: Repo; odds: OddsProvider & FixtureProvider; now: Date; season: string; dailyLimit?: number; reserve?: number }
+export interface LockinDeps { repo: Repo; odds: OddsProvider & FixtureProvider; now: Date; season: string; dailyLimit?: number; reserve?: number;
+  /** Goc/the (tuy chon): gia goc da luu + ky vong goc. Loi hoac khong truyen -> bo qua, GD3 chay nhu cu. */
+  extra?: (b: BaselineRow, cl: { home: string; away: string }) => Promise<ExtraInputs | null> }
 export interface LockinReport {
   e17Locked: boolean; considered: number; written: number; locked: number; ticketsCreated: number; breakers: number;
   skipped: { match: string; reason: string }[]; stoppedEarly: string | null;
@@ -66,6 +70,7 @@ export interface EvalInput {
   homeClub: string; awayClub: string; log: MinuteRow[]; kickoff: Date; stakes: TierStakes; d6: { home: boolean; away: boolean };
   styles?: { home: string | null; away: string | null };   // clubs.style_note, cho công thức 8 (TSS)
   motivation?: MotivationReport;                             // công thức 6, cùng hàm tính với GĐ2
+  extra?: ExtraInputs | null;                                // góc/thẻ: chỉ nhãn E-08, gợi ý Tài góc, payload (chưa vào Tầng)
 }
 export interface EvalOutput {
   verified: boolean; fields: Record<string, unknown>; codes: string[]; labels: string[];
@@ -167,12 +172,15 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const tiers = assignTiers(cands, { lineupVerified: true, xgSource: (i.b.xg_source as string | null) ?? null, excludeBacks, demoteBacks, smartMoney: tp.towards ?? null, stakes: i.stakes });
   codes.push(...tiers.codes.filter((c) => !codes.includes(c))); labels.push(...tiers.labels);
   const overCand = cands.filter((c) => c.market === "OU" && c.selection === "OVER")[0] ?? null;
+  const ccriNum = i.b.composite_card_risk_index === null || i.b.composite_card_risk_index === undefined ? null : Number(i.b.composite_card_risk_index);
+  const ex = extraForLockin({ ccri: Number.isFinite(ccriNum) ? ccriNum : null, spReview: !!(spReview && spFav), extra: i.extra });
   const spReviewInfo = spReview && spFav ? {
     side: spFav, sp_edge: spV,
     over_goals: overCand ? { market_code: candidateCode(overCand), p_final: overCand.pFinal, edge: overCand.edge, meets_tier2_edge: overCand.edge >= THRESHOLDS.tier2Edge } : null,
-    corners: MISSING + " (chua co keo phat goc)",
+    corners: ex.spCorner ?? MISSING + " (chua co keo phat goc)",
   } : null;
   if (spReviewInfo) labels.push(`[SP_EDGE XEM XET] ${spV!.toFixed(2)} xG nghieng ${spFav === "home" ? "nha" : "khach"}, doi phuong vang CB: xem xet Tai ban thang / Tai phat goc (khong tu mo lenh)`);
+  codes.push(...ex.codes.filter((c) => !codes.includes(c))); labels.push(...ex.labels);
   if (missing.length) { codes.push("E-13"); labels.push(`[THIEU DU LIEU - CAN BO SUNG THU CONG] ${missing.join("; ")}`); }
 
   const allowed = cands.filter((c) => !(c.backs && excludeBacks.includes(c.backs)));
@@ -205,7 +213,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
         codes, labels, lambda_before: lam, lambda_after: lh !== null && la !== null ? { h: lh, a: la } : null, rqi: { home: sqH.rqi, away: sqA.rqi },
         absent_usual: { home: sqH.absentNames, away: sqA.absentNames }, squad_notes: { home: sqH.notes, away: sqA.notes },
         model_source: i.b.xg_source ?? null, parlay_leg: legCand ? { marketCode: candidateCode(legCand), odds: legCand.odds, pFinal: legCand.pFinal, edge: legCand.edge } : null,
-        motivation: mot, wpf: wpfV, tss: style ? { matchup: style.matchup, home: style.home, away: style.away } : null, sp_edge: spV, sp_review: spReviewInfo,
+        motivation: mot, wpf: wpfV, tss: style ? { matchup: style.matchup, home: style.home, away: style.away } : null, sp_edge: spV, sp_review: spReviewInfo, extra_markets: ex.payload,
         defensive_penalty: { home: penH, away: penA }, key_fouls_avg: { home: sqH.keyFoulsAvg, away: sqA.keyFoulsAvg },
         inputs_missing: missing, unavailable: ["CCRI the", "Travel_Penalty LFI (chua co du lieu di chuyen, tinh 0)"],
         cands: cands.map((c) => ({ ...c })),
@@ -434,6 +442,7 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
             homeClub: cl.home, awayClub: cl.away, log, kickoff: new Date(b.kickoff_time_gmt7), stakes: brake.stakes,
             d6: { home: await d6Of(meta.get(cl.home), cl.home, b.league_code), away: await d6Of(meta.get(cl.away), cl.away, b.league_code) },
             styles: { home: meta.get(cl.home)?.style_note ?? null, away: meta.get(cl.away)?.style_note ?? null },
+            extra: d.extra ? await d.extra(b, cl).catch(() => null) : null,
           });
           // E-05: trần vốn ngày. Mỗi trận xét riêng theo thứ tự thời gian (không sắp lại được vì các trận chốt ở giờ khác nhau).
           const fields = ev.fields;
