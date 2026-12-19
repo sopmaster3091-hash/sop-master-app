@@ -73,6 +73,8 @@
   function actBtn(kind, id, icon, label, cls) {
     return '<button type="button" class="act ' + (cls || "") + '" data-modal="' + kind + '" data-id="' + id + '">' + svg(icon, 18) + "<span>" + esc(label) + "</span></button>";
   }
+  /** Ty so giua hai doi: "2 - 1" khi da ket thuc, "–" khi chua co. */
+  function scoreMid(m) { var r = /^(\d+)\s*-\s*(\d+)$/.exec(String(isBlank(m.ft_score_actual) ? "" : m.ft_score_actual)); return r ? r[1] + " - " + r[2] : "–"; }
   function lockCardHtml(m, ctx) {
     var lang = ctx.lang, pinned = !!ctx.pinned, id = esc(m.match_id);
     var league = String(m.league_name || m.league_code || "").toUpperCase(), st = statusView(m.execution_status, lang);
@@ -82,7 +84,7 @@
       '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + esc(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
       '<div class="lbody"><div class="lrow1"><div class="timewrap"><div class="time">' + svg("clock", 14) + "<span>" + esc(S.formatKickoff(m.kickoff_time_gmt7, ctx.tz, lang)) + "</span></div>" +
       (lockedAt ? '<div class="upd">' + lockedAt + "</div>" : "") + "</div>" +
-      '<div class="lteams"><b>' + esc(m.home_team || m.match_title) + "</b><span>vs</span><b>" + esc(m.away_team || "") + "</b></div></div>" +
+      '<div class="lteams"><b>' + esc(m.home_team || m.match_title) + '</b><span class="lsc">' + esc(scoreMid(m)) + "</span><b>" + esc(m.away_team || "") + "</b></div></div>" +
       '<div class="gbtns">' + actBtn("lineup", id, "users", t(lang, "btnLineup"), "") + actBtn("top3", id, "trend", t(lang, "btnTop3"), "green pred") +
       actBtn("t1", id, "coins", t(lang, "tierWord") + " 1", "green pred" + (pickOf(m, 1) ? "" : " off")) + actBtn("t2", id, "coins", t(lang, "tierWord") + " 2", "green pred" + (pickOf(m, 2) ? "" : " off")) +
       "</div></div></li>";

@@ -27,6 +27,9 @@
     auPnlNone: L("No profit or loss result yet.", "Pas encore de résultat gain/perte.", "Aún no hay resultado de ganancia/pérdida.", "Noch kein Gewinn-/Verlustergebnis.", "Nessun risultato di guadagno/perdita.", "Chưa có kết quả lãi lỗ."),
     auSumAudited: L("Audited", "Audités", "Auditados", "Geprüft", "Verificati", "Đã kiểm toán"),
     auSumWins: L("Winning matches", "Matchs gagnants", "Partidos ganadores", "Gewinnspiele", "Partite vincenti", "Trận có lãi"),
+    auBannerPrev: L("Showing the audit of the previous day ({d})", "Audit de la veille affiché ({d})", "Mostrando la auditoría del día anterior ({d})", "Prüfung des Vortags wird angezeigt ({d})", "Verifica del giorno precedente ({d})", "Đang hiển thị kiểm toán ngày hôm trước ({d})"),
+    auBannerNext: L("Switches to {d} when today's earliest match has a result.", "Passe au {d} dès que le premier match du jour a un résultat.", "Cambia al {d} cuando el primer partido de hoy tenga resultado.", "Wechselt auf den {d}, sobald das früheste Spiel von heute ein Ergebnis hat.", "Passa al {d} quando la prima partita di oggi ha un risultato.", "Tự chuyển sang {d} khi trận sớm nhất hôm nay có kết quả."),
+    auBannerToday: L("Showing today's audit ({d})", "Audit du jour affiché ({d})", "Mostrando la auditoría de hoy ({d})", "Prüfung von heute wird angezeigt ({d})", "Verifica di oggi ({d})", "Đang hiển thị kiểm toán hôm nay ({d})"),
     auSumNet: L("Net result", "Résultat net", "Resultado neto", "Netto-Ergebnis", "Risultato netto", "Lãi / lỗ ròng"),
   };
   Object.keys(STR).forEach(function (k) { S.T[k] = STR[k]; });
@@ -55,6 +58,14 @@
     return '<div class="sums">' + tile(t(lang, "auSumAudited"), audited + "/" + list.length, "muted") + tile(t(lang, "auSumNet"), counted ? coinText(net) : "—", counted ? tone(net) : "muted") + tile(t(lang, "auSumWins"), counted ? wins + "/" + counted : "—", "muted") + "</div>";
   }
 
+  /** Quy tac ngay: hien kiem toan hom truoc, den khi tran som nhat hom nay co ket qua thi doi sang hom nay.
+   *  info = { today: boolean, day: "YYYY-MM-DD", nextDay: "YYYY-MM-DD" } do app.js tinh. */
+  function dm(dashed) { var p = String(dashed || "").split("-"); return p.length === 3 ? p[2] + "/" + p[1] : ""; }
+  function bannerHtml(info, ctx) {
+    var lang = ctx.lang;
+    return '<div class="banner"><b>' + esc(t(lang, info.today ? "auBannerToday" : "auBannerPrev").replace("{d}", dm(info.day))) + "</b>" +
+      (info.today ? "" : "<span>" + esc(t(lang, "auBannerNext").replace("{d}", dm(info.nextDay))) + "</span>") + "</div>";
+  }
   function btn(kind, id, icon, label, cls) {
     return '<button type="button" class="act ' + cls + '" data-modal="' + kind + '" data-id="' + id + '">' + svg(icon, 18) + "<span>" + esc(label) + "</span></button>";
   }
@@ -65,7 +76,7 @@
       '<div class="cardhead"><span class="league">' + esc(league) + "</span>" + (pinned ? '<span class="pinlabel">' + esc(t(lang, "pinned")) + "</span>" : "") + '<span class="badge tone-' + st.tone + '">' + esc(st.text) + "</span>" +
       '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + esc(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
       '<div class="abody"><div class="timewrap"><div class="time">' + svg("clock", 14) + "<span>" + esc(S.formatKickoff(m.kickoff_time_gmt7, ctx.tz, lang)) + "</span></div></div>" +
-      '<div class="ascore"><b class="at">' + esc(m.home_team || m.match_title) + '</b><span class="sc">' + esc(sc || "vs") + '</span><b class="at">' + esc(m.away_team || "") + "</b></div>" +
+      '<div class="ascore"><b class="at">' + esc(m.home_team || m.match_title) + '</b><span class="sc">' + esc(sc || "–") + '</span><b class="at">' + esc(m.away_team || "") + "</b></div>" +
       '<div class="anet tone-' + tone(m.net_pnl_coin) + '"><span>' + esc(t(lang, "auNet")) + "</span><b>" + esc(coinText(m.net_pnl_coin)) + "</b></div>" +
       '<div class="gbtns">' + btn("a_res", id, "clipboard", t(lang, "auBtnResult"), "") + btn("a_pnl", id, "coins", t(lang, "auBtnPnl"), "green pred") + "</div></div></li>";
   }
@@ -92,7 +103,7 @@
     return "";
   }
 
-  var api = { auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText,
+  var api = { bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText,
     KINDS: ["a_res", "a_pnl"], GATED: ["a_pnl"] };
   if (typeof module === "object" && module.exports) module.exports = api; else root.SopGd4 = api;
 })(typeof self !== "undefined" ? self : this);

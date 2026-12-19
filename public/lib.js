@@ -40,6 +40,30 @@
     btnXg: L("xG Base", "xG Base", "xG Base", "xG Base", "xG Base", "xG Base"),
     btnPoisson: L("Poisson", "Poisson", "Poisson", "Poisson", "Poisson", "Poisson"),
     sub2: L("Current lines, EV, smart money and odds traps.", "Lignes actuelles, EV, smart money et pièges de cotes.", "Líneas actuales, EV, smart money y trampas de cuotas.", "Aktuelle Linien, EV, Smart Money und Quoten-Fallen.", "Linee attuali, EV, smart money e trappole quote.", "Kèo hiện tại, EV, Smart Money, bẫy odds"),
+    colSide: L("Side bets", "Paris annexes", "Apuestas extra", "Zusatzwetten", "Scommesse extra", "Kèo phụ"),
+    colSideNote: L("(Corners · Cards)", "(Corners · Cartons)", "(Córners · Tarjetas)", "(Ecken · Karten)", "(Corner · Cartellini)", "(Góc · Thẻ)"),
+    btnCorner: L("Corners", "Corners", "Córners", "Ecken", "Corner", "Phạt góc"),
+    btnCard: L("Cards", "Cartons", "Tarjetas", "Karten", "Cartellini", "Thẻ phạt"),
+    btnForm: L("Form", "Forme", "Forma", "Form", "Forma", "Phong độ"),
+    btnMove: L("Movement", "Mouvement", "Movimiento", "Bewegung", "Movimento", "Biến động"),
+    cornerTitle: L("Corners", "Corners", "Córners", "Ecken", "Corner", "Phạt góc"),
+    cardTitle: L("Cards", "Cartons", "Tarjetas", "Karten", "Cartellini", "Thẻ phạt"),
+    formTitle: L("Last 5 matches", "5 derniers matchs", "Últimos 5 partidos", "Letzte 5 Spiele", "Ultime 5 partite", "Phong độ 5 trận gần nhất"),
+    formLegend: L("(Latest first, left to right)", "(Le plus récent à gauche, puis vers la droite)", "(Más reciente a la izquierda, hacia la derecha)", "(Neuestes links, dann nach rechts)", "(Più recente a sinistra, poi verso destra)", "(Mới nhất từ trái sang phải)"),
+    moveTitle: L("Odds movement", "Mouvement des cotes", "Movimiento de cuotas", "Quotenbewegung", "Movimento delle quote", "Biến động kèo"),
+    sideHome: L("Home", "Domicile", "Local", "Heim", "Casa", "Nhà"),
+    sideAway: L("Away", "Extérieur", "Visitante", "Auswärts", "Ospite", "Khách"),
+    sideOver: L("Over", "Plus", "Más", "Über", "Over", "Tài"),
+    sideUnder: L("Under", "Moins", "Menos", "Unter", "Under", "Xỉu"),
+    formGf: L("Goals scored (avg)", "Buts marqués (moy.)", "Goles a favor (media)", "Erzielte Tore (Ø)", "Gol fatti (media)", "Bàn thắng TB"),
+    formGa: L("Goals conceded (avg)", "Buts encaissés (moy.)", "Goles en contra (media)", "Gegentore (Ø)", "Gol subiti (media)", "Bàn thua TB"),
+    moveOpen: L("Open", "Ouverture", "Apertura", "Eröffnung", "Apertura", "Mở"),
+    moveNow: L("Now", "Actuel", "Actual", "Aktuell", "Attuale", "Hiện tại"),
+    moveChg: L("Change", "Var.", "Cambio", "Änd.", "Var.", "Đổi"),
+    secFull: L("Full time", "Temps réglementaire", "Tiempo completo", "Spielende", "Tempo pieno", "Toàn trận"),
+    secCorner: L("Corners", "Corners", "Córners", "Ecken", "Corner", "Phạt góc"),
+    secCard: L("Cards", "Cartons", "Tarjetas", "Karten", "Cartellini", "Thẻ phạt"),
+    finished: L("FINISHED", "TERMINÉ", "FINALIZADO", "BEENDET", "TERMINATA", "ĐÃ KẾT THÚC"),
     ev: L("EV", "EV", "EV", "EV", "EV", "EV"),
     smartMoney: L("Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money"),
     trapOdds: L("Odds trap", "Piège de cotes", "Trampa de cuotas", "Quoten-Falle", "Trappola quote", "Bẫy odds"),
@@ -203,6 +227,7 @@
     audit: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="11.5" cy="14.5" r="2.5"/><line x1="13.3" y1="16.3" x2="15" y2="18"/>',
     alert: '<path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
     coins: '<circle cx="12" cy="12" r="9"/><path d="M12 7v10"/><path d="M14.5 9.5h-3.2a1.6 1.6 0 0 0 0 3.2h1.4a1.6 1.6 0 0 1 0 3.2H9.5"/>',
+    card: '<rect x="8" y="3" width="8" height="18" rx="2"/>',
     trend: '<polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/>',
     clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     clipboard: '<rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/>',
@@ -222,34 +247,52 @@
   }
   function ouLabel(prefix, line) { return line === null || line === undefined || isNaN(Number(line)) ? "—" : prefix + " " + fmtLine(line); }
 
+  // ---------- the tran: ty so, nut keo phu ----------
+  /** "2-1" -> [2, 1]; chua co ket qua -> null. Ty so chi hien khi tran da ket thuc. */
+  function scoreParts(m) {
+    var r = /^(\d+)\s*-\s*(\d+)$/.exec(String(m.ft_score_actual === null || m.ft_score_actual === undefined ? "" : m.ft_score_actual));
+    return r ? [r[1], r[2]] : null;
+  }
+  /** Ten doi + ty so xep doc ngay sau ten (GD1, GD2). */
+  function teamHtml(name, goals) {
+    return '<div class="team"><span class="tn">' + escapeHtml(name) + "</span>" + (goals === null || goals === undefined || goals === false ? "" : '<b class="tsc">' + escapeHtml(goals) + "</b>") + "</div>";
+  }
+  function finBadge(m, lang) { return scoreParts(m) ? '<span class="badge tone-muted">' + escapeHtml(t(lang, "finished")) + "</span>" : ""; }
+  function sideBtn(kind, id, icon, label, cls) {
+    return '<button type="button" class="act ' + cls + '" data-modal="' + kind + '" data-id="' + id + '">' + svg(icon, 18) + "<span>" + escapeHtml(label) + "</span></button>";
+  }
+
   function cardHtml(m, ctx) {
     var lang = ctx.lang, pinned = !!ctx.pinned;
     var hasProb = [m.poisson_home_win_prob, m.poisson_draw_prob, m.poisson_away_win_prob].every(function (x) { return x !== null && x !== undefined; });
     var league = String(m.league_name || m.league_code || "").toUpperCase();
     var h = fmtOdd(m.odds_1x2_home_opening), d = fmtOdd(m.odds_1x2_draw_opening), a = fmtOdd(m.odds_1x2_away_opening);
-    var id = escapeHtml(m.match_id);
+    var id = escapeHtml(m.match_id), sc = scoreParts(m);
     var out = '<li class="card' + (pinned ? " pinned" : "") + '" data-id="' + id + '">' +
       '<div class="cardhead"><span class="league">' + escapeHtml(league) + "</span>" +
       (pinned ? '<span class="pinlabel">' + escapeHtml(t(lang, "pinned")) + "</span>" : "") +
-      '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + escapeHtml(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
+      finBadge(m, lang) + '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + escapeHtml(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
       '<div class="grid">' +
       '<div class="time">' + svg("clock", 14) + "<span>" + escapeHtml(formatKickoff(m.kickoff_time_gmt7, ctx.tz, lang)) + "</span></div>" +
       '<div class="colh">' + escapeHtml(t(lang, "col1")) + '<small>' + escapeHtml(t(lang, "col1note")) + "</small></div>" +
       '<div class="colh">' + escapeHtml(t(lang, "col2")) + "</div>" +
       '<div class="colh">' + escapeHtml(t(lang, "col3")) + "</div>" +
-      '<div class="team">' + escapeHtml(m.home_team || m.match_title) + "</div>" +
+      '<div class="colh">' + escapeHtml(t(lang, "colSide")) + "<small>" + escapeHtml(t(lang, "colSideNote")) + "</small></div>" +
+      teamHtml(m.home_team || m.match_title, sc && sc[0]) +
       cell(t(lang, "home"), h) + cell(fmtLine(m.handicap_opening), fmtOdd(m.odds_home_opening)) + cell(ouLabel("o", m.overunder_opening), fmtOdd(m.odds_over_opening)) +
-      '<div class="team">' + escapeHtml(m.away_team || "") + "</div>" +
+      sideBtn("corner", id, "flag", t(lang, "btnCorner"), "violet") +
+      teamHtml(m.away_team || "", sc && sc[1]) +
       cell(t(lang, "draw"), d) +
       cell(m.handicap_opening === null || m.handicap_opening === undefined ? "—" : fmtLine(-Number(m.handicap_opening)), fmtOdd(m.odds_away_opening)) +
       cell(ouLabel("u", m.overunder_opening), fmtOdd(m.odds_under_opening)) +
+      sideBtn("card", id, "card", t(lang, "btnCard"), "amber") +
       '<button type="button" class="act" data-modal="h2h" data-id="' + id + '">' + svg("eye", 18) + "<span>" + escapeHtml(t(lang, "btnH2H")) + "</span></button>" +
       cell(t(lang, "away"), a) +
       '<button type="button" class="act cyan" data-modal="xg" data-id="' + id + '">' + svg("bar", 18) + "<span>" + escapeHtml(t(lang, "btnXg")) + "</span></button>" +
       '<button type="button" class="act green" data-modal="poisson" data-id="' + id + '">' + svg("dice", 18) + "<span>" + escapeHtml(t(lang, "btnPoisson")) + "</span></button>" +
+      sideBtn("form", id, "trend", t(lang, "btnForm"), "pink") +
       "</div>" +
       (hasProb ? "" : '<div class="note">' + escapeHtml(t(lang, "missing")) + "</div>") +
-      (m.ft_score_actual ? '<div class="note ok">' + escapeHtml(t(lang, "result")) + ": " + escapeHtml(m.ft_score_actual) + "</div>" : "") +
       "</li>";
     return out;
   }
@@ -289,7 +332,7 @@
 
   /** The tran GD2 (Tracking): cung bo cuc voi GD1, nhung gia la gia HIEN TAI do GD2 quet, va 3 nut cuoi la EV / Smart Money / Bay odds. */
   function trackCardHtml(m, ctx) {
-    var lang = ctx.lang, pinned = !!ctx.pinned, id = escapeHtml(m.match_id);
+    var lang = ctx.lang, pinned = !!ctx.pinned, id = escapeHtml(m.match_id), sc = scoreParts(m);
     var league = String(m.league_name || m.league_code || "").toUpperCase();
     var hc = m.handicap_current, ou = m.overunder_current;
     var hcAway = isBlank(hc) || isNaN(Number(hc)) ? "—" : fmtLine(-Number(hc));
@@ -297,20 +340,24 @@
     return '<li class="card track' + (pinned ? " pinned" : "") + '" data-id="' + id + '">' +
       '<div class="cardhead"><span class="league">' + escapeHtml(league) + "</span>" +
       (pinned ? '<span class="pinlabel">' + escapeHtml(t(lang, "pinned")) + "</span>" : "") +
-      '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + escapeHtml(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
+      finBadge(m, lang) + '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + escapeHtml(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
       '<div class="grid">' +
       '<div class="timewrap"><div class="time">' + svg("clock", 14) + "<span>" + escapeHtml(formatKickoff(m.kickoff_time_gmt7, ctx.tz, lang)) + "</span></div>" + upd + "</div>" +
       '<div class="colh">' + escapeHtml(t(lang, "col1")) + "<small>" + escapeHtml(t(lang, "col1note")) + "</small></div>" +
       '<div class="colh">' + escapeHtml(t(lang, "col2")) + "</div>" +
       '<div class="colh">' + escapeHtml(t(lang, "col3")) + "</div>" +
-      '<div class="team">' + escapeHtml(m.home_team || m.match_title) + "</div>" +
+      '<div class="colh">' + escapeHtml(t(lang, "colSide")) + "<small>" + escapeHtml(t(lang, "colSideNote")) + "</small></div>" +
+      teamHtml(m.home_team || m.match_title, sc && sc[0]) +
       cell(t(lang, "home"), fmtOdd(m.odds_1x2_home_current)) + cell(fmtLine(hc), fmtOdd(m.odds_home_current)) + cell(ouLabel("o", ou), fmtOdd(m.odds_over_current)) +
-      '<div class="team">' + escapeHtml(m.away_team || "") + "</div>" +
+      sideBtn("corner", id, "flag", t(lang, "btnCorner"), "violet") +
+      teamHtml(m.away_team || "", sc && sc[1]) +
       cell(t(lang, "draw"), fmtOdd(m.odds_1x2_draw_current)) + cell(hcAway, fmtOdd(m.odds_away_current)) + cell(ouLabel("u", ou), fmtOdd(m.odds_under_current)) +
+      sideBtn("card", id, "card", t(lang, "btnCard"), "amber") +
       chip("ev", t(lang, "ev"), evView(m.expected_edge_current), id) +
       cell(t(lang, "away"), fmtOdd(m.odds_1x2_away_current)) +
       chip("smart", t(lang, "smartMoney"), smartMoneyView(m.smart_money_signal, lang), id) +
       chip("trap", t(lang, "trapOdds"), trapView(m.trap_odds_warning, lang), id) +
+      sideBtn("move", id, "trend", t(lang, "btnMove"), "pink") +
       "</div></li>";
   }
 
@@ -321,10 +368,13 @@
       title = t(lang, "h2hTitle");
       var h = m.h2h_history;
       if (Array.isArray(h) && h.length) {
-        body = "<ul class='list'>" + h.map(function (x) {
-          if (x && typeof x === "object") return "<li>" + escapeHtml([x.date, x.home, x.score, x.away].filter(Boolean).join(" · ")) + "</li>";
-          return "<li>" + escapeHtml(x) + "</li>";
-        }).join("") + "</ul>";
+        body = '<div class="h2h">' + h.map(function (x) {
+          if (x && typeof x === "object") {
+            var sc2 = isBlank(x.score) ? "–" : String(x.score).replace(/\s*-\s*/, " - ");
+            return '<span class="hd">' + escapeHtml(x.date || "") + '</span><span class="hh">' + escapeHtml(x.home || "") + '</span><b class="hs">' + escapeHtml(sc2) + '</b><span class="ha">' + escapeHtml(x.away || "") + "</span>";
+          }
+          return '<span class="hw">' + escapeHtml(x) + "</span>";
+        }).join("") + "</div>";
       } else body = "<p class='muted'>" + escapeHtml(t(lang, Array.isArray(h) && h.length === 0 ? "h2hNone3y" : "h2hNone")) + "</p>";
     } else if (kind === "xg") {
       title = t(lang, "xgTitle");
@@ -341,6 +391,43 @@
         if (isFinite(lh) && isFinite(la) && lh > 0 && la > 0) {
           body += "<h3>" + escapeHtml(t(lang, "topScores")) + "</h3><ul class='list'>" + topScorelines(lh, la, 5).map(function (s) { return "<li><b>" + escapeHtml(s.score) + "</b> · " + (s.p * 100).toFixed(1) + "%</li>"; }).join("") + "</ul>";
         }
+      }
+    }
+    else if (kind === "corner" || kind === "card") {
+      var cr = kind === "corner", rowsK = [];
+      title = t(lang, cr ? "cornerTitle" : "cardTitle");
+      var nz = function (k) { return m[k] === undefined ? null : m[k]; };
+      if (cr) {
+        var chl = nz("corner_handicap_line"), cou = nz("corner_ou_line");
+        rowsK = [[t(lang, "sideHome"), fmtLine(chl), fmtOdd(nz("corner_odds_home"))], [t(lang, "sideAway"), fmtLine(chl), fmtOdd(nz("corner_odds_away"))],
+          [t(lang, "sideOver"), ouLabel("o", cou), fmtOdd(nz("corner_odds_over"))], [t(lang, "sideUnder"), ouLabel("u", cou), fmtOdd(nz("corner_odds_under"))]];
+      } else {
+        var kou = nz("card_ou_line");
+        rowsK = [[t(lang, "sideOver"), ouLabel("o", kou), fmtOdd(nz("card_odds_over"))], [t(lang, "sideUnder"), ouLabel("u", kou), fmtOdd(nz("card_odds_under"))]];
+      }
+      body = '<div class="kv3">' + rowsK.map(function (r) { return "<span>" + escapeHtml(r[0]) + "</span><b>" + escapeHtml(r[1]) + "</b><b>" + escapeHtml(r[2]) + "</b>"; }).join("") + "</div>";
+    } else if (kind === "form") {
+      title = t(lang, "formTitle");
+      var NORM = { W: "W", D: "D", L: "L", T: "W", H: "D", B: "L" }, FL = lang === "vi" ? { W: "T", D: "H", L: "B" } : { W: "W", D: "D", L: "L" };
+      var formOf = function (arr, gf, ga, name) {
+        var dots = Array.isArray(arr) && arr.length ? arr.slice(0, 5).map(function (r) { var k = NORM[String(r).toUpperCase()] || "D"; return '<i class="fr f' + k + '">' + escapeHtml(FL[k]) + "</i>"; }).join("") : '<span class="muted">' + escapeHtml(t(lang, "noData")) + "</span>";
+        return '<div class="formrow"><b>' + escapeHtml(name) + '</b><span class="dots">' + dots + "</span></div><dl><dt>" + escapeHtml(t(lang, "formGf")) + "</dt><dd>" + escapeHtml(isBlank(gf) ? "—" : gf) + "</dd><dt>" + escapeHtml(t(lang, "formGa")) + "</dt><dd>" + escapeHtml(isBlank(ga) ? "—" : ga) + "</dd></dl>";
+      };
+      body = formOf(m.form_home, m.form_home_gf, m.form_home_ga, m.home_team || "") + '<hr class="sep">' + formOf(m.form_away, m.form_away_gf, m.form_away_ga, m.away_team || "") + '<p class="muted legend">' + escapeHtml(t(lang, "formLegend")) + "</p>";
+    } else if (kind === "move") {
+      title = t(lang, "moveTitle");
+      var mv = Array.isArray(m.odds_movement) ? m.odds_movement : [];
+      if (!mv.length) body = "<p class='muted'>" + escapeHtml(t(lang, "noData")) + "</p>";
+      else {
+        var secs = [["full", "secFull"], ["corner", "secCorner"], ["card", "secCard"]];
+        body = '<div class="mvg"><span></span><i>' + escapeHtml(t(lang, "moveOpen")) + "</i><i>" + escapeHtml(t(lang, "moveNow")) + "</i><i>" + escapeHtml(t(lang, "moveChg")) + "</i>" + secs.map(function (sc3) {
+          var rs = mv.filter(function (r) { return (r.group || "full") === sc3[0]; });
+          if (!rs.length) return "";
+          return '<h3 class="mvh">' + escapeHtml(t(lang, sc3[1])) + "</h3>" + rs.map(function (r) {
+            var o = Number(r.open), n = Number(r.now), up = n > o, dn = n < o;
+            return '<span class="ml">' + escapeHtml(r.label || "") + '</span><span class="mo">' + fmtOdd(r.open) + '</span><b class="mn">' + fmtOdd(r.now) + '</b><i class="' + (up ? "up" : dn ? "dn" : "") + '">' + (up ? "▲" : dn ? "▼" : "–") + "</i>";
+          }).join("");
+        }).join("") + "</div>";
       }
     }
     else if (kind === "ev" || kind === "smart" || kind === "trap") {

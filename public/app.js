@@ -57,7 +57,15 @@
 
   /** GD1/GD2: chi tran trong cua so hien tai va chua da (tran rang sang da da tu an, tran rang sang hom sau tu hien khi cua so doi).
    *  GD3/GD4 can xem lai tran da da (khoa keo, kiem toan) nen giu ca hai ngay bong da vua tai. */
-  function shown() { return state.tab <= 2 ? S.visibleMatches(state.matches, Date.now()) : state.matches; }
+  function shown() { return state.tab === 4 ? auditView().list : S.visibleMatches(state.matches, Date.now()); }
+  /** GD4: hien kiem toan HOM TRUOC cho den khi tran som nhat hom nay co ket qua, luc do moi doi sang hom nay. */
+  function auditView() {
+    var now = Date.now(), today = S.visibleMatches(state.matches, now).slice().sort(function (a, b) { return ms(a.kickoff_time_gmt7) - ms(b.kickoff_time_gmt7); });
+    var first = today[0], todayKey = S.windowDay(now);
+    var useToday = !!first && !S.isBlank(first.ft_score_actual);
+    return useToday ? { list: today, today: true, day: todayKey, nextDay: todayKey }
+      : { list: S.visibleMatches(state.matches, now - 86400000), today: false, day: S.shiftDay(todayKey, -1), nextDay: todayKey };
+  }
   /** Ghim len dau, con lai xep theo gio da tang dan. */
   function sortedMatches() {
     var arr = shown().slice();
@@ -77,7 +85,8 @@
     if (state.status === "error") { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("errorLoad")) + (state.errorMsg ? ": " + S.escapeHtml(state.errorMsg) : "") + "</div>"; return; }
     if (!shown().length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("empty")) + "</div>"; return; }
     var make = state.tab === 4 ? G4.auditCardHtml : state.tab === 3 ? G3.lockCardHtml : state.tab === 2 ? S.trackCardHtml : S.cardHtml;
-    var html = (state.tab === 4 ? G4.summaryHtml(state.matches, { lang: state.lang }) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
+    var av = state.tab === 4 ? auditView() : null;
+    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang }) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
     if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz });
@@ -85,13 +94,13 @@
   }
 
   /** Ngay bong da (UTC) can tai: chi ngay UTC hien tai. Het ngay UTC thi sang ngay moi. */
-  function dayKeys() { return [S.toApiDate(S.windowDay(Date.now()))]; }
+  function dayKeys() { var d = S.windowDay(Date.now()); return [S.toApiDate(d), S.toApiDate(S.shiftDay(d, -1))]; }   // hom nay + hom qua (GD4)
 
   /** Phieu xien (Tang 3, 4): ticket_date theo ngay bong da UTC. */
   function loadParlays() {
     var my = reqId;
     var get = function (d) { return fetch("/api/parlays?date=" + d).then(function (r) { return r.ok ? r.json() : { tickets: [] }; }).catch(function () { return { tickets: [] }; }); };
-    Promise.all(dayKeys().map(get)).then(function (arr) {
+    Promise.all(dayKeys().slice(0, 1).map(get)).then(function (arr) {
       if (my !== reqId) return;
       var seen = {}, list = [];
       arr.forEach(function (j) { (j.tickets || []).forEach(function (k) { if (!seen[k.ticket_id]) { seen[k.ticket_id] = 1; list.push(k); } }); });
