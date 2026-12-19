@@ -5,6 +5,7 @@ import { SupabaseRepo } from "../src/repo.ts";
 import { dailyLimitOf, liveSource } from "../src/pipeline/sources.ts";
 import { runTracking } from "../src/pipeline/tracking.ts";
 import { runLockin } from "../src/pipeline/lockin.ts";
+import { loadExtraInputs, runSideMarkets, SupabaseSideDb } from "../src/pipeline/sideMarkets.ts";
 import { applyDcRho } from "../src/pipeline/rho.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
 
@@ -20,7 +21,11 @@ const dailyLimit = dailyLimitOf(e, 5000);
 // Hai lần tạo nguồn riêng để mỗi giai đoạn ghi đúng số lượt đã dùng của chính nó.
 const g2 = await runTracking({ repo, odds: liveSource(e)!, now, season, dailyLimit });
 console.log("GD2", JSON.stringify(g2, null, 2));
-const g3 = await runLockin({ repo, odds: liveSource(e)!, now, season, dailyLimit });
+// Keo goc (kqbd.mobi) -> extra_odds_snapshots + match_side_markets. Loi o day KHONG duoc lam hong GD3.
+try { console.log("Goc", JSON.stringify(await runSideMarkets({ repo, db: new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), now }), null, 2)); }
+catch (x) { console.log("Goc: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
+const sideDb = new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
+const g3 = await runLockin({ repo, odds: liveSource(e)!, now, season, dailyLimit, extra: (b, cl) => loadExtraInputs(sideDb, b, cl) });
 console.log("GD3", JSON.stringify(g3, null, 2));
 const stopped = [g2.stoppedEarly, g3.stoppedEarly].filter(Boolean);
 if (stopped.length && g2.tracked + g3.written === 0) { console.error("Dung som: " + stopped.join(" | ")); process.exit(1); }
