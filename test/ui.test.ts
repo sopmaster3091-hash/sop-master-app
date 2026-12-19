@@ -58,6 +58,8 @@ test("dinh dang so: phan tram, keo, duong chap, Tai/Xiu, thieu thi hien dau gach
   assert.equal(S.pctText(null), "—");
   assert.equal(S.fmtOdd(0.987), "0.99");
   assert.equal(S.fmtOdd(undefined), "—");
+  assert.equal(S.fmtHk(0.86), "1.86", "Chap / Tai-Xiu luu kieu HK, hien thap phan");
+  assert.equal(S.fmtHk(1.04), "2.04"); assert.equal(S.fmtHk(null), "—"); assert.equal(S.fmtHk(undefined), "—");
   assert.equal(S.fmtLine(0.5), "+0.50");
   assert.equal(S.fmtLine(-1.25), "-1.25");
   assert.equal(S.fmtLine(null), "—");
@@ -89,7 +91,7 @@ test("the tran: co xac suat, gio theo mui gio, dau gach khi chua co keo, khong c
   const x12 = S.cardHtml({ ...base, odds_1x2_home_opening: 1.59, odds_1x2_draw_opening: 4.17, odds_1x2_away_opening: 7.69 }, { lang: "vi", tz: "Asia/Ho_Chi_Minh", pinned: false });
   assert.ok(x12.includes("1.59") && x12.includes("4.17") && x12.includes("7.69") && x12.includes("Toàn Trận - 1X2") && x12.includes("(Châu Âu)"));
   const withOdds = S.cardHtml({ ...base, handicap_opening: 0.5, odds_home_opening: 0.98, odds_away_opening: 0.99, overunder_opening: 3, odds_over_opening: 0.94, odds_under_opening: 0.95 }, { lang: "vi", tz: "UTC", pinned: true });
-  assert.ok(withOdds.includes("+0.50") && withOdds.includes("-0.50") && withOdds.includes("0.98") && withOdds.includes("o +3.00") && withOdds.includes("u +3.00"));
+  assert.ok(withOdds.includes("+0.50") && withOdds.includes("-0.50") && withOdds.includes("1.98") && withOdds.includes("1.99") && !withOdds.includes("0.98") && withOdds.includes("o +3.00") && withOdds.includes("u +3.00"));
   assert.ok(withOdds.includes("ĐÃ GHIM") && withOdds.includes('class="card pinned"'));
 });
 
@@ -135,7 +137,7 @@ test("GD2: cung bo cuc GD1 voi gia HIEN TAI; 3 nut cuoi la EV / Smart Money / Ba
     expected_edge_current: 0.052, smart_money_signal: "[BIEN DONG] Nghieng ve khach", trap_odds_warning: "[BAY ODDS NHA CAI]",
     odds_cross_check_status: "KHOP", tracking_updated_at: "2026-12-07T15:05:00Z" };
   const h = S.trackCardHtml(cur, { lang: "vi", tz: "Asia/Ho_Chi_Minh", pinned: true });
-  assert.ok(h.includes("1.61") && h.includes("4.10") && h.includes("7.40") && h.includes("+0.25") && h.includes("-0.25") && h.includes("0.96") && h.includes("o +2.75") && h.includes("u +2.75"));
+  assert.ok(h.includes("1.61") && h.includes("4.10") && h.includes("7.40") && h.includes("+0.25") && h.includes("-0.25") && h.includes("1.96") && h.includes("1.97") && !h.includes("0.96") && h.includes("o +2.75") && h.includes("u +2.75"));
   assert.ok(h.includes("Toàn Trận - 1X2") && h.includes("(Châu Âu)") && h.includes("Cập nhật 22:05"));
   assert.ok(h.includes("+5.2%") && h.includes("Nghiêng về khách") && h.includes("Phát hiện bẫy odds") && h.includes("tone-bad"));
   assert.ok(h.includes('data-modal="ev"') && h.includes('data-modal="smart"') && h.includes('data-modal="trap"'));
