@@ -10,6 +10,7 @@ name: SOP Master van hanh
 #   mo-khoa-e17        : mo khoa vach do hieu chinh E-17 (GD3 ngung phat tin hieu cho den khi chay tac vu nay).
 #   chay-backtest      : do Brier, log-loss, ti le dung 1X2 tren 100 tran da kiem toan gan nhat (chi doc database).
 #   backtest-rho       : chon he so Dixon-Coles rho tren CSV football-data 2022-2025 (chi doc, can mang).
+#   nap-goc            : nap lich su goc tung doi (HC/AC) tu football-data.co.uk vao team_corner_history (GD1 goc).
 #   nap-xg             : tu lap danh sach tran da da (FotMob) roi ghi xG tung tran vao team_xg_history cho CT1-xG va CT5.
 #   kiem-tra-xg        : soi 1 tran FotMob (bien repo FOTMOB_MATCH_ID): tap `situation` that + xG, khong ghi.
 #   kiem-tra-trong-tai : soi 1 trang LiveScore (bien repo LIVESCORE_PAGE_URL): tim ten trong tai trong JSON/trang, khong ghi.
@@ -27,6 +28,7 @@ on:
           - chay-gd2-gd3
           - chay-gd4b
           - nap-lich-su-h2h
+          - nap-goc
           - mo-khoa-e17
           - chay-backtest
           - backtest-rho
@@ -245,6 +247,21 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Nap xG vao team_xg_history
         run: node --experimental-strip-types --no-warnings scripts/ingest-xg.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  nap-goc:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-goc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nap lich su goc tu football-data.co.uk
+        run: node --experimental-strip-types --no-warnings scripts/ingest-corners.ts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
