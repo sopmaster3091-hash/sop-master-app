@@ -11,7 +11,7 @@ Chấp châu Á và Tài/Xỉu cho góc và thẻ, đủ GĐ1, GĐ2, GĐ3 và t�
 | `lockin.ts` | GĐ3 | ghép ứng viên vào `assignTiers`, nhãn E-08, xem xét Tài góc theo SP_Edge |
 | `kqbdCorners.ts` | GĐ2 | lấy TỰ ĐỘNG Chấp góc + Tài/Xỉu góc từ kqbd.mobi/keo-bong-da (giá HK đổi sang thập phân), ghép trận theo giờ GMT+7 + tên hai đội |
 | `settle.ts` | tất toán | tất toán theo số góc/thẻ thật (dùng lại `settleBet`) |
-| `sql/20261201002000_corner_card.sql` | DB | bảng `team_corner_history`, `extra_odds_snapshots` |
+| `supabase/migrations/20261201002100_corner_card.sql` | DB | bảng `team_corner_history`, `extra_odds_snapshots` |
 
 Kèo góc tự động: `fetchKqbdRows()` tải trang, `kqbdCornersFor(rows, {kickoffUtc, home:[...], away:[...]})` trả các dòng `ExtraLine` để đưa vào `snapshotRows` / `evaluateExtraTracking`. Lỗi mạng, trang bị chặn hoặc đổi cấu trúc thì ném lỗi, nơi gọi bỏ qua kèo góc của trận đó (không điền giá). Trang chỉ có kèo góc cả trận, không có kèo thẻ.
 
