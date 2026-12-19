@@ -34,6 +34,9 @@ export function breakeven(odds: number): number {
 export const THRESHOLDS = {
   tier1Edge: 0.03,
   tier2Edge: 0.02,
+  // Sàn odds thập phân (SOP: Tầng 1 lý tưởng 1.85-2.05, Tầng 2 1.75-1.95). Chỉ đặt sàn, không chặn trần.
+  tier1MinOdds: 1.85,
+  tier2MinOdds: 1.75,
   parlayLegEdge: 0.03,
   parlayLegProb: 0.72,
   parlayTotalEdge: 0.06,

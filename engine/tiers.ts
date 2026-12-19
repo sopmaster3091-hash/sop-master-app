@@ -34,15 +34,16 @@ export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   if (ctx.stakes.quickReport) { codes.push("E-12"); labels.push("PHANH VON MUC 3: cuoc lai o muc 2, can bao cao nhanh"); }
   if (ctx.xgSource === "goals_based") labels.push("[XG THAY BANG BAN THANG] khong dung Tang 1");
 
-  // Da thi truong (1X2, Chap, Tai/Xiu): moi tang chon keo co TY LE WIN (p_cuoi) CAO NHAT trong cac keo dat nguong Edge cua tang do. Hoa Edge thi lay Edge cao hon.
+  // Da thi truong (1X2, Chap, Tai/Xiu): moi tang chi xet keo dat CA hai: Edge cua tang va SAN ODDS cua tang (T1 >= 1.85, T2 >= 1.75).
+  // Trong cac keo dat, chon keo Edge CAO NHAT (hoa Edge thi lay ty le win cao hon). Khong con ua tien keo cua tren gia thap.
   const banned = new Set(ctx.excludeCodes ?? []);
   const ok = cands
     .filter((c) => !(c.backs && ctx.excludeBacks.includes(c.backs)) && !banned.has(candidateCode(c)))
-    .sort((a, b) => b.pFinal - a.pFinal || b.edge - a.edge);
+    .sort((a, b) => b.edge - a.edge || b.pFinal - a.pFinal);
   const t1Allowed = ctx.xgSource !== "goals_based";
-  let t1 = t1Allowed ? ok.find((c) => c.edge >= THRESHOLDS.tier1Edge) ?? null : null;
-  // Tang 2: Edge >= 2%, khac thi truong voi Tang 1, va Smart Money (dich chuyen keo) khong phan bac phia duoc chon.
-  const t2ok = (c: Candidate) => c.edge >= THRESHOLDS.tier2Edge && (!t1 || c.market !== t1.market)
+  let t1 = t1Allowed ? ok.find((c) => c.edge >= THRESHOLDS.tier1Edge && c.odds >= THRESHOLDS.tier1MinOdds) ?? null : null;
+  // Tang 2: Edge >= 2% va odds >= 1.75, khac thi truong voi Tang 1, va Smart Money (dich chuyen keo) khong phan bac phia duoc chon.
+  const t2ok = (c: Candidate) => c.edge >= THRESHOLDS.tier2Edge && c.odds >= THRESHOLDS.tier2MinOdds && (!t1 || c.market !== t1.market)
     && (!ctx.smartMoney || !c.backs || c.backs === ctx.smartMoney);
   let t2 = ok.find(t2ok) ?? null;
 
