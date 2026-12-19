@@ -119,7 +119,7 @@ test("cua so phu: H2H trong, xG co nguon, Poisson co ti so; ngon ngu doi theo lu
   assert.match(S.modalHtml("h2h", { ...base, h2h_history: [] }, { lang: "vi", tz: "UTC" }), /Chưa có lịch sử đối đầu trong vòng 3 năm/);
   assert.doesNotMatch(S.modalHtml("h2h", { ...base, h2h_history: null }, { lang: "vi", tz: "UTC" }), /3 năm/);
   const h2h = S.modalHtml("h2h", { ...base, h2h_history: [{ date: "2025-10-01", home: "A", score: "2-1", away: "B" }, "x<y"] }, { lang: "en", tz: "UTC" });
-  assert.ok(h2h.includes("2025-10-01 · A · 2-1 · B") && h2h.includes("x&lt;y"));
+  assert.ok((h2h.includes(">2025-10-01<") && h2h.includes(">A<") && h2h.includes(">2 - 1<") && h2h.includes(">B<")) && h2h.includes("x&lt;y"));
 });
 
 test("logo SopMaster: chu O la qua bong", () => {

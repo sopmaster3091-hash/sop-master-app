@@ -34,7 +34,7 @@ test("the tran GD4: ty so, trang thai, lai/lo rong va hai nut; chi tiet tung tan
   const doing = A.auditCardHtml({ ...base, ft_score_actual: "0-0", audit_verified: false }, { ...CTX, pinned: true });
   assert.ok(doing.includes("ĐANG KIỂM TOÁN") && doing.includes("0 - 0") && doing.includes("ĐÃ GHIM"));
   const none = A.auditCardHtml(base, { ...CTX, pinned: false });
-  assert.ok(none.includes("CHƯA CÓ KẾT QUẢ") && none.includes(">vs<") && none.includes("—"));
+  assert.ok(none.includes("CHƯA CÓ KẾT QUẢ") && none.includes(">–<") && none.includes("—"));
   clean(none); clean(doing);
 });
 
