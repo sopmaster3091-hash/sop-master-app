@@ -8,7 +8,7 @@ export interface Env {
   ASSETS: { fetch: (r: Request) => Promise<Response> };
 }
 
-const COLUMNS = [
+const BASE_COLUMNS = [
   "match_id", "match_order", "kickoff_time_gmt7", "league_code", "league_name", "match_title",
   "home_team", "away_team", "home_logo", "away_logo",
   "poisson_home_win_prob", "poisson_draw_prob", "poisson_away_win_prob",
@@ -24,7 +24,16 @@ const COLUMNS = [
   "lock_timestamp", "lockin_formation", "home_lineup_starters", "away_lineup_starters",
   "xg_home_actual", "xg_away_actual", "tier1_result_pnl", "tier2_result_pnl", "tier3_result_pnl", "tier4_result_pnl",
   "net_pnl_coin",
-].join(",");
+];
+
+// Keo phu, phong do, bien dong: cot cua bang match_side_markets (migration 20261201002000). Chua chay migration thi API tu bo nhom cot nay, khong loi.
+const SIDE_COLUMNS = [
+  "corner_handicap_line", "corner_odds_home", "corner_odds_away", "corner_ou_line", "corner_odds_over", "corner_odds_under",
+  "card_ou_line", "card_odds_over", "card_odds_under",
+  "form_home", "form_away", "form_home_gf", "form_home_ga", "form_away_gf", "form_away_ga", "odds_movement",
+];
+const COLUMNS = [...BASE_COLUMNS, ...SIDE_COLUMNS].join(",");
+const COLUMNS_BASE_ONLY = BASE_COLUMNS.join(",");
 
 export const COLUMNS_FOR_TEST = COLUMNS;
 
@@ -36,10 +45,10 @@ export function buildParlaysUrl(supabaseUrl: string, date: string): string {
   return `${supabaseUrl.replace(/\/$/, "")}/rest/v1/v_public_parlays?${q.toString()}`;
 }
 
-export function buildMatchesUrl(supabaseUrl: string, date: string): string {
+export function buildMatchesUrl(supabaseUrl: string, date: string, withSide = true): string {
   if (!isYyyymmdd(date)) throw new Error("date phai la YYYYMMDD");
   const q = new URLSearchParams({
-    select: COLUMNS,
+    select: withSide ? COLUMNS : COLUMNS_BASE_ONLY,
     match_id: `like.${date}_*`,
     order: "kickoff_time_gmt7.asc",
     limit: "200",
@@ -63,7 +72,9 @@ export async function handleApi(req: Request, env: Env, fetchImpl: typeof fetch 
     if (!isYyyymmdd(date)) return new Response(JSON.stringify({ error: "date phai la YYYYMMDD" }), { status: 400, headers: JSON_HEADERS });
     if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY)
       return new Response(JSON.stringify({ error: "chua cau hinh SUPABASE_URL / SUPABASE_ANON_KEY" }), { status: 500, headers: JSON_HEADERS });
-    const r = await fetchImpl(buildMatchesUrl(env.SUPABASE_URL, date), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
+    let r = await fetchImpl(buildMatchesUrl(env.SUPABASE_URL, date), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
+    // 400 = view chua co cot keo phu (chua chay migration): doc lai nhom cot cu de trang van chay.
+    if (r.status === 400) r = await fetchImpl(buildMatchesUrl(env.SUPABASE_URL, date, false), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
     if (!r.ok) return new Response(JSON.stringify({ error: "supabase tra loi loi", status: r.status }), { status: 502, headers: JSON_HEADERS });
     const rows = await r.json();
     return new Response(JSON.stringify({ date, count: Array.isArray(rows) ? rows.length : 0, matches: rows }), { headers: JSON_HEADERS });
