@@ -10,13 +10,13 @@ export interface Leg {
 
 export const PARLAY = {
   maxKickoffSpreadMin: 55,
-  legMinProb: 0.72,
-  legMinEdge: 0.03,
+  // Chan xien cao hon Tang 1 mot chut (Tang 1: p_cuoi >= 0.57, Edge >= 3%) vi xien phai trung nhieu tran. Truoc day 0.72 nen gan nhu khong ghep duoc ve nao.
+  legMinProb: 0.60,
+  legMinEdge: 0.035,
   totalMinEdge: 0.06,
   tier3Legs: [2, 3] as const,
   tier4MaxLegs: 6,
-  tier3MinGrossOdds: 1.9, // CHUA DUOC TICK o 16.2 muc 3: de xuat ha can duoi tu 2.00 xuong 1.90
-  tier3MaxGrossOdds: 3.2,
+  tier3MinGrossOdds: 1.7, // ha tu 1.90 vi cac chan chac chan co odds thap (~1.3-1.4); Tang 3 khong con tran tren
   lockMinutesBeforeFirstKickoff: 5,
 } as const;
 
@@ -46,8 +46,8 @@ export function checkParlay(legs: Leg[], tier: 3 | 4): ParlayVerdict {
   if (totalEdge(legs) < PARLAY.totalMinEdge) return { ok: false, code: "RULE", reason: "Tong Edge duoi 0.06" };
   if (tier === 3) {
     const g = grossOdds(legs);
-    if (g < PARLAY.tier3MinGrossOdds || g > PARLAY.tier3MaxGrossOdds)
-      return { ok: false, code: "RULE", reason: "Odds gop ngoai khoang Tang 3" };
+    if (g < PARLAY.tier3MinGrossOdds)
+      return { ok: false, code: "RULE", reason: "Odds gop duoi san Tang 3" };
   }
   return { ok: true };
 }
