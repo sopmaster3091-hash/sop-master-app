@@ -162,9 +162,9 @@ test("EV, Smart Money, bay odds: nhan dien chuoi tu GD2", () => {
 });
 
 
-test("modal Phat goc: Khach dao dau chap cua Nha; Tai/Xiu khong co dau + (o10 / u10)", () => {
+test("modal Phat goc: dong luu +1.25 (nha cua tren) hien Nha -1.25 / Khach +1.25 nhu keo chinh; Tai/Xiu khong co dau + (o10 / u10)", () => {
   const m = { ...base, corner_handicap_line: 1.25, corner_odds_home: 1.92, corner_odds_away: 1.9, corner_ou_line: 10, corner_odds_over: 1.8, corner_odds_under: 2 };
   const h = S.modalHtml("corner", m, { lang: "vi", tz: "UTC" });
-  assert.ok(h.includes("+1.25") && h.includes("-1.25"), h);
+  assert.ok(h.indexOf("-1.25") > -1 && h.indexOf("+1.25") > h.indexOf("-1.25"), h);
   assert.ok(h.includes("o10") && h.includes("u10") && !h.includes("+10.00"), h);
 });

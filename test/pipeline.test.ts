@@ -200,3 +200,11 @@ test("lich: 23:00 UTC la giai thu 0, 23:05 la giai thu 5, 23:06 khong chay GD1; 
   assert.deepEqual(dueStages(ko, new Date("2026-12-06T14:10:00Z")), []);
 });
 
+
+test("enoughXg: khong truyen minGames van dung MIN_GAMES (loi d.minGames undefined lam xG that khong bao gio duoc dung)", async () => {
+  const { enoughXg } = await import("../src/pipeline/baseline.ts");
+  const six = Array(6).fill(0), five = Array(5).fill(0);
+  assert.equal(enoughXg({ home: six, away: six }), true);
+  assert.equal(enoughXg({ home: six, away: five }), false);
+  assert.equal(enoughXg({ home: five, away: five }, 5), true);
+});

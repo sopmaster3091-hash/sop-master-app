@@ -403,7 +403,11 @@
       var nz = function (k) { return m[k] === undefined ? null : m[k]; };
       if (cr) {
         var chl = nz("corner_handicap_line"), cou = nz("corner_ou_line");
-        rowsK = [[t(lang, "sideHome"), fmtLine(chl), fmtOdd(nz("corner_odds_home"))], [t(lang, "sideAway"), chl === null || isNaN(Number(chl)) ? "—" : fmtLine(Number(chl) === 0 ? 0 : -Number(chl)), fmtOdd(nz("corner_odds_away"))],
+        // Dong goc luu duong khi NHA la cua tren (nguon kqbd), nguoc voi keo chinh (cua tren = am). Hien thi dao dau de dong bo voi keo chinh; Khach la dau doi.
+        var cornerSigned = function (v) { return v === null || v === undefined || isNaN(Number(v)) ? "—" : fmtLine(Number(v) === 0 ? 0 : v); };
+        var chlHome = chl === null || chl === undefined || isNaN(Number(chl)) ? null : (Number(chl) === 0 ? 0 : -Number(chl));
+        var chlAway = chlHome === null ? null : (chlHome === 0 ? 0 : -chlHome);
+        rowsK = [[t(lang, "sideHome"), cornerSigned(chlHome), fmtOdd(nz("corner_odds_home"))], [t(lang, "sideAway"), cornerSigned(chlAway), fmtOdd(nz("corner_odds_away"))],
           [t(lang, "sideOver"), ouLabel("o", cou), fmtOdd(nz("corner_odds_over"))], [t(lang, "sideUnder"), ouLabel("u", cou), fmtOdd(nz("corner_odds_under"))]];
       } else {
         var kou = nz("card_ou_line");

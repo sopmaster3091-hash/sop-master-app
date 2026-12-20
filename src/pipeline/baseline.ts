@@ -21,7 +21,7 @@ import { openingColumns, pickOpeningOdds } from "./openingOdds.ts";
 import { fetchFixtures, flushUsage } from "./providers.ts";
 import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
-import { buildLeagueModel, lastXg, predictWithModel, xgSetPiece, type Prediction } from "./strength.ts";
+import { buildLeagueModel, lastXg, MIN_GAMES, predictWithModel, xgSetPiece, type Prediction } from "./strength.ts";
 import type { LeagueModel } from "./strength.ts";
 import type { MatchContext } from "./strength.ts";
 import { scanWindowUtc, utcDateDashed } from "../time.ts";
@@ -37,6 +37,9 @@ export const OK_STATUS = "[DU LIEU CHUAN]";
 /** Dau vao CCRI (Cong thuc 10): TB the vang/do cua trong tai va TB pham loi moi doi. null neu chua co. */
 export interface CardInputs { yellowRefAvg: number; redRefAvg: number; foulsHome: number; foulsAway: number }
 export const CCRI_FLAG = "[CANH BAO KEO THE VALUE]";
+
+/** Du xG that cho CA HAI doi? minGames khong truyen thi dung MIN_GAMES (khong de undefined lam phep so sanh luon sai). */
+export const enoughXg = (xg: { home: unknown[]; away: unknown[] }, minGames?: number): boolean => xg.home.length >= (minGames ?? MIN_GAMES) && xg.away.length >= (minGames ?? MIN_GAMES);
 
 export interface BaselineDeps {
   repo: Repo; providers: FixtureProvider[]; now: Date; leagues: LeagueCode[]; season: string;
@@ -266,7 +269,8 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     if (!sp) { const xh = xgSetPiece(ctx.xg.home), xa = xgSetPiece(ctx.xg.away); if (xh && xa) sp = { home: xh, away: xa }; }
     if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
     // Giai noi dia co xG cua ca hai doi: dung xG that, bo qua nhanh Elo (CT1 tren xG, CT2 theo loi the san cua giai).
-    if (model && ctx.xg.home.length >= d.minGames && ctx.xg.away.length >= d.minGames) {
+    // LOI TRUOC DAY: d.minGames khong co mac dinh (undefined) nen `length >= undefined` luon sai -> nhanh xG that KHONG BAO GIO chay, moi tran deu goals_based.
+    if (model && enoughXg(ctx.xg, d.minGames)) {
       pred = predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10));
       if (pred) payload.ct1 = { basis: "xG that (team_xg_history)", games: [pred.nHome, pred.nAway] };
     }
