@@ -1,6 +1,6 @@
 // Chay GD1 ngoai Worker (GitHub Actions hoac may cua ban): cung ma voi Worker, khong bi gioi han 10 ms CPU.
 // Bien moi truong: SUPABASE_URL, SUPABASE_SERVICE_KEY, FOOTBALL_DATA_TOKEN, LEAGUES, SEASON.
-import { readFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { EloTable } from "../src/pipeline/elo.ts";
 import { SupabaseRepo } from "../src/repo.ts";
 import { buildProviders } from "../src/pipeline/providers.ts";
@@ -32,6 +32,13 @@ try { cardHistory = await repo.loadCardHistory(new Date(now.getTime() - 365 * 86
 catch (x) { console.log(`CCRI: chua doc duoc match_card_history (${x instanceof Error ? x.message : x}); dung CSV football-data neu co`); }
 const report = await runBaseline({ repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, elo, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ history: cardHistory, leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, refereeOf: makeRefereeOf(h2hExtra, e.SEASON || seasonStartYearUtc(now), resolve) ?? undefined, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
+// Thieu keo mo cua: ghi file thu bao, workflow se gui mail cho ban (G1 chi cao 1 lan, ban tu sua va cao thu cong).
+const miss = report.openingOdds?.missingMatches ?? [];
+if (miss.length) {
+  const why = report.openingOdds?.stoppedEarly ? `\nDung som: ${report.openingOdds.stoppedEarly}` : "";
+  writeFileSync("odds-alert.txt", `GD1 khong cao duoc keo mo cua cho ${miss.length} tran:\n${miss.map((m) => "- " + m).join("\n")}${why}\n\nViec can lam: xem bongdainfo da co keo chua, sua loi neu co, roi chay tay workflow chay-gd1.`);
+  if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, "odds_alert=true\n");
+}
 // "khong phu C2/C3" chi la ghi chu (nguon theo mua khong co giai do, nguon theo ngay bu), khong phai loi.
 const errors = report.providerFailures.filter((x) => !x.includes(": khong phu "));
 if (report.baselines === 0 && errors.length > 0) {
