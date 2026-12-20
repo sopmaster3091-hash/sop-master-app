@@ -10,7 +10,7 @@ import type { FixtureDetail, FixtureProvider, OddsProvider } from "../providers/
 import { E17_LOCK } from "../repo.ts";
 import type { BaselineRow, ClubMeta, LockinRow, MinuteRow, ParlayLegRow, ParlayTicketRow, Repo, TrackingRow } from "../repo.ts";
 import {
-  assignTiers, brakeLevel, buildTickets, candidateCode, capByDailyBankroll, coachChangeActive, D6_SHRINK, dateUtc, DEFAULT_MODEL_WEIGHT,
+  assignTiers, brakeLevel, goalBetsClash, buildTickets, candidateCode, capByDailyBankroll, coachChangeActive, D6_SHRINK, dateUtc, DEFAULT_MODEL_WEIGHT,
   DAILY_BANKROLL, e07XgMultiplier, modelCandidates, PARLAY, rule_checkCoreAxis, rule_checkLfi, rule_checkRqi, tierStakes, weeklyBrake,
   availableBankroll, defensivePenalty, rqiImpact, spAdjust, SP_EDGE_G3_TRIGGER, spEdge, styleMatchup, styleTags, THRESHOLDS, wpf,
 } from "../../engine/index.ts";
@@ -193,11 +193,14 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const risk = noPick ? "NO_SIGNAL" : codes.filter((c) => c !== "E-12" && c !== "E-13").length === 0 ? "LOW" : codes.filter((c) => c !== "E-13").length === 1 ? "MEDIUM" : "HIGH";
 
   // Top 3: moi thi truong (1X2, Chap, Tai/Xiu) CHI MOT keo (phia co Edge cao nhat), Edge > 0, bo phia bi loai (E-03/E-04).
-  // Truoc day lay 3 ung vien theo xac suat nen Chap nha va Chap khach cung xuat hien (mau thuan, co ca Edge am).
-  const seenMarkets = new Set<string>();
-  const top3 = allowed.filter((c) => c.edge > 0).sort((a, b) => b.edge - a.edge || b.pFinal - a.pFinal)
-    .filter((c) => (seenMarkets.has(c.market) ? false : (seenMarkets.add(c.market), true))).slice(0, 3).map((c) => ({
-      market_code: candidateCode(c), odds: c.odds, p_final: c.pFinal, p_market: c.pMarket, p_model: c.pModel, edge: c.edge }));
+  // Ngoai ra bo keo ban thang TRUNG hoac DOI NGHICH voi keo da chon (vd 1X2 Khach va Chap Khach -0.5 la 1; xem goalBetsClash).
+  const top3Pick: Candidate[] = [];
+  for (const c of allowed.filter((x) => x.edge > 0).sort((a, b) => b.edge - a.edge || b.pFinal - a.pFinal)) {
+    if (top3Pick.length >= 3) break;
+    if (top3Pick.some((p) => p.market === c.market || goalBetsClash(p, c))) continue;
+    top3Pick.push(c);
+  }
+  const top3 = top3Pick.map((c) => ({ market_code: candidateCode(c), odds: c.odds, p_final: c.pFinal, p_market: c.pMarket, p_model: c.pModel, edge: c.edge }));
 
   return {
     verified, codes, labels, leg: legCand ? { marketCode: candidateCode(legCand), odds: legCand.odds, pFinal: legCand.pFinal, edge: legCand.edge } : null, pickStake,
