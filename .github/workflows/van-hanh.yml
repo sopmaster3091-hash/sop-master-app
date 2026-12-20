@@ -110,6 +110,7 @@ jobs:
         with:
           node-version: "22"
       - name: Chay GD1
+        id: gd1
         run: node --experimental-strip-types --no-warnings scripts/run-baseline.ts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -122,6 +123,21 @@ jobs:
           BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
           BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
           BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
+      # Thieu keo mo cua thi bao mail (can secret MAIL_USERNAME + MAIL_PASSWORD = mat khau ung dung Gmail).
+      - name: Gui mail bao thieu keo
+        if: always() && steps.gd1.outputs.odds_alert == 'true'
+        continue-on-error: true
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] GD1 thieu keo mo cua"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://odds-alert.txt
 
   chay-gd2-gd3:
     if: (github.event_name == 'schedule' && github.event.schedule == '*/15 8-22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3')
