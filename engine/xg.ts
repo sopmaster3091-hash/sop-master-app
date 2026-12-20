@@ -37,7 +37,7 @@ export function opponentFactorSameLeague(leagueAvgXga: number, opponentXgaSeason
 /** He so doi thu theo Elo (cup / khac giai): 10^(chenh Elo / ELO_FACTOR_SCALE), gioi han [ELO_FACTOR_MIN, ELO_FACTOR_MAX]. Doi thu manh hon thi nhan len.
  *  17/12/2026: doi tu chia 2000, gioi han 0.75-1.30 (100 Elo chi nhan ~1.12, doi ghi nhieu o giai yeu van giu loi the khi sang cup) sang chia 1000, gioi han 0.60-1.70.
  *  Gia tri moi la UOC LUONG co ly do, CHUA backtest: chinh o day sau khi do tren du lieu that. */
-export const ELO_FACTOR_SCALE = 1000;
+export const ELO_FACTOR_SCALE = 1200;
 export const ELO_FACTOR_MIN = 0.6;
 export const ELO_FACTOR_MAX = 1.7;
 export function opponentFactorByElo(eloOpponent: number, eloTeam: number): number {

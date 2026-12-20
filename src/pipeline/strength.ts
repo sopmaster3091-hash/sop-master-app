@@ -1,5 +1,5 @@
 // Suc manh doi bong theo BAN THANG (thay xG khi chua co nguon xG). Quyet dinh 15.3E + muc 8 (xG thay bang ban thang).
-import { DC_RHO, XG_MAX_GAMES, clamp, homeAdvantage, lambdaFrom, outcome1x2, scoreMatrix, spAdjust, xgWeighted } from "../../engine/index.ts";
+import { DC_RHO, XG_MAX_GAMES, clamp, homeAdvantage, lambdaFrom, opponentFactorByElo, outcome1x2, scoreMatrix, spAdjust, xgWeighted } from "../../engine/index.ts";
 import type { FixtureRow } from "../repo.ts";
 
 export interface TeamGame { gf: number; ga: number; oppId: string; kickoff: string }
@@ -70,9 +70,11 @@ export interface MatchContext {
   spEdge?: number | null;
   /** Co du xG cho CA HAI doi thi thay ban thang bang xG; thieu mot ben thi giu ban thang. */
   xg?: { home: XgGame[]; away: XgGame[]; all?: XgGame[] } | null;
+  /** Moc Elo = trung binh Elo hai doi cua tran sap da. Co thi doi thu KHONG cung giai (cup, chau Au...) duoc hieu chinh theo Elo, khong thi he so = 1. */
+  eloRef?: number;
 }
 /** xG cua mot doi trong mot tran (tu CSV), da ghep ma CLB. */
-export interface XgGame { teamId: string; oppId: string | null; date: string; xg: number; xga: number; spXg: number | null; spXga: number | null }
+export interface XgGame { teamId: string; oppId: string | null; date: string; xg: number; xga: number; spXg: number | null; spXga: number | null; opponent?: string; /** Elo doi thu (that hoac uoc luong theo hang); null/thieu = khong hieu chinh. */ oppElo?: number | null }
 
 /** 10 tran gan nhat TRUOC ngay da (khong ro ri du lieu), moi nhat truoc. */
 export function lastXg(rows: XgGame[], teamId: string, kickoffUtc: string): XgGame[] {
@@ -92,11 +94,14 @@ export function xgLeague(rows: XgGame[], games: LeagueModel["games"], beforeDate
   return { L: ok.reduce((t, r) => t + r.xg, 0) / ok.length, avgs: sum };
 }
 
-/** CT1 tren xG that, hieu chinh doi thu theo xG (avgs va L deu la xG). */
-export function xgStrength(g: XgGame[], avgs: LeagueModel["avgs"], L: number, minGames = MIN_GAMES): Strength | null {
+/** CT1 tren xG that. Doi thu cung giai: hieu chinh theo xG (avgs va L deu la xG). Doi thu KHONG cung giai (cup, chau Au): neu co eloRef va oppElo thi
+ *  hieu chinh theo Elo (doi thu yeu hon moc -> xG ghi duoc giam, xGA thung luoi tang; manh hon thi nguoc lai); khong thi he so = 1. */
+export function xgStrength(g: XgGame[], avgs: LeagueModel["avgs"], L: number, minGames = MIN_GAMES, eloRef?: number): Strength | null {
   if (g.length < minGames) return null;
   const f = (v: number | undefined) => (v === undefined ? 1 : clamp(L / Math.max(0.2, v), 0.75, 1.3));
-  return { attack: xgWeighted(g.map((x) => x.xg * f(avgs.get(x.oppId ?? "")?.ga))), defence: xgWeighted(g.map((x) => x.xga * f(avgs.get(x.oppId ?? "")?.gf))), n: g.length };
+  const att = (x: XgGame): number => { const o = avgs.get(x.oppId ?? ""); return o ? f(o.ga) : eloRef !== undefined && x.oppElo != null ? opponentFactorByElo(x.oppElo, eloRef) : 1; };
+  const def = (x: XgGame): number => { const o = avgs.get(x.oppId ?? ""); return o ? f(o.gf) : eloRef !== undefined && x.oppElo != null ? opponentFactorByElo(eloRef, x.oppElo) : 1; };
+  return { attack: xgWeighted(g.map((x) => x.xg * att(x))), defence: xgWeighted(g.map((x) => x.xga * def(x))), n: g.length };
 }
 
 /** CT5: SP_xG / SP_xGA trong so thoi gian; can du so tran co ca hai cot. */
@@ -133,8 +138,8 @@ export function predictWithModel(model: LeagueModel, homeId: string, awayId: str
   const { ls, games, avgs } = model;
   const lx = ctx?.xg ? xgLeague(ctx.xg.all ?? [...ctx.xg.home, ...ctx.xg.away], games, beforeDate) : null;
   const xgL = lx?.L ?? ls.avgGoals;
-  const xh = ctx?.xg ? xgStrength(ctx.xg.home, lx?.avgs ?? new Map(), xgL, minGames) : null;
-  const xa = ctx?.xg ? xgStrength(ctx.xg.away, lx?.avgs ?? new Map(), xgL, minGames) : null;
+  const xh = ctx?.xg ? xgStrength(ctx.xg.home, lx?.avgs ?? new Map(), xgL, minGames, ctx.eloRef) : null;
+  const xa = ctx?.xg ? xgStrength(ctx.xg.away, lx?.avgs ?? new Map(), xgL, minGames, ctx.eloRef) : null;
   const useXg = !!(xh && xa);
   const h = useXg ? xh : teamStrength(homeId, games, avgs, ls.avgGoals, minGames);
   const a = useXg ? xa : teamStrength(awayId, games, avgs, ls.avgGoals, minGames);

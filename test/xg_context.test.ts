@@ -112,8 +112,10 @@ test("Elo: thieu thi uoc luong theo nuoc; doc trang xep hang va robots.txt", asy
   const { EloTable } = await import("../src/pipeline/elo.ts");
   const { parseRanking, robotsAllows } = await import("../src/pipeline/eloPage.ts");
   const t = new EloTable({ asOf: "x", clubs: [["TUR", "Galatasaray", 1700], ["TUR", "Bodrum", 1300], ["AND", "Escaldes", 1000]] });
-  assert.deepEqual([t.estimate("Turkey Super Lig"), t.estimate("Turkey Turkish Cup"), t.estimate("Conference League League Stage")], [1300, 1200, 1000]);
-  assert.deepEqual([t.estimate("Turkey 1. Lig"), t.estimate("Turkey 2. Lig"), t.estimate("Turkey Super Lig")], [1200, 1100, 1300]);
+  // Elo uoc luong = TB cua hang do (bang qua nho: TB ca nuoc ha 100/bac); khong ro nuoc: TB hang dau cac nuoc (o day: TB ca bang).
+  assert.deepEqual([t.estimate("Turkey Super Lig"), t.estimate("Turkey Turkish Cup"), t.estimate("Conference League League Stage")], [1500, 1400, 1333]);
+  assert.deepEqual([t.estimate("Turkey 1. Lig"), t.estimate("Turkey 2. Lig"), t.estimate("Turkey Super Lig")], [1400, 1300, 1500]);
+  assert.deepEqual([t.estimateFor("Turkey Super Lig").tier, t.estimateFor("Turkey Turkish Cup").tier, t.estimateFor("Conference League League Stage").tier], [0, 1, null]);
   const html = '<tr><td class="l"><a href="https://clubelo.com/ESP"><img></a> <small> 1 </small><a href="https://clubelo.com/Barcelona">Barcelona<span></span> </a></td><td class="r">2051</td><td class="r">+0.26</td></tr>';
   assert.deepEqual(parseRanking(html), [["ESP", "Barcelona", 2051]]);
   assert.equal(robotsAllows("User-agent: *\nDisallow: /", "/Ranking"), false);
@@ -170,4 +172,43 @@ test("LiveScore: phong do bo sung tu trang ket qua cua doi (team/<slug>/<id>/res
   const f = await ls.form({ provider: "livescore", providerFixtureId: "9", leagueCode: "C3", season: "2026", kickoffUtc: "2026-12-17T20:00:00Z", status: "NS", homeName: "Ajax", awayName: "Getafe", homeTeamId: "3476", goalsHome: null, goalsAway: null });
   assert.equal(f.home.length, 2);
   assert.deepEqual(f.away, [], "doi khach khong co ma doi: khong goi, de rong thay vi doan");
+});
+
+test("xG that: doi thu KHONG cung giai duoc hieu chinh theo Elo (thap hon moc: xG giam, xGA tang); cung giai giu nguyen; khong co eloRef thi = 1", async () => {
+  const { xgStrength } = await import("../src/pipeline/strength.ts");
+  const g = (oppId: string | null, oppElo: number | null | undefined) => Array.from({ length: 6 }, (_, i) => ({ teamId: "T", oppId, date: `2026-11-${10 + i}`, xg: 2, xga: 0.5, spXg: null, spXga: null, oppElo }));
+  const avgs = new Map([["LG", { gf: 1.5, ga: 1.5, n: 10 }]]);
+  const raw = xgStrength(g("X", undefined), avgs, 1.5)!;
+  assert.deepEqual([raw.attack, raw.defence], [2, 0.5], "khong eloRef: he so 1");
+  assert.deepEqual([xgStrength(g("X", null), avgs, 1.5, 6, 1800)!.attack, xgStrength(g("X", undefined), avgs, 1.5, 6, 1800)!.attack], [2, 2], "doi thu khong co Elo: he so 1");
+  const weak = xgStrength(g("X", 1650), avgs, 1.5, 6, 1800)!, strong = xgStrength(g("X", 1950), avgs, 1.5, 6, 1800)!;
+  assert.ok(weak.attack < 2 && weak.defence > 0.5, "doi thu yeu hon moc: xG giam, xGA tang");
+  assert.ok(strong.attack > 2 && strong.defence < 0.5, "doi thu manh hon moc: xG tang, xGA giam");
+  assert.ok(Math.abs(weak.attack - 2 * 10 ** (-150 / 1200)) < 1e-9 && Math.abs(weak.defence - 0.5 * 10 ** (150 / 1200)) < 1e-9);
+  const same = xgStrength(g("LG", 1500), avgs, 1.5, 6, 1800)!;
+  assert.deepEqual([same.attack, same.defence], [2, 0.5], "cung giai: dung xGA/xG cua giai (=1 khi bang TB), khong dung Elo");
+});
+
+test("Elo thieu: C1/C2/C3 = Elo TB giai cao nhat cua nuoc; hang duoi trong nuoc tru 100 moi hang; cung hang = 1", async () => {
+  const { EloTable } = await import("../src/pipeline/elo.ts");
+  const { formStrength } = await import("../src/pipeline/form.ts");
+  const clubs: [string, string, number][] = [];
+  for (let i = 0; i < 14; i++) clubs.push(["GRE", `Gr${i}`, 1665 - i * 10]);   // 14 CLB giai cao nhat, TB = 1600
+  for (let i = 0; i < 4; i++) clubs.push(["GRE", `GrLow${i}`, 1400 - i * 10]);   // CLB hang duoi lan trong bang: khong tinh vao TB giai cao nhat
+  for (let i = 0; i < 20; i++) clubs.push(["ENG", `En${i}`, 1900 - i * 10]);     // TB = 1805
+  const t = new EloTable({ asOf: "x", clubs });
+  assert.deepEqual([t.estimateTier("GRE", 0), t.estimateTier("GRE", 1), t.estimateTier("Greece", 2)], [1600, 1500, 1400], "H1 1600, H2 1500, H3 1400");
+  assert.equal(t.estimateTier("ENG", 0), 1805);
+  const mk = (competition: string) => Array.from({ length: 6 }, (_, i) => ({ date: `2026-11-${10 + i}`, opponent: "Khong Co Elo", gf: 2, ga: 1, atHome: true, competition }));
+  const cup = formStrength(mk("England FA Cup"), 1800, t)!, same = formStrength(mk("England Premier League"), 1800, t)!;
+  assert.ok(cup.attack < 2 && cup.defence > 1, "cup trong nuoc vs hang duoi (1805-100 < moc 1800): xG giam, xGA tang");
+  assert.deepEqual([same.attack, same.defence], [2, 1], "cung hang: he so = 1");
+});
+
+test("Elo: nuoc cua CLB lay tu bang Elo; Elo uoc luong theo ma nuoc", async () => {
+  const { EloTable } = await import("../src/pipeline/elo.ts");
+  const t = new EloTable({ asOf: "x", clubs: [["GRE", "Panathinaikos", 1684], ["GRE", "Olympiakos", 1742], ["GRE", "AEK", 1702], ["GRE", "Aris", 1550], ["ENG", "Brighton", 1890]] });
+  assert.deepEqual([t.countryOf("Panathinaikos"), t.countryOf("Brighton & Hove Albion"), t.countryOf("Khong Co")], ["GRE", "ENG", null]);
+  assert.equal(t.estimateTier("GRE", 0), t.estimateTier("Greece", 0), "ma nuoc va ten nuoc cho cung ket qua");
+  assert.equal(t.estimateTier("GRE", 0), Math.round((1684 + 1742 + 1702 + 1550) / 4), "bang co duoi N CLB: TB cac CLB co");
 });

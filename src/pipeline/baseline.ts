@@ -1,6 +1,6 @@
 // GD1: dong bo lich/ket qua, tinh xac suat Poisson theo ban thang, ghi baseline_scans. Moi so deu co nguon (D1).
 import type { EloTable } from "./elo.ts";
-import { formLeagueStats, predictFromForm, type TeamForm } from "./form.ts";
+import { formLeagueStats, predictFromForm, sideFormOf, type TeamForm } from "./form.ts";
 import { checkPriorAudit } from "./priorAudit.ts";
 import { fillH2H, locateExtra } from "./h2h.ts";
 import type { H2HReport, H2HSource, H2HSupplement } from "./h2h.ts";
@@ -23,7 +23,7 @@ import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
 import { buildLeagueModel, lastXg, MIN_GAMES, predictWithModel, xgSetPiece, type Prediction } from "./strength.ts";
 import type { LeagueModel } from "./strength.ts";
-import type { MatchContext } from "./strength.ts";
+import type { MatchContext, XgGame } from "./strength.ts";
 import { scanWindowUtc, utcDateDashed } from "../time.ts";
 
 export const LEAGUE_NAME: Record<LeagueCode, string> = {
@@ -107,6 +107,8 @@ export interface BaselineReport {
   skipped: { fixture: string; reason: string }[]; providerFailures: string[];
   openingOdds?: { filled: number; missing: number; stoppedEarly: string | null };
   h2h?: H2HReport;
+  /** Phong do 5 tran ghi cho giao dien: so tran co du lieu / thieu, loi ghi (neu co). */
+  sideForm?: { written: number; missing: number; error?: string };
   /** So tran da ap dung / thieu du lieu cho tung cong thuc ngu canh cua GD1. */
   formulas?: { h2h3d: { applied: number; none: number }; spEdge: { applied: number; none: number }; ccri: { applied: number; flagged: number; none: number } };
 }
@@ -266,22 +268,39 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     if (d.setPieces) { try { sp = await d.setPieces(hid, aid, league, ko.toISOString()); } catch { sp = null; } }
     // xG that (team_xg_history): du CA HAI doi thi thay ban thang; thieu SP_Edge tu nguon khac thi lay SP_xG
     ctx.xg = { home: lastXg(xgGames, hid, ko.toISOString()), away: lastXg(xgGames, aid, ko.toISOString()), all: xgGames };
+    // Elo hai doi cua tran sap da = moc hieu chinh cho doi thu KHONG cung giai (cup, chau Au). Doi thu thieu Elo: coi la hang duoi (cup trong nuoc) = Elo TB giai cao nhat cua nuoc do - 100.
+    // Nuoc cua CLB: theo giai noi dia dang tinh, hoac the giai noi dia cua CLB (clubs.competition_tags). CLB thieu Elo -> Elo TB giai cao nhat cua nuoc do (C1/C2/C3 cung vay).
+    const NATION: Record<string, string> = { EPL: "England", LALIGA: "Spain", SERIE_A: "Italy", BUNDESLIGA: "Germany", LIGUE_1: "France" };
+    const nationOf = (c: { competition_tags?: string[] }): string | null => (c.competition_tags ?? []).map((t) => NATION[t]).find(Boolean) ?? null;
+    const nation = NATION[league] ?? null;
+    const he = d.elo ? d.elo.get(home.club_name) ?? d.elo.estimateTier(nation ?? nationOf(home), 0) : null, ae = d.elo ? d.elo.get(away.club_name) ?? d.elo.estimateTier(nation ?? nationOf(away), 0) : null;
+    const unknownOpp: string[] = [];
+    if (d.elo && he !== null && ae !== null) {
+      ctx.eloRef = (he + ae) / 2;
+      // Nuoc cua doi lay tu bang Elo (cot nuoc cua CLB da ghep), khong ghep duoc thi lay nuoc cua giai.
+      const withElo = (rows: XgGame[], team: string): XgGame[] => rows.map((r) => {
+        if (!r.opponent) return r;
+        const known = d.elo!.get(r.opponent);
+        if (known !== null) return { ...r, oppElo: known };
+        unknownOpp.push(r.opponent);
+        return { ...r, oppElo: d.elo!.estimateTier(d.elo!.countryOf(team) ?? nation, 1) };
+      });
+      ctx.xg = { home: withElo(ctx.xg.home, home.club_name), away: withElo(ctx.xg.away, away.club_name), all: ctx.xg.all };
+    }
     if (!sp) { const xh = xgSetPiece(ctx.xg.home), xa = xgSetPiece(ctx.xg.away); if (xh && xa) sp = { home: xh, away: xa }; }
     if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
     // Giai noi dia co xG cua ca hai doi: dung xG that, bo qua nhanh Elo (CT1 tren xG, CT2 theo loi the san cua giai).
     // LOI TRUOC DAY: d.minGames khong co mac dinh (undefined) nen `length >= undefined` luon sai -> nhanh xG that KHONG BAO GIO chay, moi tran deu goals_based.
     if (model && enoughXg(ctx.xg, d.minGames)) {
       pred = predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10));
-      if (pred) payload.ct1 = { basis: "xG that (team_xg_history)", games: [pred.nHome, pred.nAway] };
+      if (pred) payload.ct1 = { basis: "xG that (team_xg_history)", games: [pred.nHome, pred.nAway], ...(ctx.eloRef !== undefined ? { eloHome: he, eloAway: ae, refElo: ctx.eloRef } : {}), ...(unknownOpp.length ? { eloEstimated: [...new Set(unknownOpp)] } : {}) };
     }
     // CT1: 10 tran gan nhat o moi dau truong + Elo, CA 8 GIAI. Thieu / duoi 6 tran van tinh (co ve gia tri tham chieu theo Elo), danh dau partial.
     const form = forms.get(base) ?? { home: [], away: [] };
     const stats = model?.ls ?? pooled;   // chi dung so lieu that; khong co thi de trong (D1), khong dung gia tri mac dinh
     const statsFrom = model ? "giai" : "gop cac tran phong do";
     if (d.elo && !pred) {
-      const nation = ({ EPL: "England", LALIGA: "Spain", SERIE_A: "Italy", BUNDESLIGA: "Germany", LIGUE_1: "France" } as Partial<Record<LeagueCode, string>>)[league] ?? null;
-      const he = d.elo.get(home.club_name) ?? d.elo.estimate(nation), ae = d.elo.get(away.club_name) ?? d.elo.estimate(nation);
-      const got = stats ? predictFromForm(form, he, ae, d.elo, stats, ctx) : null;
+      const got = stats ? predictFromForm(form, he!, ae!, d.elo, stats, ctx) : null;
       if (!stats) why = "chua co tran phong do nao de tinh trung binh ban thang (" + why + ")";
       // Noi dia: phong do chua du ma co du tran trong giai thi dung cac tran trong giai (nhu truoc).
       const inLeague = got?.partial && model ? predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10)) : null;
@@ -334,6 +353,20 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     await flushUsage(d.repo, [d.odds], d.now);
   }
   await d.repo.upsertBaseline(baselineRows);
+  // Phong do 5 tran (T/H/B + ban thang/thua TB) cho o "Phong do 5 tran gan nhat" cua giao dien. Dung chinh du lieu LiveScore da tai o tren, khong goi them nguon.
+  if (d.repo.upsertSideForm) {
+    const sideRows: Record<string, unknown>[] = [];
+    for (const { base } of pend) {
+      const f = forms.get(base), h = f ? sideFormOf(f.home) : null, a = f ? sideFormOf(f.away) : null;
+      if (!h && !a) { report.sideForm = { written: report.sideForm?.written ?? 0, missing: (report.sideForm?.missing ?? 0) + 1 }; continue; }
+      // Chi dua cot cua doi co du lieu: doi thieu thi giu nguyen gia tri cu trong DB.
+      sideRows.push({ match_id: String(base.match_id),
+        ...(h ? { form_home: h.results, form_home_gf: h.gf, form_home_ga: h.ga } : {}),
+        ...(a ? { form_away: a.results, form_away_gf: a.gf, form_away_ga: a.ga } : {}) });
+    }
+    try { await d.repo.upsertSideForm(sideRows); report.sideForm = { written: (report.sideForm?.written ?? 0) + sideRows.length, missing: report.sideForm?.missing ?? 0 }; }
+    catch (e) { report.sideForm = { written: 0, missing: report.sideForm?.missing ?? 0, error: String(e) }; report.providerFailures.push(`match_side_markets(form): ${String(e)}`); }   // thieu migration/bang: khong lam hong GD1
+  }
   await d.repo.logScans(baselineRows.map((b) => ({ match_id: String(b.match_id), stage: "G1", ok: b.data_status === OK_STATUS, note: String(b.data_status) })));
   report.baselines = baselineRows.length;
   await flushUsage(d.repo, d.providers, d.now);

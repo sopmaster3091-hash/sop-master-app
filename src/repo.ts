@@ -43,6 +43,8 @@ export interface Repo {
   upsertFixtures(rows: FixtureRow[]): Promise<void>;
   finishedFixtures(league: string, season: string): Promise<FixtureRow[]>;
   upsertBaseline(rows: Record<string, unknown>[]): Promise<void>;
+  /** Phong do 5 tran cho giao dien -> match_side_markets (chi cac cot form_*). Tuy chon: repo gia lap khong can co. */
+  upsertSideForm?(rows: Record<string, unknown>[]): Promise<void>;
   logScans(rows: { match_id: string; stage: string; ok: boolean; note?: string }[]): Promise<void>;
   baselinesSince(isoFrom: string, isoTo: string): Promise<BaselineRow[]>;
   auditedMatchIds(ids: string[]): Promise<Set<string>>;
@@ -195,6 +197,7 @@ export class SupabaseRepo implements Repo {
     return this.select<FixtureRow>("fixtures_cache", { select: "*", league_code: `eq.${league}`, season: `eq.${season}`, status: "eq.FT", order: "kickoff_utc.desc", limit: "2000" });
   }
   upsertBaseline(rows: Record<string, unknown>[]) { return this.upsert("baseline_scans", rows, "match_id"); }
+  upsertSideForm(rows: Record<string, unknown>[]) { return this.upsert("match_side_markets", rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })), "match_id"); }
   logScans(rows: { match_id: string; stage: string; ok: boolean; note?: string }[]) {
     const t = new Date().toISOString();
     return this.upsert("scan_log", rows.map((r) => ({ ...r, done_at: t })), "match_id,stage");

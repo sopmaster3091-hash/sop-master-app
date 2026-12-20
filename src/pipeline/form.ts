@@ -18,10 +18,11 @@ export interface FormPrior { avgGoals: number; teamElo: number; oppElo: number }
 export function formStrength(games: FormMatch[], refElo: number, elo: EloTable, prior?: FormPrior): { attack: number; defence: number; n: number; estimated: string[]; partial: boolean } | null {
   const att: number[] = [], def: number[] = [], estimated: string[] = [];
   for (const g of [...games].sort((a, b) => b.date.localeCompare(a.date)).slice(0, XG_MAX_GAMES)) {
-    let opp = elo.get(g.opponent);
-    if (opp === null) { opp = elo.estimate(g.competition); estimated.push(`${g.opponent}=${opp}`); }   // ghi lai de bo sung ten
-    att.push(g.gf * opponentFactorByElo(opp, refElo));
-    def.push(g.ga * opponentFactorByElo(refElo, opp));
+    let opp = elo.get(g.opponent), sameTier = false;
+    if (opp === null) { const e = elo.estimateFor(g.competition); opp = e.elo; sameTier = e.tier === 0; estimated.push(`${g.opponent}=${opp}`); }   // ghi lai de bo sung ten
+    // Doi thieu Elo: hang duoi (cup trong nuoc...) thi hieu chinh theo Elo TB cua hang do; cung hang thi he so = 1.
+    att.push(g.gf * (sameTier ? 1 : opponentFactorByElo(opp, refElo)));
+    def.push(g.ga * (sameTier ? 1 : opponentFactorByElo(refElo, opp)));
   }
   const n = att.length;
   if (!prior) return n >= MIN_GAMES ? { attack: xgWeighted(att), defence: xgWeighted(def), n, estimated, partial: false } : null;
@@ -51,4 +52,13 @@ export function predictFromForm(form: TeamForm, homeElo: number, awayElo: number
   const h = formStrength(form.home, refElo, elo, { avgGoals: ls.avgGoals, teamElo: homeElo, oppElo: awayElo });
   const a = formStrength(form.away, refElo, elo, { avgGoals: ls.avgGoals, teamElo: awayElo, oppElo: homeElo });
   return h && a ? { pred: combine(h, a, ls, ctx), refElo, estimated: [...h.estimated, ...a.estimated], partial: h.partial || a.partial } : null;
+}
+
+/** Cot phong do 5 tran cho giao dien (match_side_markets). Moi nhat truoc, W/D/L theo ti so; gf/ga = trung binh ban thang/thua 5 tran do (lam tron 2 so).
+ *  Khong co tran nao -> null: KHONG ghi gi (D1), de giao dien tiep tuc hien "Chua co du lieu" thay vi ghi de so lieu cu bang rong. */
+export function sideFormOf(games: FormMatch[], max = 5): { results: ("W" | "D" | "L")[]; gf: number; ga: number } | null {
+  const last = [...games].sort((a, b) => b.date.localeCompare(a.date)).slice(0, max);
+  if (last.length === 0) return null;
+  const avg = (xs: number[]): number => Math.round((xs.reduce((t, x) => t + x, 0) / xs.length) * 100) / 100;
+  return { results: last.map((g) => (g.gf > g.ga ? "W" : g.gf < g.ga ? "L" : "D")), gf: avg(last.map((g) => g.gf)), ga: avg(last.map((g) => g.ga)) };
 }
