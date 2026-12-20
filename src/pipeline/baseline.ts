@@ -105,7 +105,7 @@ export function bongdaRowBelongsTo(league: string, ev: { leagueId?: string; leag
 export interface BaselineReport {
   fixturesSynced: number; baselines: number; withProbabilities: number;
   skipped: { fixture: string; reason: string }[]; providerFailures: string[];
-  openingOdds?: { filled: number; missing: number; stoppedEarly: string | null };
+  openingOdds?: { filled: number; missing: number; stoppedEarly: string | null; missingMatches?: string[] };
   h2h?: H2HReport;
   /** Phong do 5 tran ghi cho giao dien: so tran co du lieu / thieu, loi ghi (neu co). */
   sideForm?: { written: number; missing: number; error?: string };
@@ -334,19 +334,19 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
   }
   report.formulas = fm;
   if (d.odds && baselineRows.length) {
-    const rep = { filled: 0, missing: 0, stoppedEarly: null as string | null };
+    const rep = { filled: 0, missing: 0, stoppedEarly: null as string | null, missingMatches: [] as string[] };
     const budget = await ApiBudget.create(d.repo, d.odds, d.now, d.dailyLimit, 0);
     const loc = new FixtureLocator(d.repo, d.odds, matcher, d.season, budget);
     for (const row of baselineRows) {
-      if (rep.stoppedEarly) { rep.missing++; continue; }
+      if (rep.stoppedEarly) { rep.missing++; rep.missingMatches.push(String(row.match_title ?? row.match_id)); continue; }
       try {
         const fx = await loc.locate(row as unknown as BaselineRow);
         const books = fx ? await loc.oddsFor(row as unknown as BaselineRow, fx.provider_fixture_id) : null;
         const o = books ? pickOpeningOdds(books) : null;
-        if (o) { Object.assign(row, openingColumns(o, d.now.toISOString())); rep.filled++; } else rep.missing++;
+        if (o) { Object.assign(row, openingColumns(o, d.now.toISOString())); rep.filled++; } else { rep.missing++; rep.missingMatches.push(String(row.match_title ?? row.match_id)); }
       } catch (e) {
-        if (e instanceof OutOfBudget || (e instanceof ProviderError && (e.kind === "plan" || e.kind === "auth" || e.kind === "rate"))) { rep.stoppedEarly = (e as Error).message; rep.missing++; }
-        else { rep.missing++; try { await d.repo.recordError("E-13", String(row.match_id), "G1", { message: String(e) }); } catch { /* bo qua */ } }
+        if (e instanceof OutOfBudget || (e instanceof ProviderError && (e.kind === "plan" || e.kind === "auth" || e.kind === "rate"))) { rep.stoppedEarly = (e as Error).message; rep.missing++; rep.missingMatches.push(String(row.match_title ?? row.match_id)); }
+        else { rep.missing++; rep.missingMatches.push(String(row.match_title ?? row.match_id)); try { await d.repo.recordError("E-13", String(row.match_id), "G1", { message: String(e) }); } catch { /* bo qua */ } }
       }
     }
     report.openingOdds = rep;
