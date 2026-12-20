@@ -76,7 +76,7 @@ test("GD3: chua co doi hinh thi E-02, khong co du doan cuoc, thu lai o lan sau",
   assert.equal(repo.lockins.get(ID1)!.execution_status, "T1H_LINEUP_VERIFIED");
 });
 
-test("GD3: 3 tran manh cung khung gio => 1 ve xiên Tang 3 (3 chan), khoa ngay, gan vao tung tran", async () => {
+test("GD3: 3 tran manh cung khung gio => 1 ve xiên Tang 3 (uu tien nhieu chan nhat: 3 chan), khoa ngay, gan vao tung tran", async () => {
   const repo = new MemoryRepo(CLUBS); seed(repo, 3, [3.2, 0.4]);
   const strong = [book1x2("A", "1.33", "5.50", "10.00"), book1x2("B", "1.34", "5.40", "9.50")];
   const { odds } = mk({ fixtures: FX, books: { 7001: strong, 7002: strong, 7003: strong } });
@@ -84,8 +84,8 @@ test("GD3: 3 tran manh cung khung gio => 1 ve xiên Tang 3 (3 chan), khoa ngay, 
   assert.equal(r.written, 3, JSON.stringify(r));
   assert.equal(r.ticketsCreated, 1, JSON.stringify([...repo.lockins.values()].map((l) => (l.lockin_payload as { parlay_leg: unknown }).parlay_leg)));
   const t = [...repo.tickets.values()][0];
-  assert.equal(t.tier, 3); assert.equal(t.status, "LOCKED"); assert.equal(t.legs, 3); assert.equal(t.stake_coin, 15);
-  assert.ok(Number(t.gross_odds) >= 1.9 && Number(t.gross_odds) <= 3.2);
+  assert.equal(t.tier, 3); assert.equal(t.status, "LOCKED"); assert.equal(t.legs, 3); assert.equal(t.stake_coin, 15);   // du chan thi ghep 3 chan, khong ha xuong 2 chan
+  assert.ok(Number(t.gross_odds) >= 1.7);   // san Tang 3 = 1.7, khong con tran tren
   assert.equal(repo.legsRows.length, 3);
   assert.ok(String(t.ticket_id).startsWith("20261206_T3_"));
   assert.ok((repo.lockins.get(ID1)!.tier3_parlay_code_odds_stakes as { ticket_id: string }).ticket_id === t.ticket_id);
