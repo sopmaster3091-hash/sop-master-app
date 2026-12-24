@@ -12,21 +12,29 @@
     { code: "vi", name: "Tiếng Việt", short: "VI", locale: "vi-VN" },
   ];
 
-  var TIMEZONES = ["auto", "Europe/London", "Europe/Lisbon", "Europe/Paris", "Europe/Berlin", "Europe/Madrid", "Europe/Rome",
-    "Europe/Istanbul", "Europe/Moscow", "UTC", "Asia/Dubai", "Asia/Ho_Chi_Minh", "America/New_York", "America/Sao_Paulo"];
+  var TIMEZONES = ["auto", "Asia/Ho_Chi_Minh", "Europe/London", "Europe/Paris", "Europe/Madrid", "Europe/Berlin", "Europe/Rome"];
+  // Ten hien thi mui gio theo ngon ngu (en, fr, es, de, it, vi)
+  var TZ_NAMES = {
+    "Asia/Ho_Chi_Minh": L("Ho Chi Minh City", "Hô Chi Minh-Ville", "Ciudad Ho Chi Minh", "Ho-Chi-Minh-Stadt", "Ho Chi Minh", "TP.HCM"),
+    "Europe/London": L("London", "Londres", "Londres", "London", "Londra", "Anh"),
+    "Europe/Paris": L("Paris", "Paris", "París", "Paris", "Parigi", "Pháp"),
+    "Europe/Madrid": L("Madrid", "Madrid", "Madrid", "Madrid", "Madrid", "Tây Ban Nha"),
+    "Europe/Berlin": L("Berlin", "Berlin", "Berlín", "Berlin", "Berlino", "Đức"),
+    "Europe/Rome": L("Rome", "Rome", "Roma", "Rom", "Roma", "Ý"),
+  };
 
   // Thu tu ngon ngu moi khoa: en, fr, es, de, it, vi
   function L(en, fr, es, de, it, vi) { return { en: en, fr: fr, es: es, de: de, it: it, vi: vi }; }
   var T = {
-    season: L("2026–2027 Season", "Saison 2026–2027", "Temporada 2026–2027", "Saison 2026–2027", "Stagione 2026–2027", "2026-2027 Season"),
+    season: L("2026–2027 Season", "Saison 2026–2027", "Temporada 2026–2027", "Saison 2026–2027", "Stagione 2026–2027", "Mùa giải 2026–2027"),
     stage: L("S", "É", "F", "S", "F", "GĐ"),
     tab1: L("Today", "Aujourd'hui", "Hoy", "Heute", "Oggi", "Kèo Hôm Nay"),
-    tab2: L("Tracking", "Suivi", "Seguimiento", "Verlauf", "Monitoraggio", "Tracking"),
-    tab3: L("Lock-in", "Verrouillage", "Cierre", "Festlegung", "Blocco", "Lockin"),
-    tab4: L("Audit", "Audit", "Auditoría", "Prüfung", "Verifica", "Audit"),
+    tab2: L("Tracking", "Suivi", "Seguimiento", "Verlauf", "Monitoraggio", "Theo dõi kèo"),
+    tab3: L("Lock-in", "Verrouillage", "Cierre", "Festlegung", "Blocco", "Chốt kèo"),
+    tab4: L("Audit", "Audit", "Auditoría", "Prüfung", "Verifica", "Kiểm toán"),
     title1: L("Today's odds", "Cotes du jour", "Cuotas de hoy", "Quoten heute", "Quote di oggi", "Kèo Hôm Nay"),
-    title2: L("Market tracking", "Suivi du marché", "Seguimiento del mercado", "Marktverlauf", "Monitoraggio del mercato", "Tracking"),
-    title3: L("Line-up lock-in", "Verrouillage des compositions", "Cierre de alineaciones", "Aufstellungen festlegen", "Blocco delle formazioni", "Lockin"),
+    title2: L("Market tracking", "Suivi du marché", "Seguimiento del mercado", "Marktverlauf", "Monitoraggio del mercato", "Theo dõi kèo"),
+    title3: L("Line-up lock-in", "Verrouillage des compositions", "Cierre de alineaciones", "Aufstellungen festlegen", "Blocco delle formazioni", "Chốt kèo"),
     title4: L("Post-match audit", "Audit après match", "Auditoría posterior al partido", "Prüfung nach dem Spiel", "Verifica post-partita", "Kiểm toán sau trận"),
     soon: L("This stage arrives in a later step.", "Cette étape arrive dans une prochaine étape.", "Esta fase llegará en un paso posterior.", "Diese Stufe folgt in einem späteren Schritt.", "Questa fase arriverà in un passaggio successivo.", "Giai đoạn này sẽ có ở bước sau."),
     col1: L("Full time · 1X2", "Temps réglementaire · 1X2", "Tiempo completo · 1X2", "Spielende · 1X2", "Tempo pieno · 1X2", "Toàn Trận - 1X2"),
@@ -39,7 +47,7 @@
     btnH2H: L("H2H", "H2H", "H2H", "H2H", "H2H", "Xem H2H"),
     btnXg: L("xG Base", "xG Base", "xG Base", "xG Base", "xG Base", "xG Base"),
     btnPoisson: L("Poisson", "Poisson", "Poisson", "Poisson", "Poisson", "Poisson"),
-    sub2: L("Current lines, EV, smart money and odds traps.", "Lignes actuelles, EV, smart money et pièges de cotes.", "Líneas actuales, EV, smart money y trampas de cuotas.", "Aktuelle Linien, EV, Smart Money und Quoten-Fallen.", "Linee attuali, EV, smart money e trappole quote.", "Kèo hiện tại, EV, Smart Money, bẫy odds"),
+    
     colSide: L("Side bets", "Paris annexes", "Apuestas extra", "Zusatzwetten", "Scommesse extra", "Kèo phụ"),
     colSideNote: L("(Corners · Cards)", "(Corners · Cartons)", "(Córners · Tarjetas)", "(Ecken · Karten)", "(Corner · Cartellini)", "(Góc · Thẻ)"),
     btnCorner: L("Corners", "Corners", "Córners", "Ecken", "Corner", "Phạt góc"),
@@ -109,13 +117,14 @@
     poissonTitle: L("Poisson model", "Modèle de Poisson", "Modelo de Poisson", "Poisson-Modell", "Modello di Poisson", "Mô hình Poisson"),
     topScores: L("Most likely scores", "Scores les plus probables", "Marcadores más probables", "Wahrscheinlichste Ergebnisse", "Risultati più probabili", "Tỷ số có khả năng nhất"),
     result: L("Result", "Résultat", "Resultado", "Ergebnis", "Risultato", "Kết quả"),
+    attr: L("Fixtures and results: Football data provided by the Football-Data.org API; API-Football.", "Calendrier et résultats : données fournies par Football-Data.org API et API-Football.", "Calendario y resultados: datos de Football-Data.org API y API-Football.", "Spielplan und Ergebnisse: Daten von Football-Data.org API und API-Football.", "Calendario e risultati: dati forniti da Football-Data.org API e API-Football.", "Lịch thi đấu và kết quả: dữ liệu bóng đá do Football-Data.org API và API-Football cung cấp."),
     disclaimer: L(
       "Predictions are for information only. No bets are accepted and there are no bookmaker links. Missing data is shown as missing, never filled in.",
       "Les prédictions sont données à titre informatif. Aucun pari n'est accepté et il n'y a aucun lien vers un bookmaker. Les données manquantes sont signalées comme telles, jamais complétées.",
       "Las predicciones son solo informativas. No se aceptan apuestas ni hay enlaces a casas de apuestas. Los datos que faltan se muestran como faltantes, nunca se rellenan.",
       "Vorhersagen dienen nur der Information. Es werden keine Wetten angenommen und es gibt keine Links zu Buchmachern. Fehlende Daten werden als fehlend angezeigt, nie ergänzt.",
       "Le previsioni sono solo informative. Non si accettano scommesse e non ci sono link a bookmaker. I dati mancanti sono indicati come mancanti, mai compilati.",
-      "Dự đoán chỉ để tham khảo. Không nhận cược và không liên kết nhà cái. Số liệu thiếu được ghi rõ là thiếu, không điền thay."),
+      "Dự đoán chỉ để tham khảo, không phải lời khuyên cá cược, không liên kết nhà cái. Chỉ thuần phân tích thống kê."),
   };
   var ATTRIBUTION = "Fixtures and results: Football data provided by the Football-Data.org API; API-Football.";
 
@@ -169,8 +178,13 @@
       return n ? n.value.replace("GMT", "UTC").replace(/^UTC[+-]0$/, "UTC") : "";
     } catch (e) { return ""; }
   }
+  function tzName(tz, lang) {
+    var key = tz === "Asia/Saigon" ? "Asia/Ho_Chi_Minh" : tz;   // trinh duyet cu van bao ten "Saigon"
+    var e = TZ_NAMES[key];
+    return e ? e[lang] || e.en : key.replace(/_/g, " ");
+  }
   function tzOptionLabel(tz, lang, now) {
-    var name = tz === "auto" ? t(lang, "tzAuto") + " (" + detectTz() + ")" : tz.replace(/_/g, " ");
+    var name = tz === "auto" ? t(lang, "tzAuto") + " (" + tzName(detectTz(), lang) + ")" : tzName(tz, lang);
     return name + " · " + tzOffsetLabel(tz, now);
   }
 

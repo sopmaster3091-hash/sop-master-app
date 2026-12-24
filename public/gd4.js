@@ -8,7 +8,7 @@
   function L(en, fr, es, de, it, vi) { return { en: en, fr: fr, es: es, de: de, it: it, vi: vi }; }
 
   var STR = {
-    sub4: L("Results after full time: final score, real xG and simulated profit or loss per tier.", "Résultats après le match : score final, xG réel et gain ou perte simulé par niveau.", "Resultados tras el partido: marcador final, xG real y ganancia o pérdida simulada por nivel.", "Ergebnisse nach Spielende: Endstand, echtes xG und simulierter Gewinn oder Verlust je Stufe.", "Risultati a fine partita: punteggio finale, xG reale e guadagno o perdita simulati per livello.", "Kết quả sau trận: tỷ số cuối, xG thực tế và lãi lỗ mô phỏng theo từng tầng"),
+    simNote4: L("Simulated Coins are only for statistics and AI machine learning. Not real betting.", "Les Coins simulés servent uniquement aux statistiques et à l'apprentissage de l'IA. Aucun pari réel.", "Los Coins simulados son solo para estadísticas y aprendizaje de la IA. No son apuestas reales.", "Simulations-Coins dienen nur der Statistik und dem KI-Lernen. Keine echten Wetten.", "I Coin simulati servono solo a statistiche e apprendimento dell'IA. Non sono scommesse reali.", "Coin mô phỏng chỉ dùng để thống kê & học máy AI. Không phải cược thật."),
     auNone: L("NO RESULT YET", "PAS DE RÉSULTAT", "SIN RESULTADO", "NOCH KEIN ERGEBNIS", "NESSUN RISULTATO", "CHƯA CÓ KẾT QUẢ"),
     auDoing: L("AUDITING", "AUDIT EN COURS", "AUDITANDO", "PRÜFUNG LÄUFT", "VERIFICA IN CORSO", "ĐANG KIỂM TOÁN"),
     auDone: L("AUDITED", "AUDITÉ", "AUDITADO", "GEPRÜFT", "VERIFICATO", "ĐÃ KIỂM TOÁN"),

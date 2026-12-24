@@ -7,8 +7,8 @@
   function L(en, fr, es, de, it, vi) { return { en: en, fr: fr, es: es, de: de, it: it, vi: vi }; }
 
   var STR = {
-    sub3: L("Final picks close to kick-off: official line-ups and the 4-tier simulated Coin plan.", "Choix finaux proches du coup d'envoi : compositions officielles et plan de Coins simulés en 4 niveaux.", "Selecciones finales cerca del inicio: alineaciones oficiales y plan de Coins simulados en 4 niveles.", "Endgültige Tipps kurz vor Anpfiff: offizielle Aufstellungen und 4-Stufen-Plan mit Simulations-Coins.", "Scelte finali vicino al calcio d'inizio: formazioni ufficiali e piano di Coin simulati su 4 livelli.", "Chốt kèo sát giờ đá: đội hình chính thức và phân bổ 4 tầng Coin mô phỏng"),
-    simNote: L("Simulated Coin, predictions only. No real betting.", "Coins simulés, prédictions uniquement. Aucun pari réel.", "Coins simulados, solo predicciones. Sin apuestas reales.", "Simulations-Coins, nur Prognosen. Keine echten Wetten.", "Coin simulati, solo previsioni. Nessuna scommessa reale.", "Coin mô phỏng, chỉ là dự đoán. Không nhận cược thật."),
+    
+    simNote: L("Simulated Coins are only for predictions and algorithm testing. Not real betting.", "Les Coins simulés servent uniquement aux prédictions et au test de l'algorithme. Aucun pari réel.", "Los Coins simulados son solo para predicciones y pruebas del algoritmo. No son apuestas reales.", "Simulations-Coins dienen nur Prognosen und Algorithmustests. Keine echten Wetten.", "I Coin simulati servono solo a previsioni e test dell'algoritmo. Non sono scommesse reali.", "Coin mô phỏng chỉ phục vụ dự đoán & thử nghiệm thuật toán. Không phải cược thật."),
     stLocked: L("LOCKED", "VERROUILLÉ", "CERRADO", "FESTGELEGT", "BLOCCATO", "ĐÃ CHỐT"),
     stLineup: L("LINE-UP OK", "COMPO OK", "ALINEACIÓN OK", "AUFSTELLUNG OK", "FORMAZIONE OK", "CÓ ĐỘI HÌNH"),
     stMissed: L("LOCK MISSED", "VERROUILLAGE RATÉ", "CIERRE PERDIDO", "SPERRE VERPASST", "BLOCCO PERSO", "LỠ CHỐT"),
@@ -23,12 +23,12 @@
     tierWord: L("Tier", "Niveau", "Nivel", "Stufe", "Livello", "Tầng"),
     tierMain: L("Main", "Principal", "Principal", "Haupt", "Principale", "Chính"), tierBackup: L("Backup", "Secours", "Respaldo", "Backup", "Riserva", "Dự phòng"),
     tierParlay: L("Parlay", "Combiné", "Combinada", "Kombi", "Multipla", "Xiên"), tierLong: L("Longshot", "Outsider", "Arriesgada", "Außenseiter", "Rischiosa", "Xiên dài"),
-    noPick: L("No pick above the threshold.", "Aucun choix au-dessus du seuil.", "Ninguna selección sobre el umbral.", "Kein Tipp über der Schwelle.", "Nessuna scelta sopra la soglia.", "Không có kèo đủ ngưỡng."),
+    noPick: L("Does not meet the requirements.", "Ne remplit pas les conditions.", "No cumple los requisitos.", "Erfüllt die Anforderungen nicht.", "Non soddisfa i requisiti.", "Không đủ yêu cầu."),
     brakeNote: L("This match was stopped by the safety brake, so there is no pick.", "Ce match a été stoppé par le frein de sécurité : aucun choix.", "Este partido fue frenado por seguridad: no hay selección.", "Dieses Spiel wurde durch die Sicherheitsbremse gestoppt: kein Tipp.", "Questa partita è stata fermata dal freno di sicurezza: nessuna scelta.", "Trận này bị phanh an toàn nên không có kèo."),
     pickLabel: L("Pick", "Choix", "Selección", "Tipp", "Scelta", "Kèo"), oddsLabel: L("Odds", "Cote", "Cuota", "Quote", "Quota", "Giá"),
     stakeLabel: L("Stake", "Mise", "Apuesta", "Einsatz", "Puntata", "Số Coin"), coin: L("Coin", "Coin", "Coin", "Coin", "Coin", "Coin"),
     probShort: L("Probability", "Probabilité", "Probabilidad", "Wahrscheinlichkeit", "Probabilità", "Xác suất"), edgeShort: L("Edge", "Edge", "Edge", "Edge", "Edge", "Edge"),
-    btnTop3: L("Top 3", "Top 3", "Top 3", "Top 3", "Top 3", "Top 3"), top3Title: L("Top 3 model picks", "Top 3 du modèle", "Top 3 del modelo", "Top 3 des Modells", "Top 3 del modello", "Top 3 dự đoán của mô hình"),
+    btnTop3: L("Top 3", "Top 3", "Top 3", "Top 3", "Top 3", "3 dự đoán"), top3Title: L("Top 3 model picks", "Top 3 du modèle", "Top 3 del modelo", "Top 3 des Modells", "Top 3 del modello", "3 dự đoán hàng đầu của mô hình"),
     parlayTitle: L("Parlay board", "Tableau des combinés", "Tablero de combinadas", "Kombi-Tafel", "Tabella multiple", "Bảng xiên"),
     parlayNone: L("No parlay ticket yet.", "Aucun combiné pour l'instant.", "Aún no hay combinadas.", "Noch kein Kombi-Schein.", "Nessuna multipla per ora.", "Chưa có phiếu xiên."),
     legs: L("legs", "sélections", "selecciones", "Tipps", "selezioni", "chân"), deadline: L("Locks by", "Fermeture avant", "Cierra antes de", "Sperre bis", "Chiude entro", "Hạn chốt"),

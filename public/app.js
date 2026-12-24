@@ -44,10 +44,10 @@
     $("season").textContent = t("season");
     var stageTab = state.tab;
     $("title").textContent = t("stage") + stageTab + " - " + t("title" + stageTab);
-    $("subtitle").textContent = stageTab === 1 ? "" : stageTab === 2 ? t("sub2") : stageTab === 3 ? t("sub3") : t("sub4");
-    $("evnote").textContent = stageTab === 2 ? t("evNote") : stageTab >= 3 ? t("simNote") : "";
+    $("subtitle").textContent = "";
+    $("evnote").textContent = stageTab === 3 ? t("simNote") : stageTab === 4 ? t("simNote4") : "";
     $("disclaimer").textContent = t("disclaimer");
-    $("attr").textContent = S.ATTRIBUTION;
+    $("attr").textContent = t("attr");
     var icons = ["flag", "activity", "lock", "audit"];
     $("nav").innerHTML = [1, 2, 3, 4].map(function (n) {
       return '<button type="button" data-tab="' + n + '"' + (n === state.tab ? ' aria-current="page"' : "") + ">" +
