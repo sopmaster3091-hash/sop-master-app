@@ -7,7 +7,7 @@ import type { ExtraSnapshotRow, MuPair } from "../../extra/tracking.ts";
 import { extraLockinInfo } from "../../extra/lockin.ts";
 import { buildCornerStats } from "../../extra/history.ts";
 import type { CornerRow } from "../../extra/history.ts";
-import { expectedCorners } from "../../extra/cornersCards.ts";
+import { expectedCorners, tiltCornersByGoals } from "../../extra/cornersCards.ts";
 import { candidateCode } from "../../engine/market.ts";
 import type { ExtraLine } from "../../extra/extraOdds.ts";
 import type { BaselineRow, Repo } from "../repo.ts";
@@ -177,7 +177,10 @@ export async function loadExtraInputs(db: SideDb, b: BaselineRow, cl: { home: st
   if (lines.length === 0) return null;
   const st = buildCornerStats(db.cornerHistory ? await db.cornerHistory([cl.home, cl.away]) : [], new Date(b.kickoff_time_gmt7));
   const h = st.of(cl.home), a = st.of(cl.away);
-  const corners = h && a ? expectedCorners({ homeFor: h.for, homeAgainst: h.against, awayFor: a.for, awayAgainst: a.against }, 1, 1) : null;
+  const base = h && a ? expectedCorners({ homeFor: h.for, homeAgainst: h.against, awayFor: a.for, awayAgainst: a.against }, 1, 1) : null;
+  // Nghieng theo xG nen GD1 (lambda): tran chu nha ap dao thi goc nha > goc khach, khop voi chap goc cua nha cai. Thieu xG nen -> giu nguyen.
+  const lh = Number(b.xg_home_baseline), la = Number(b.xg_away_baseline);
+  const corners = base ? tiltCornersByGoals(base, { home: lh, away: la }) : null;
   return { lines, corners };
 }
 

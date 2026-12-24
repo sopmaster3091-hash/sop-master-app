@@ -1,15 +1,17 @@
-// CT10: dau vao CCRI tu CSV football-data.co.uk (trung binh the cua trong tai, trung binh pham loi cua tung doi).
+// CT10: dau vao CCRI tu CSV football-data.co.uk (the cua trong tai, pham loi cua tung doi), TINH THEO TIME-DECAY nhu CT1 (engine/xg.ts xgWeighted): 10 tran gan nhat,
+// 5 tran moi nhat moi tran w = 0.10, 5 tran cu hon moi tran w = 0.06, thieu tran thi chuan hoa lai. Khong con la trung binh cong.
 // Ten trong tai cua TRAN SAP DA phai lay tu nguon khac (refereeOf); chua co thi tra null, khong dien thay.
 import { FD_CSV_CODE, fdCsvUrl, parseFdCsv, sameReferee } from "../providers/footballDataCsv.ts";
 import type { FdMatch } from "../providers/footballDataCsv.ts";
 import type { LeagueCode } from "../providers/types.ts";
 import type { CardInputs } from "./baseline.ts";
+import { xgWeighted, XG_MAX_GAMES } from "../../engine/xg.ts";
 
 export interface RefereeAvg { yellow: number; red: number; games: number }
 export interface CardStats {
-  /** TB tong the vang / the do moi tran cua trong tai (ca hai doi). null neu chua du tran. */
+  /** Tong the vang / the do moi tran cua trong tai (ca hai doi), time-decay 10 tran gan nhat cua trong tai. null neu chua du tran. */
   referee(name: string): RefereeAvg | null;
-  /** TB pham loi cua CLB trong cac tran gan nhat (san nha lay HF, san khach lay AF). null neu chua du tran. */
+  /** Pham loi cua CLB, time-decay 10 tran gan nhat (san nha lay HF, san khach lay AF). `avg` la gia tri da decay. null neu chua du tran. */
   fouls(clubId: string): { avg: number; games: number } | null;
   /** So tran da biet cua trong tai / CLB (de ghi ly do khi thieu mau). Tuy chon. */
   refereeGames?(name: string): number;
@@ -19,7 +21,7 @@ export interface CardStatsOpts { minRefGames?: number; teamGames?: number; minTe
 
 /** rows: cac tran da da (moi ngay, co the gop 2 mua). resolve: ten doi trong CSV -> ma CLB. Chi dung tran truoc asOf. */
 export function buildCardStats(rows: FdMatch[], resolve: (teamName: string) => string | null, asOf: Date, o: CardStatsOpts = {}): CardStats {
-  const { minRefGames = 3, teamGames = 10, minTeamGames = 5 } = o;   // trong tai: toi thieu 3 tran; doi: 5 tran tro len
+  const { minRefGames = 3, teamGames = XG_MAX_GAMES, minTeamGames = 5 } = o;   // trong tai: toi thieu 3 tran; doi: 5 tran tro len
   const cutoff = asOf.toISOString().slice(0, 10);
   const past = rows.filter((r) => r.date < cutoff);
   const refRows = past.filter((r) => r.referee && [r.hy, r.ay, r.hr, r.ar].every((x) => x !== null));
@@ -30,15 +32,15 @@ export function buildCardStats(rows: FdMatch[], resolve: (teamName: string) => s
   }
   return {
     referee(name) {
-      const m = refRows.filter((r) => sameReferee(r.referee!, name));
+      const m = refRows.filter((r) => sameReferee(r.referee!, name)).sort((x, y) => y.date.localeCompare(x.date)).slice(0, XG_MAX_GAMES);   // moi nhat truoc
       if (m.length < minRefGames) return null;
-      return { yellow: m.reduce((s, r) => s + r.hy! + r.ay!, 0) / m.length, red: m.reduce((s, r) => s + r.hr! + r.ar!, 0) / m.length, games: m.length };
+      return { yellow: xgWeighted(m.map((r) => r.hy! + r.ay!)), red: xgWeighted(m.map((r) => r.hr! + r.ar!)), games: m.length };
     },
     refereeGames(name) { return refRows.filter((r) => sameReferee(r.referee!, name)).length; },
     foulGames(clubId) { return (byClub.get(clubId) ?? []).length; },
     fouls(clubId) {
       const a = (byClub.get(clubId) ?? []).sort((x, y) => y.date.localeCompare(x.date)).slice(0, teamGames);
-      return a.length < minTeamGames ? null : { avg: a.reduce((s, x) => s + x.f, 0) / a.length, games: a.length };
+      return a.length < minTeamGames ? null : { avg: xgWeighted(a.map((x) => x.f)), games: a.length };
     },
   };
 }
