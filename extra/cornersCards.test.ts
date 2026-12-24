@@ -61,3 +61,25 @@ test("tuong thich assignTiers: ma keo, san odds Tang 1 (1.85) va Tang 2 (1.75) a
   const low = assignTiers(extraCandidates("CARD", { mu: { home: 4, away: 4 }, ou: { line: 4.5, over: 1.3, under: 3.4 } }) as never, ctx);
   assert.equal(low.tier1, null); assert.equal(low.tier2, null, "gia 1.30 < 1.75 bi loai");
 });
+
+test("tiltCornersByGoals: tran chu nha ap dao -> goc nha > goc khach, TONG goc khong doi; thieu lambda -> giu nguyen", async () => {
+  const { tiltCornersByGoals } = await import("./cornersCards.ts");
+  const mu = { home: 5.4, away: 5.25 };
+  const t = tiltCornersByGoals(mu, { home: 2.1, away: 0.73 });
+  assert.ok(t.home - t.away > 1.5 && t.home - t.away < 2.5, `chenh ${t.home - t.away}`);
+  assert.ok(Math.abs(t.home + t.away - 10.65) < 1e-9);
+  assert.deepEqual(tiltCornersByGoals(mu, { home: 1.3, away: 1.3 }), { home: 5.4 * 10.65 / 10.65, away: 5.25 });   // hai doi ngang nhau -> khong nghieng
+  assert.deepEqual(tiltCornersByGoals(mu, { home: NaN, away: 1 }), mu);
+  assert.deepEqual(tiltCornersByGoals(mu, { home: 0, away: 1 }), mu);
+});
+
+test("hoi quy Rayo-Malaga: sau khi nghieng, chap goc khach +2.5 @1.85 KHONG con Edge ao >= 3%", async () => {
+  const { tiltCornersByGoals } = await import("./cornersCards.ts");
+  const { candidatesFromLines } = await import("./tracking.ts");
+  const lines = [{ kind: "CORNER", market: "AH", line: -2.5, a: 1.95, b: 1.85, bookmaker: "kqbd.mobi" }] as never;
+  const before = candidatesFromLines({ corners: { home: 5.4, away: 5.25 } }, lines);
+  const after = candidatesFromLines({ corners: tiltCornersByGoals({ home: 5.4, away: 5.25 }, { home: 2.1, away: 0.73 }) }, lines);
+  const awayBefore = before.find((c) => c.selection === "AWAY"), awayAfter = after.find((c) => c.selection === "AWAY");
+  assert.ok(awayBefore && awayBefore.edge > 0.06, `truoc khi sua edge ao ${awayBefore?.edge}`);
+  assert.ok(!awayAfter || awayAfter.edge < 0.03, `edge sau nghieng ${awayAfter?.edge}`);
+});

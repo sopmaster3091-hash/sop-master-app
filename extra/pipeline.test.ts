@@ -36,7 +36,7 @@ test("doc gia: HK -> thap phan, dong 1/4, chap nha cho + = nha chap (engine am),
 });
 
 // ---------------------------------------------------------------- GD1
-test("GD1: lich su goc tu CSV football-data (HC/AC), trung binh 10 tran gan nhat, duoi 5 tran thi null", () => {
+test("GD1: lich su goc tu CSV football-data (HC/AC), time-decay 10 tran gan nhat, duoi 5 tran thi null", () => {
   const csv = "Div,Date,HomeTeam,AwayTeam,Referee,HF,AF,HC,AC,HY,AY,HR,AR\nE0,15/08/2026,Arsenal,Everton,M Oliver,10,12,6,3,2,3,0,0\nE0,22/08/2026,Everton,Arsenal,M Oliver,11,9,x,4,1,1,0,0\n";
   const ms = parseFdCornerCsv(csv);
   assert.equal(ms.length, 2); assert.equal(ms[1].hc, null);
@@ -47,7 +47,8 @@ test("GD1: lich su goc tu CSV football-data (HC/AC), trung binh 10 tran gan nhat
   assert.deepEqual(cornerRowsFromMatch(ms[1], id), [], "thieu goc thi khong ghi, khong dien 0");
   const rows: CornerRow[] = [6, 5, 7, 4, 8].map((f, i) => ({ team: "x", match_date: `2026-09-0${i + 1}`, opponent: "y", corners_for: f, corners_against: [3, 2, 4, 3, 3][i] }));
   const st = buildCornerStats(rows, new Date("2026-12-19"));
-  assert.deepEqual(st.of("x"), { for: 6, against: 3, games: 5 });
+  const sx = st.of("x")!;   // 5 tran deu trong so 0.10 -> bang trung binh cong (sai so lam tron so thuc)
+  assert.ok(Math.abs(sx.for - 6) < 1e-9 && Math.abs(sx.against - 3) < 1e-9 && sx.games === 5);
   assert.equal(buildCornerStats(rows.slice(0, 4), new Date("2026-12-19")).of("x"), null);
   assert.equal(buildCornerStats(rows, new Date("2026-09-03")).of("x"), null, "chi dung tran truoc asOf");
 });
@@ -151,4 +152,26 @@ test("The chi Tai/Xiu: bang Oddspedia nhieu dong; chi dong gan dong chinh duoc x
   const ladder = parseExtraOddsText("the tx 3.5 1.45 2.55\nthe tx 4 1.82 1.86\nthe tx 4.5 2.20 1.65\nthe tx 6 6.0 1.10").lines;
   const lad = evaluateExtraTracking({ mu, cur: ladder });
   assert.deepEqual([...new Set(lad.candidates.map((c) => c.line))].sort((a, b) => a - b), [3.5, 4, 4.5]);
+});
+
+test("buildCornerStats: time-decay (5 tran moi nhat w=0.10, 5 tran cu w=0.06), khong phai trung binh cong", () => {
+  const mk = (i: number, f: number, a: number) => ({ team: "x", match_date: `2026-11-${String(30 - i).padStart(2, "0")}`, opponent: "y", corners_for: f, corners_against: a });
+  const rows = [...[0, 1, 2, 3, 4].map((i) => mk(i, 8, 2)), ...[5, 6, 7, 8, 9].map((i) => mk(i, 4, 6))];   // 5 tran moi: 8 thuong/2 bi; 5 tran cu: 4/6
+  const r = buildCornerStats(rows, new Date("2026-12-10")).of("x")!;
+  assert.ok(Math.abs(r.for - 6.5) < 1e-9, `for ${r.for}`);       // (5*.10*8 + 5*.06*4)/0.8 = 6.5 (trung binh cong se ra 6.0)
+  assert.ok(Math.abs(r.against - 3.5) < 1e-9, `against ${r.against}`);
+  assert.equal(r.games, 10);
+  assert.equal(buildCornerStats(rows.slice(0, 4), new Date("2026-12-10")).of("x"), null);   // < 5 tran -> null (khong doan)
+});
+
+test("buildCardStats: the trong tai va pham loi doi theo time-decay (5 tran moi w=0.10, 5 tran cu w=0.06), khong phai trung binh cong", () => {
+  const fd = (i: number, hy: number, ay: number, hf: number, af: number) => ({ date: `2026-11-${String(30 - i).padStart(2, "0")}`, home: "A", away: "B", referee: "M Oliver", hf, af, hy, ay, hr: 0, ar: 0 }) as never;
+  // 5 tran moi nhat: 4 vang (2+2), A pham 14; 5 tran cu: 2 vang (1+1), A pham 8 (B 10)
+  const rows = [...[0, 1, 2, 3, 4].map((i) => fd(i, 2, 2, 14, 10)), ...[5, 6, 7, 8, 9].map((i) => fd(i, 1, 1, 8, 10))];
+  const st = buildCardStats(rows, (n) => n.toLowerCase(), new Date("2026-12-10"));
+  const ref = st.referee("M Oliver")!;
+  assert.ok(Math.abs(ref.yellow - (5 * 0.1 * 4 + 5 * 0.06 * 2) / 0.8) < 1e-9, `the vang ${ref.yellow}`);   // 3.25 (trung binh cong ra 3.0)
+  assert.ok(Math.abs(st.fouls("a")!.avg - (5 * 0.1 * 14 + 5 * 0.06 * 8) / 0.8) < 1e-9);                      // 11.75 (trung binh cong ra 11.0)
+  assert.equal(st.fouls("a")!.games, 10);
+  assert.equal(buildCardStats(rows.slice(0, 2), (n) => n.toLowerCase(), new Date("2026-12-10")).referee("M Oliver"), null);   // < 3 tran
 });

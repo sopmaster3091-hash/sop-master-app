@@ -4,6 +4,7 @@ import { parseCsv, parseFdDate } from "../src/providers/footballDataCsv.ts";
 import type { FdMatch } from "../src/providers/footballDataCsv.ts";
 import type { CardStats } from "../src/pipeline/cardRisk.ts";
 import { expectedCardSplit, expectedCorners } from "./cornersCards.ts";
+import { xgWeighted, XG_MAX_GAMES } from "../engine/xg.ts";
 
 export interface FdCornerMatch { date: string; home: string; away: string; hc: number | null; ac: number | null }
 const intOrNull = (s: string | undefined): number | null => (s !== undefined && /^\d+$/.test(s.trim()) ? Number(s) : null);
@@ -35,17 +36,18 @@ export function cornerRowsFromMatch(m: FdCornerMatch, resolve: (name: string) =>
 }
 
 export interface CornerStats { of(team: string): { for: number; against: number; games: number } | null }
-/** Trung binh goc thuong / bi thuong trong `games` tran gan nhat truoc asOf; duoi minGames thi null. */
+/** Goc thuong / bi thuong theo time-decay giong CT1 (engine/xg.ts xgWeighted): 10 tran gan nhat, 5 tran moi nhat moi tran w = 0.10, 5 tran cu hon moi tran w = 0.06,
+ *  thieu tran thi chuan hoa lai; duoi minGames thi null. KHONG con la trung binh cong (tran moi nhat nang hon tran cu). */
 export function buildCornerStats(rows: CornerRow[], asOf: Date, o: { games?: number; minGames?: number } = {}): CornerStats {
-  const { games = 10, minGames = 5 } = o;
+  const { games = XG_MAX_GAMES, minGames = 5 } = o;
   const cutoff = asOf.toISOString().slice(0, 10);
   const by = new Map<string, CornerRow[]>();
   for (const r of rows) if (r.match_date < cutoff) { const a = by.get(r.team) ?? []; a.push(r); by.set(r.team, a); }
   return {
     of(team) {
-      const a = (by.get(team) ?? []).sort((x, y) => y.match_date.localeCompare(x.match_date)).slice(0, games);
+      const a = (by.get(team) ?? []).sort((x, y) => y.match_date.localeCompare(x.match_date)).slice(0, games);   // moi nhat truoc
       if (a.length < minGames) return null;
-      return { for: a.reduce((s, x) => s + x.corners_for, 0) / a.length, against: a.reduce((s, x) => s + x.corners_against, 0) / a.length, games: a.length };
+      return { for: xgWeighted(a.map((x) => x.corners_for)), against: xgWeighted(a.map((x) => x.corners_against)), games: a.length };
     },
   };
 }

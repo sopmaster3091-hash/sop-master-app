@@ -51,6 +51,19 @@ export function expectedCorners(s: CornerStats, homeFactor = 1, awayFactor = 1):
   return { home: ((s.homeFor + s.awayAgainst) / 2) * homeFactor, away: ((s.awayFor + s.homeAgainst) / 2) * awayFactor };
 }
 
+/** Nghieng goc theo ky vong ban thang. LOI CU: expectedCorners chi lay trung binh lich su, khong biet doi nao manh hon, nen tran chu nha ap dao (vd lambda 2.10 vs 0.73)
+ *  van ra goc nha ~ goc khach, trong khi nha cai chap chu nha 2.5 goc -> Edge "ao" +7.6% o cua khach +2.5. Sua: nhan he so (2*ty_le_lambda)^gamma cho moi doi roi
+ *  chuan hoa lai de TONG goc khong doi (Tai/Xiu goc giu nguyen). gamma = 0 -> khong nghieng. gamma CHUA hieu chuan: chinh sau khi co du lieu goc that (backtest). */
+export const CORNER_TILT_GAMMA = 0.35;
+export function tiltCornersByGoals(mu: { home: number; away: number }, lambda: { home: number; away: number }, gamma = CORNER_TILT_GAMMA): { home: number; away: number } {
+  const { home: lh, away: la } = lambda;
+  if (!(lh > 0) || !(la > 0) || !Number.isFinite(lh) || !Number.isFinite(la) || !(gamma > 0)) return mu;   // thieu lambda -> khong doan, giu nguyen
+  const share = lh / (lh + la);
+  const h = mu.home * Math.pow(2 * share, gamma), a = mu.away * Math.pow(2 * (1 - share), gamma);
+  const k = (mu.home + mu.away) / (h + a);
+  return { home: h * k, away: a * k };
+}
+
 export interface CardInputs { yellowRefAvg: number; redRefAvg: number; totalFouls: number; leagueAvgTotalFouls: number; tension?: number; homeShare?: number }
 /** The ky vong: tai dung expectedCards (engine/ccri.ts, he so pham loi 0.85-1.15). homeShare = ty le the cua nha (mac dinh 0.5, chia deu). Dem the theo quy uoc cua nha cai (vang = 1, do = 1 hoac 2 tuy nha cai: chinh chu chot). */
 export function expectedCardSplit(c: CardInputs): { home: number; away: number; total: number } {
