@@ -38,3 +38,12 @@ test("co gia goc nhung thieu ky vong: bao thieu, khong sinh ung vien", () => {
   assert.deepEqual(r.payload!.top, []); assert.deepEqual(r.payload!.missing, ["co gia goc nhung thieu ky vong GD1"]);
   assert.ok(r.labels.some((l) => /chua co gia goc de xem xet/.test(l)));
 });
+
+test("loadExtraInputs: nghieng goc theo xG nen (chu nha manh hon -> goc nha > goc khach); thieu xG nen -> khong nghieng", async () => {
+  const rows = [...hist("a", 5.4, 5.25), ...hist("b", 5.25, 5.4)];
+  const strong = await loadExtraInputs(db(LINES as never, rows), { ...b, xg_home_baseline: "2.1", xg_away_baseline: "0.73" }, { home: "a", away: "b" });
+  const plain = await loadExtraInputs(db(LINES as never, rows), b, { home: "a", away: "b" });
+  assert.ok(strong!.corners!.home - strong!.corners!.away > 1.5);
+  assert.ok(Math.abs(plain!.corners!.home - plain!.corners!.away) < 0.5);
+  assert.ok(Math.abs(strong!.corners!.home + strong!.corners!.away - (plain!.corners!.home + plain!.corners!.away)) < 1e-9);
+});

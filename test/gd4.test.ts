@@ -65,7 +65,7 @@ test("tong ket trong ngay: so tran da kiem toan, lai/lo rong, so tran co lai", (
 });
 
 test("GD4 du 6 ngon ngu; ty so la chuoi tuy y van an toan (khong chen HTML)", () => {
-  for (const k of ["sub4", "auNone", "auDoing", "auDone", "auBtnResult", "auBtnPnl", "auPnlTitle", "auXgWait", "auSumNet"]) for (const l of ["en", "fr", "es", "de", "it", "vi"]) assert.ok(S.T[k]?.[l], `${k}.${l}`);
+  for (const k of ["simNote4", "auNone", "auDoing", "auDone", "auBtnResult", "auBtnPnl", "auPnlTitle", "auXgWait", "auSumNet"]) for (const l of ["en", "fr", "es", "de", "it", "vi"]) assert.ok(S.T[k]?.[l], `${k}.${l}`);
   assert.ok(A.auditCardHtml(done, { lang: "en", tz: "UTC", pinned: false }).includes("AUDITED"));
   assert.ok(!A.auditCardHtml({ ...done, ft_score_actual: "<script>x</script>" }, { ...CTX, pinned: false }).includes("<script>"));
   assert.equal(A.scoreText("3-0"), "3 - 0");

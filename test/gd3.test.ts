@@ -31,7 +31,7 @@ test("the tran GD3: chi co trang thai va nut bam, KHONG hien du doan hay chi so 
   const h = G.lockCardHtml(locked, { ...CTX, pinned: false });
   assert.ok(h.includes("ĐÃ CHỐT") && h.includes("Chốt lúc 23:15") && h.includes("data-pin="));
   for (const k of ["lineup", "top3", "t1", "t2"]) assert.ok(h.includes(`data-modal="${k}"`), k);
-  assert.ok(h.includes("Tầng 1") && h.includes("Tầng 2") && h.includes("Top 3") && h.includes("Đội hình"));
+  assert.ok(h.includes("Tầng 1") && h.includes("Tầng 2") && h.includes("3 dự đoán") && h.includes("Đội hình"));
   // du doan phai an sau nut bam
   assert.ok(!/1\.96|45 Coin|35 Coin|Under|Chấp|57\.0/.test(h), "kem, gia, Coin khong duoc hien tren the");
   assert.ok(!HIDDEN.test(h));
@@ -48,7 +48,7 @@ test("cua so Tang 1/Tang 2/Top 3: hien keo, gia, Coin, xac suat, edge, rui ro; t
   assert.ok(t2.includes("Tầng 2 · Dự phòng") && t2.includes("Tài/Xỉu · Under 3.00") && t2.includes("35 Coin"));
   const top = G.modalHtml("top3", { ...locked, top3_predictions_summary: JSON.stringify(locked.top3_predictions_summary) }, CTX);
   assert.ok(top.includes("Chấp · Đội khách +0.50") && top.includes("57.0%"));
-  assert.ok(G.modalHtml("t1", base, CTX).includes("Không có kèo đủ ngưỡng"));
+  assert.ok(G.modalHtml("t1", base, CTX).includes("Không đủ yêu cầu"));
   assert.ok(G.modalHtml("t1", { ...locked, execution_status: "CIRCUIT_BREAKER_CANCELLED" }, CTX).includes("phanh"));
   assert.ok(G.modalHtml("top3", base, CTX).includes("Chưa có dữ liệu"));
   for (const h of [t1, t2, top]) { assert.ok(!HIDDEN.test(h)); clean(h); }
@@ -95,7 +95,7 @@ test("bang xien: hai nut Tang 3/4 co so phieu; noi dung chi hien trong cua so", 
 });
 
 test("GD3 co du 6 ngon ngu cho moi khoa moi them", () => {
-  for (const k of ["sub3", "stLocked", "btnLineup", "lineupTitle", "tierWord", "noPick", "btnTop3", "parlayTitle", "parlayNone", "brakeNote"]) for (const l of ["en", "fr", "es", "de", "it", "vi"]) assert.ok(S.T[k]?.[l], `${k}.${l}`);
+  for (const k of ["simNote", "stLocked", "btnLineup", "lineupTitle", "tierWord", "noPick", "btnTop3", "parlayTitle", "parlayNone", "brakeNote"]) for (const l of ["en", "fr", "es", "de", "it", "vi"]) assert.ok(S.T[k]?.[l], `${k}.${l}`);
   assert.ok(G.lockCardHtml(locked, { lang: "en", tz: "UTC", pinned: false }).includes("LOCKED"));
 });
 

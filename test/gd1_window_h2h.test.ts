@@ -43,7 +43,7 @@ test("giao dien khong con nut ngay / dong mo ta GMT+7", () => {
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf-8");
   assert.ok(!/id="(prev|next|todaybtn|daynav)"/.test(html));
   for (const lang of ["en", "fr", "es", "de", "it", "vi"]) assert.equal(S.t(lang, "sub1"), "sub1");   // khoa sub1 da bo (t tra lai ten khoa)
-  for (const k of ["sub2", "sub3"]) for (const lang of ["en", "vi"]) assert.ok(!S.t(lang, k).includes("GMT+7"));
+  for (const k of ["simNote"]) for (const lang of ["en", "vi"]) assert.ok(!S.t(lang, k).includes("GMT+7"));
 });
 
 test("alias: Stade Rennais FC 1901 ghep duoc Rennes", () => {
