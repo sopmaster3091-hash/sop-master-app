@@ -1,0 +1,34 @@
+name: Kiem tra oddschecker
+# Chay thu bo lay keo the oddschecker cho MOT tran bang trinh duyet that; tai artifact "oddschecker-debug" (anh chup + HTML + log) neu can sua.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL tran oddschecker (dang .../<nha>-v-<khach>/winner)"
+        default: "https://www.oddschecker.com/football/english/premier-league/aston-villa-v-leeds/winner"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  kiem-tra:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Cai trinh duyet
+        run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - name: Lay keo the
+        run: node --experimental-strip-types --no-warnings scripts/debug-oddschecker-cards.ts "${{ inputs.url }}" 2>&1 | tee debug-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: oddschecker-debug
+          path: |
+            debug-log.txt
+            debug/oddschecker-*
+          if-no-files-found: ignore
