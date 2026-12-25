@@ -30,6 +30,9 @@
     auBannerPrev: L("Showing the audit of the previous day ({d})", "Audit de la veille affiché ({d})", "Mostrando la auditoría del día anterior ({d})", "Prüfung des Vortags wird angezeigt ({d})", "Verifica del giorno precedente ({d})", "Đang hiển thị kiểm toán ngày hôm trước ({d})"),
     auBannerNext: L("Switches to {d} when today's earliest match has a result.", "Passe au {d} dès que le premier match du jour a un résultat.", "Cambia al {d} cuando el primer partido de hoy tenga resultado.", "Wechselt auf den {d}, sobald das früheste Spiel von heute ein Ergebnis hat.", "Passa al {d} quando la prima partita di oggi ha un risultato.", "Tự chuyển sang {d} khi trận sớm nhất hôm nay có kết quả."),
     auBannerToday: L("Showing today's audit ({d})", "Audit du jour affiché ({d})", "Mostrando la auditoría de hoy ({d})", "Prüfung von heute wird angezeigt ({d})", "Verifica di oggi ({d})", "Đang hiển thị kiểm toán hôm nay ({d})"),
+    auCorners: L("Corners", "Corners", "Córners", "Ecken", "Calci d'angolo", "Phạt góc"),
+    auCards: L("Card points", "Points de cartons", "Puntos de tarjetas", "Kartenpunkte", "Punti cartellini", "Thẻ phạt"),
+    auCardNote: L("Yellow = 1, red = 2, second yellow (red) = 3. Only players who took the pitch.", "Jaune = 1, rouge = 2, second jaune (rouge) = 3. Seulement les joueurs entrés sur le terrain.", "Amarilla = 1, roja = 2, segunda amarilla (roja) = 3. Solo jugadores que pisaron el campo.", "Gelb = 1, Rot = 2, Gelb-Rot = 3. Nur Spieler, die auf dem Platz standen.", "Giallo = 1, rosso = 2, doppio giallo (rosso) = 3. Solo giocatori scesi in campo.", "Vàng = 1, đỏ = 2, vàng thứ hai thành đỏ = 3. Chỉ tính cầu thủ đã vào sân."),
     auSumNet: L("Net result", "Résultat net", "Resultado neto", "Netto-Ergebnis", "Risultato netto", "Lãi / lỗ ròng"),
   };
   Object.keys(STR).forEach(function (k) { S.T[k] = STR[k]; });
@@ -81,12 +84,74 @@
       '<div class="gbtns">' + btn("a_res", id, "clipboard", t(lang, "auBtnResult"), "") + btn("a_pnl", id, "coins", t(lang, "auBtnPnl"), "green pred") + "</div></div></li>";
   }
 
+
+  // ---- Phat goc va the phat (nguon: GD4a, cot corners_actual / cards_actual / g4a_players) ----
+  var CARD_ICON = {
+    y: '<svg class="cardico ck-y" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" fill="#facc15"/></svg>',
+    r: '<svg class="cardico ck-r" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" fill="#e11d48"/></svg>',
+    yr: '<svg class="cardico ck-yr" viewBox="0 0 24 24" aria-hidden="true"><rect x="10" y="1.5" width="11" height="16" rx="2.5" transform="rotate(12 15.5 9.5)" fill="#facc15"/><rect x="2.5" y="5" width="11" height="16" rx="2.5" transform="rotate(-10 8 13)" fill="#e11d48"/></svg>',
+  };
+  function norm(x) { return String(x === null || x === undefined ? "" : x).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); }
+  function surname(x) { var p = norm(x).split(" ").filter(Boolean); return p.length ? p[p.length - 1] : ""; }
+  function sideOf(team, m) {
+    var t = norm(team), h = norm(m.home_team), a = norm(m.away_team);
+    var eq = function (x) { return !!x && !!t && (x === t || x.indexOf(t) >= 0 || t.indexOf(x) >= 0); };
+    var ih = eq(h), ia = eq(a);
+    return ih && !ia ? "home" : ia && !ih ? "away" : null;
+  }
+  function cardKind(detail) {
+    var d = String(detail || "").toLowerCase();
+    if (/second.?yellow|yellow.?red|2nd.?yellow|two.?yellow/.test(d)) return "yr";
+    if (/red/.test(d)) return "r";
+    if (/yellow/.test(d)) return "y";
+    return null;
+  }
+  /** The phat theo cau thu: vang 1, do 2, vang thu hai thanh do 3 (tinh luon the vang dau). Chi tinh cau thu da vao san:
+   *  bo su kien khong co ten cau thu (huan luyen vien, ban huan luyen) va, khi co danh sach ra san, cau thu khong co ten trong do. null = chua co du lieu the. */
+  function cardsOf(m) {
+    if (!Array.isArray(m.cards_actual)) return null;
+    var played = Array.isArray(m.g4a_players) ? m.g4a_players : [], useRoster = played.length >= 11;
+    var roster = { home: {}, away: {}, any: {} };
+    played.forEach(function (p) { var sn = surname(p && p.player), sd = sideOf(p && p.team, m); if (!sn) return; roster.any[sn] = 1; if (sd) roster[sd][sn] = 1; });
+    var evs = m.cards_actual.filter(function (e) { return e && !isBlank(e.player) && cardKind(e.card); })
+      .sort(function (a, b) { return (Number(a.minute) || 0) - (Number(b.minute) || 0); });
+    var order = [], by = {};
+    evs.forEach(function (e) {
+      var sd = sideOf(e.team, m), sn = surname(e.player);
+      if (useRoster && !(sd ? roster[sd][sn] : roster.any[sn])) return;
+      var key = (sd || norm(e.team)) + "|" + norm(e.player), k = cardKind(e.card);
+      if (!by[key]) { by[key] = { side: sd, team: e.team, player: e.player, minute: Number(e.minute) || 0, y: 0, r: 0, yr: 0 }; order.push(key); }
+      var g = by[key]; g[k]++; g.minute = Number(e.minute) || g.minute;
+    });
+    var items = order.map(function (key) {
+      var g = by[key], kind, pts;
+      if (g.yr > 0 || g.y >= 2) { kind = "yr"; pts = 3; }
+      else if (g.r > 0) { kind = "r"; pts = 2 + (g.y > 0 ? 1 : 0); }
+      else { kind = "y"; pts = 1; }
+      return { side: g.side, team: g.team, player: g.player, minute: g.minute, kind: kind, points: pts };
+    });
+    var tot = { home: 0, away: 0 };
+    items.forEach(function (i) { if (i.side) tot[i.side] += i.points; });
+    return { items: items, home: tot.home, away: tot.away };
+  }
+  function cardsListHtml(c, lang) {
+    if (!c || !c.items.length) return "";
+    return '<div class="cardlist">' + c.items.map(function (i) {
+      return '<div class="cl ' + (i.side || "") + '">' + CARD_ICON[i.kind] + '<span class="cm">' + esc(String(i.minute)) + "'</span><b>" + esc(i.player) + '</b><span class="ct">' + esc(i.team || "") + "</span></div>";
+    }).join("") + '<p class="muted small">' + esc(t(lang, "auCardNote")) + "</p></div>";
+  }
+  function cornersOf(m) {
+    var c = m.corners_actual;
+    return c && !isBlank(c.home) && !isBlank(c.away) && !isNaN(Number(c.home)) && !isNaN(Number(c.away)) ? Number(c.home) + " – " + Number(c.away) : "—";
+  }
+
   function row(label, value, tn) { return "<dt>" + esc(label) + "</dt><dd" + (tn ? ' class="tone-' + tn + '"' : "") + ">" + esc(value) + "</dd>"; }
   function modalHtml(kind, m, ctx) {
     var lang = ctx.lang, sub = '<div class="muted">' + esc((m.home_team || "") + " – " + (m.away_team || "")) + "</div>";
     if (kind === "a_res") {
-      var hx = coinNum(m.xg_home_actual), ax = coinNum(m.xg_away_actual), st = statusView(m, lang), sc = scoreText(m.ft_score_actual);
-      var body = "<dl>" + row(t(lang, "auFinal"), sc || "—") + row(t(lang, "auXg"), hx === null || ax === null ? "—" : hx.toFixed(2) + " – " + ax.toFixed(2)) + row(t(lang, "auStatus"), st.text, st.tone === "muted" ? "" : st.tone) + "</dl>";
+      var hx = coinNum(m.xg_home_actual), ax = coinNum(m.xg_away_actual), st = statusView(m, lang), sc = scoreText(m.ft_score_actual), cd = cardsOf(m);
+      var body = "<dl>" + row(t(lang, "auFinal"), sc || "—") + row(t(lang, "auXg"), hx === null || ax === null ? "—" : hx.toFixed(2) + " – " + ax.toFixed(2)) + row(t(lang, "auStatus"), st.text, st.tone === "muted" ? "" : st.tone) +
+        row(t(lang, "auCorners"), cornersOf(m)) + row(t(lang, "auCards"), cd ? cd.home + " – " + cd.away : "—") + "</dl>" + cardsListHtml(cd, lang);
       if ((hx === null || ax === null) && !isBlank(m.ft_score_actual)) body += '<p class="muted">' + esc(t(lang, "auXgWait")) + "</p>";
       return "<h2>" + esc(t(lang, "auResultTitle")) + "</h2>" + sub + body;
     }
@@ -103,7 +168,7 @@
     return "";
   }
 
-  var api = { bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText,
+  var api = { bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText, cardsOf: cardsOf,
     KINDS: ["a_res", "a_pnl"], GATED: ["a_pnl"] };
   if (typeof module === "object" && module.exports) module.exports = api; else root.SopGd4 = api;
 })(typeof self !== "undefined" ? self : this);

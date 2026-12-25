@@ -32,7 +32,10 @@ const SIDE_COLUMNS = [
   "card_ou_line", "card_odds_over", "card_odds_under",
   "form_home", "form_away", "form_home_gf", "form_home_ga", "form_away_gf", "form_away_ga", "odds_movement",
 ];
-const COLUMNS = [...BASE_COLUMNS, ...SIDE_COLUMNS].join(",");
+// Phat goc / the phat that sau tran (migration 20261220000200): thieu thi API tu bo nhom cot nay, khong loi.
+const G4A_COLUMNS = ["corners_actual", "cards_actual", "g4a_players"];
+const COLUMNS = [...BASE_COLUMNS, ...SIDE_COLUMNS, ...G4A_COLUMNS].join(",");
+const COLUMNS_NO_G4A = [...BASE_COLUMNS, ...SIDE_COLUMNS].join(",");
 const COLUMNS_BASE_ONLY = BASE_COLUMNS.join(",");
 
 export const COLUMNS_FOR_TEST = COLUMNS;
@@ -45,10 +48,10 @@ export function buildParlaysUrl(supabaseUrl: string, date: string): string {
   return `${supabaseUrl.replace(/\/$/, "")}/rest/v1/v_public_parlays?${q.toString()}`;
 }
 
-export function buildMatchesUrl(supabaseUrl: string, date: string, withSide = true): string {
+export function buildMatchesUrl(supabaseUrl: string, date: string, withSide = true, withG4a = withSide): string {
   if (!isYyyymmdd(date)) throw new Error("date phai la YYYYMMDD");
   const q = new URLSearchParams({
-    select: withSide ? COLUMNS : COLUMNS_BASE_ONLY,
+    select: withSide ? (withG4a ? COLUMNS : COLUMNS_NO_G4A) : COLUMNS_BASE_ONLY,
     match_id: `like.${date}_*`,
     order: "kickoff_time_gmt7.asc",
     limit: "200",
@@ -73,7 +76,8 @@ export async function handleApi(req: Request, env: Env, fetchImpl: typeof fetch 
     if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY)
       return new Response(JSON.stringify({ error: "chua cau hinh SUPABASE_URL / SUPABASE_ANON_KEY" }), { status: 500, headers: JSON_HEADERS });
     let r = await fetchImpl(buildMatchesUrl(env.SUPABASE_URL, date), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
-    // 400 = view chua co cot keo phu (chua chay migration): doc lai nhom cot cu de trang van chay.
+    // 400 = view chua co cot moi (chua chay migration): bo dan tung nhom cot (goc/the that, roi keo phu) de trang van chay.
+    if (r.status === 400) r = await fetchImpl(buildMatchesUrl(env.SUPABASE_URL, date, true, false), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
     if (r.status === 400) r = await fetchImpl(buildMatchesUrl(env.SUPABASE_URL, date, false), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
     if (!r.ok) return new Response(JSON.stringify({ error: "supabase tra loi loi", status: r.status }), { status: 502, headers: JSON_HEADERS });
     const rows = await r.json();

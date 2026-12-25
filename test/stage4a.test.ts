@@ -65,3 +65,23 @@ test("BXH theo luat tung giai: cung diem, La Liga xet doi dau, Premier League xe
   // Chua da du hai luot doi dau thi La Liga xet hieu so truoc.
   assert.deepEqual(order("LALIGA", level.filter((_, i) => i !== 1).concat(m("a", "e", 0, 0), m("b", "e", 0, 0))), ["b", "a"]);
 });
+
+test("4a: lan dau nguon chua co phut thi dau (chi 1 the do) => sau 60 phut lay lai, du 9 the, khong mat du lieu cu; du phut thi dung", async () => {
+  const repo = new MemoryRepo(CLUBS);
+  repo.baselines.set(id, base);
+  repo.audits.set(id, { match_id: id, audit_verified: true });
+  repo.clock = now;
+  const red = { minute: 54, type: "card", detail: "red card", teamName: "Everton", playerName: "C. Oulai" };
+  const yellows = [19, 34, 37, 41, 45, 59, 79].map((m, i) => ({ minute: m, type: "card", detail: "yellow card", teamName: i % 2 ? "Arsenal" : "Everton", playerName: "P" + i }));
+  let detail: Record<string, unknown> = { events: [red], players: [] };
+  const source = { fixturesOnDate: async () => [{ providerFixtureId: "9", homeName: "Arsenal", awayName: "Everton" } as never], fixtureDetails: async () => [detail as never] };
+  await runStats4a({ repo, source, now, season: "2026" });
+  const g = () => (repo.audits.get(id)!.audit_payload as { g4a: { cards: unknown[]; attempts: number; minutes: unknown[] } }).g4a;
+  assert.equal(g().cards.length, 1); assert.equal(g().attempts, 1);
+  assert.equal((await runStats4a({ repo, source, now: new Date(now.getTime() + 15 * 60000), season: "2026" })).filled, 0, "chua du 60 phut thi chua hoi lai");
+  const t1 = new Date(now.getTime() + 61 * 60000); repo.clock = t1;
+  detail = { events: [red, ...yellows], players: [{ name: "P1", teamName: "Arsenal", minutes: 90, started: true }] };
+  assert.equal((await runStats4a({ repo, source, now: t1, season: "2026" })).filled, 1);
+  assert.equal(g().cards.length, 8); assert.equal(g().attempts, 2);
+  assert.equal((await runStats4a({ repo, source, now: new Date(t1.getTime() + 120 * 60000), season: "2026" })).filled, 0, "da co phut thi dau => day du, khong lay lai nua");
+});

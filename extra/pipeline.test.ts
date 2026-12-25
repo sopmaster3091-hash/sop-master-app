@@ -42,8 +42,8 @@ test("GD1: lich su goc tu CSV football-data (HC/AC), time-decay 10 tran gan nhat
   assert.equal(ms.length, 2); assert.equal(ms[1].hc, null);
   const id = (n: string) => n.toLowerCase();
   assert.deepEqual(cornerRowsFromMatch(ms[0], id), [
-    { team: "arsenal", match_date: "2026-08-15", opponent: "everton", corners_for: 6, corners_against: 3 },
-    { team: "everton", match_date: "2026-08-15", opponent: "arsenal", corners_for: 3, corners_against: 6 }]);
+    { team: "arsenal", match_date: "2026-08-15", opponent: "everton", corners_for: 6, corners_against: 3, is_home: true, goals_for: null, goals_against: null },
+    { team: "everton", match_date: "2026-08-15", opponent: "arsenal", corners_for: 3, corners_against: 6, is_home: false, goals_for: null, goals_against: null }]);
   assert.deepEqual(cornerRowsFromMatch(ms[1], id), [], "thieu goc thi khong ghi, khong dien 0");
   const rows: CornerRow[] = [6, 5, 7, 4, 8].map((f, i) => ({ team: "x", match_date: `2026-09-0${i + 1}`, opponent: "y", corners_for: f, corners_against: [3, 2, 4, 3, 3][i] }));
   const st = buildCornerStats(rows, new Date("2026-12-19"));

@@ -6,7 +6,7 @@ import type { CardStats } from "../src/pipeline/cardRisk.ts";
 import { expectedCardSplit, expectedCorners } from "./cornersCards.ts";
 import { xgWeighted, XG_MAX_GAMES } from "../engine/xg.ts";
 
-export interface FdCornerMatch { date: string; home: string; away: string; hc: number | null; ac: number | null }
+export interface FdCornerMatch { date: string; home: string; away: string; hc: number | null; ac: number | null; fthg?: number | null; ftag?: number | null }
 const intOrNull = (s: string | undefined): number | null => (s !== undefined && /^\d+$/.test(s.trim()) ? Number(s) : null);
 
 export function parseFdCornerCsv(text: string): FdCornerMatch[] {
@@ -14,24 +14,25 @@ export function parseFdCornerCsv(text: string): FdCornerMatch[] {
   if (rows.length < 2) return [];
   const h = rows[0].map((x) => x.trim()), ix = (n: string) => h.indexOf(n);
   const [iD, iH, iA, iHC, iAC] = [ix("Date"), ix("HomeTeam"), ix("AwayTeam"), ix("HC"), ix("AC")];
+  const iHG = ix("FTHG"), iAG = ix("FTAG");
   if (iD < 0 || iH < 0 || iA < 0 || iHC < 0 || iAC < 0) return [];
   const out: FdCornerMatch[] = [];
   for (const r of rows.slice(1)) {
     const date = parseFdDate(r[iD] ?? "");
     if (!date || !r[iH]?.trim() || !r[iA]?.trim()) continue;
-    out.push({ date, home: r[iH].trim(), away: r[iA].trim(), hc: intOrNull(r[iHC]), ac: intOrNull(r[iAC]) });
+    out.push({ date, home: r[iH].trim(), away: r[iA].trim(), hc: intOrNull(r[iHC]), ac: intOrNull(r[iAC]), fthg: intOrNull(r[iHG]), ftag: intOrNull(r[iAG]) });
   }
   return out;
 }
 
 /** Dong bang team_corner_history (xem extra/sql). Moi tran 2 dong. */
-export interface CornerRow { team: string; match_date: string; opponent: string; corners_for: number; corners_against: number }
+export interface CornerRow { team: string; match_date: string; opponent: string; corners_for: number; corners_against: number; is_home?: boolean; goals_for?: number | null; goals_against?: number | null }
 export function cornerRowsFromMatch(m: FdCornerMatch, resolve: (name: string) => string | null): CornerRow[] {
   const h = resolve(m.home), a = resolve(m.away);
   if (!h || !a || h === a || m.hc === null || m.ac === null || m.hc > 40 || m.ac > 40) return [];
   return [
-    { team: h, match_date: m.date, opponent: a, corners_for: m.hc, corners_against: m.ac },
-    { team: a, match_date: m.date, opponent: h, corners_for: m.ac, corners_against: m.hc },
+    { team: h, match_date: m.date, opponent: a, corners_for: m.hc, corners_against: m.ac, is_home: true, goals_for: m.fthg ?? null, goals_against: m.ftag ?? null },
+    { team: a, match_date: m.date, opponent: h, corners_for: m.ac, corners_against: m.hc, is_home: false, goals_for: m.ftag ?? null, goals_against: m.fthg ?? null },
   ];
 }
 

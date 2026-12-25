@@ -20,9 +20,17 @@ test("view chua co cot keo phu (HTTP 400): API doc lai nhom cot cu, khong loi", 
   const r = await handleApi(new Request("https://h/api/matches?date=20261219"), ENV, f);
   assert.equal(r.status, 200);
   assert.equal(urls.length, 2);
-  assert.ok(urls[0].includes("odds_movement") && !urls[1].includes("odds_movement"));
+  assert.ok(urls[0].includes("cards_actual") && urls[1].includes("odds_movement") && !urls[1].includes("cards_actual"), "bo cot the/goc that truoc, giu keo phu");
   assert.equal((await r.json() as { count: number }).count, 1);
   assert.ok(!buildMatchesUrl("https://x.supabase.co", "20261219", false).includes("form_home"));
+});
+
+test("chua chay ca hai migration (400 hai lan): bo dan den nhom cot cu", async () => {
+  const urls: string[] = [];
+  const f = (async (u: string) => { urls.push(String(u)); return urls.length <= 2 ? new Response("{}", { status: 400 }) : new Response(JSON.stringify([{ match_id: "a" }]), { status: 200 }); }) as unknown as typeof fetch;
+  const r = await handleApi(new Request("https://h/api/matches?date=20261219"), ENV, f);
+  assert.equal(r.status, 200); assert.equal(urls.length, 3);
+  assert.ok(!urls[2].includes("odds_movement") && !urls[2].includes("cards_actual"));
 });
 
 test("chu moi co du 6 ngon ngu", async () => {

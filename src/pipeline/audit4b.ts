@@ -8,7 +8,7 @@
 import { ClubMatcher } from "../clubMatch.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { FixtureDetail, FixtureProvider, OddsProvider } from "../providers/types.ts";
-import type { BaselineRow, Repo } from "../repo.ts";
+import type { BaselineRow, Repo, AuditRow } from "../repo.ts";
 import { dateUtc, LFI_E07, rule_checkCalibrationRedline } from "../../engine/index.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
@@ -55,6 +55,39 @@ export function blewLead(events: NonNullable<FixtureDetail["events"]>, home: str
   return led && !won;
 }
 
+/** E-17: hai tran CO CUOC lien nhau theo gio bong lan (cung gio thi theo match_id) deu L-02. Tran thang/hoa keo cat chuoi.
+ *  Chi xet cap co it nhat mot tran vua kiem toan o luot nay (`fresh`); sau khi mo khoa chi dem tran kiem toan lan dau sau moc mo. */
+export function findL02Pair(rows: { match_id: string; kickoff: number; root: string | null; fresh: boolean }[]): [string, string] | null {
+  const a = [...rows].sort((x, y) => x.kickoff - y.kickoff || x.match_id.localeCompare(y.match_id));
+  for (let i = a.length - 1; i > 0; i--) {
+    const p = a[i - 1], c = a[i];
+    if ((p.fresh || c.fresh) && rule_checkCalibrationRedline([p.root ?? "", c.root ?? ""])) return [p.match_id, c.match_id];
+  }
+  return null;
+}
+
+async function checkRedline(d: AuditDeps, fresh: Set<string>): Promise<void> {
+  if (fresh.size === 0) return;
+  const e17 = await d.repo.getFlag(E17_LOCK);
+  const clearedAt = e17 && !e17.active && e17.cleared_at ? new Date(e17.cleared_at).getTime() : null;
+  const hasStake = (a: AuditRow) => { const t = (a.audit_payload as { total_stake?: number } | null)?.total_stake; return t === undefined ? a.net_pnl_coin !== null : Number(t) > 0; };
+  const audits = (await d.repo.recentSettledAudits(100)).filter(hasStake).filter((a) => {
+    const first = (a.audit_payload as { first_audit_at?: string } | null)?.first_audit_at ?? a.audit_timestamp;
+    return clearedAt === null || (!!first && new Date(first).getTime() > clearedAt);
+  });
+  const since = new Date(d.now.getTime() - 60 * 86400000).toISOString().replace("Z", "+00:00");
+  const ko = new Map((await d.repo.baselinesSince(since, d.now.toISOString().replace("Z", "+00:00"))).map((b) => [b.match_id, new Date(b.kickoff_time_gmt7).getTime()]));
+  const pair = findL02Pair(audits.map((a) => ({ match_id: a.match_id, root: a.root_cause_category, fresh: fresh.has(a.match_id),
+    kickoff: ko.get(a.match_id) ?? Date.parse(`${a.match_id.slice(0, 4)}-${a.match_id.slice(4, 6)}-${a.match_id.slice(6, 8)}T00:00:00Z`) })));
+  if (!pair) return;
+  const red = rule_checkCalibrationRedline(["L-02", "L-02"])!;
+  try { await d.repo.recordError("E-17", pair[1], "G4B", { pair }); } catch { /* bo qua */ }
+  // Dung that: GD3 doc co nay va ngung phat tin hieu cho den khi chay tay "mo-khoa-e17".
+  if (!e17?.active) await d.repo.setFlag(E17_LOCK, true, { reason: red.label, details: { match_id: pair[1], pair } }, d.now);
+  const [row] = await d.repo.auditsFor([pair[1]]);   // ghi lai ca dong: upsert thieu cot bat buoc se bi tu choi
+  if (row) await d.repo.upsertAudits([{ ...row, model_calibration_action: "[VACH DO HIEU CHINH] dung he thong, chay backtest" }]);
+}
+
 export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
   const rep: AuditReport = { pending: 0, finalized: 0, incomplete: 0, ticketsSettled: 0, skipped: [], stoppedEarly: null };
   const iso = (m: number) => new Date(d.now.getTime() + m * 60000).toISOString().replace("Z", "+00:00");
@@ -80,7 +113,7 @@ export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
     const locks = new Map((await d.repo.lockinsFor(pending.map((b) => b.match_id))).map((l) => [l.match_id, l]));
     const recent = await d.repo.recentSettledAudits(100);
 
-    const e17 = await d.repo.getFlag(E17_LOCK);   // chuoi L-02 chi dem tu sau lan mo khoa gan nhat
+    const fresh = new Set<string>();
     for (const b of pending) {
       const det = details.get(fxOf.get(b.match_id) ?? "");
       if (!det) continue;
@@ -91,13 +124,14 @@ export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
       }
       if (det.status !== "FT" || det.goalsHome === null || det.goalsAway === null) { rep.skipped.push({ match: String(b.match_title), reason: "tran chua ket thuc theo nguon" }); continue; }
       try { await recordResult(d.repo, b, det.goalsHome, det.goalsAway); } catch { /* H2H khong chan kiem toan */ }
-      try { await finalize(b, det, audits.get(b.match_id), locks.get(b.match_id), recent, rep, d, e17); }
+      try { await finalize(b, det, audits.get(b.match_id), locks.get(b.match_id), recent, rep, d, fresh); }
       catch (e) {
         if (e instanceof ProviderError) throw e;
         rep.skipped.push({ match: String(b.match_title), reason: String(e) });
         try { await d.repo.recordError("E-13", b.match_id, "G4B", { message: String(e) }); } catch { /* bo qua */ }
       }
     }
+    await checkRedline(d, fresh);
     rep.ticketsSettled = await settleTickets(d, baselines);
   } catch (e) {
     if (e instanceof OutOfBudget || e instanceof ProviderError) rep.stoppedEarly = (e as Error).message; else throw e;
@@ -107,7 +141,7 @@ export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
 }
 
 async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string, unknown> | undefined, lock: Awaited<ReturnType<Repo["lockinsFor"]>>[number] | undefined,
-  recent: Awaited<ReturnType<Repo["recentSettledAudits"]>>, rep: AuditReport, d: AuditDeps, e17: Awaited<ReturnType<Repo["getFlag"]>>) {
+  recent: Awaited<ReturnType<Repo["recentSettledAudits"]>>, rep: AuditReport, d: AuditDeps, fresh: Set<string>) {
   const ftH = det.goalsHome!, ftA = det.goalsAway!;
   const lam = lambdasOf(b);
   const xg = det.xg && det.xg.home !== null && det.xg.away !== null ? det.xg : null;
@@ -162,18 +196,11 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
     }
   }
 
-  // ---- E-17 và lợi suất 100 trận ----
+  // ---- Lợi suất 100 trận (vạch đỏ E-17 xét sau vòng lặp, khi mọi trận của lượt này đã ghi xong) ----
   const settledPrev = recent.filter((a) => a.match_id !== b.match_id);
-  // Sau khi nguoi dung mo khoa E-17, cac tran kiem toan truoc moc mo khoa khong con duoc dem vao chuoi L-02.
-  const clearedAt = e17 && !e17.active && e17.cleared_at ? new Date(e17.cleared_at).getTime() : null;
-  const chain = clearedAt === null ? settledPrev : settledPrev.filter((a) => a.audit_timestamp && new Date(a.audit_timestamp).getTime() > clearedAt);
-  const lastTwo = [root ?? undefined, ...chain.map((a) => a.root_cause_category ?? undefined)].filter((x): x is string => !!x).slice(0, 2);
-  const red = root ? rule_checkCalibrationRedline(lastTwo) : null;
-  if (red) {
-    try { await d.repo.recordError("E-17", b.match_id, "G4B", { lastTwo }); } catch { /* bo qua */ }
-    // Dung that: GD3 doc co nay va ngung phat tin hieu cho den khi chay tay "mo-khoa-e17".
-    if (!e17?.active) await d.repo.setFlag(E17_LOCK, true, { reason: red.label, details: { match_id: b.match_id, lastTwo } }, d.now);
-  }
+  const before = prev?.audit_payload as { g4b?: boolean; first_audit_at?: string } | null | undefined;
+  const firstAuditAt = before?.first_audit_at ?? (before?.g4b ? String(prev?.audit_timestamp ?? d.now.toISOString()) : d.now.toISOString());
+  if (hasBets && !before?.g4b) fresh.add(b.match_id);   // tran thu lai xG khong duoc tinh la tran moi
   const stakeOf = (a: { audit_payload: Record<string, unknown> | null }) => { const p = a.audit_payload as { total_stake?: number; parlay_stake?: number } | null; return Number(p?.total_stake ?? 0) + Number(p?.parlay_stake ?? 0); };
   const sumNet = settledPrev.reduce((s, a) => s + Number(a.net_pnl_coin ?? 0), 0) + (hasBets ? net1 : 0) + shares;
   const sumStake = settledPrev.reduce((s, a) => s + stakeOf(a), 0) + single.totalStake + Number((prev?.audit_payload as { parlay_stake?: number } | null)?.parlay_stake ?? 0);
@@ -193,11 +220,11 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
     ...(hasBets || shares !== 0 ? { net_pnl_coin: net1 + shares } : {}),
     ...(hasBets ? { tier1_result_pnl: single.tier1, tier2_result_pnl: single.tier2 } : {}),
     root_cause_category: root, rcii_index: rcii, managerial_adaptation_bonus: bonus,
-    model_calibration_action: red ? "[VACH DO HIEU CHINH] dung he thong, chay backtest" : root ? "Khong" : null,
+    model_calibration_action: root ? "Khong" : null,
     defensive_errors_player_cards_actual: defensive, backtest_100matches_yield: yieldPct,
     roi_match: hasBets && single.totalStake > 0 ? (net1 / single.totalStake) * 100 : null, roi_unit: "pct",   // ROI %
     closing_odds: closing, clv_pct: clv,
-    audit_payload: { ...((prev?.audit_payload as object | null) ?? {}), g4b: true, total_stake: single.totalStake, results: single.results.map((r) => ({ tier: r.tier, result: r.result, pnl: r.pnl, code: `${r.pick.market}_${r.pick.selection}_${r.pick.line}` })),
+    audit_payload: { ...((prev?.audit_payload as object | null) ?? {}), g4b: true, first_audit_at: firstAuditAt, total_stake: single.totalStake, results: single.results.map((r) => ({ tier: r.tier, result: r.result, pnl: r.pnl, code: `${r.pick.market}_${r.pick.selection}_${r.pick.line}` })),
       xg_note: xg ? null : "xG that khong co tu nguon", notes, referee: det.referee, stats: det.stats },
   }]);
   if (hasBets) await d.repo.upsertOutcomes(single.results.map((r) => ({

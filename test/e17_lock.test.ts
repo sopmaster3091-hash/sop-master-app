@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiFootball } from "./legacySource.ts";
-import { runAudit4b } from "../src/pipeline/audit4b.ts";
+import { runAudit4b, findL02Pair } from "../src/pipeline/audit4b.ts";
 import { runLockin } from "../src/pipeline/lockin.ts";
 import { outcomeOf, runBacktest, scoreRows } from "../src/pipeline/backtest.ts";
 import { E17_LOCK } from "../src/repo.ts";
@@ -105,4 +105,19 @@ test("backtest: doc xac suat GD1 + ty so 90 phut tu database, bo qua tran thieu 
   const r = await runBacktest(repo);
   assert.equal(r.n, 1); assert.equal(r.skipped, 1);
   assert.ok(Math.abs(r.brier! - (0.7 ** 2 + 0.2 ** 2 + 0.9 ** 2)) < 1e-12);   // ket qua 0-1: khach thang => (0.7)^2 + (0.2)^2 + (1-0.1)^2
+});
+
+test("E-17: tran thang (hoac hoa keo) xen giua cat chuoi, khong khoa", async () => {
+  const repo = new MemoryRepo(CLUBS); repo.clock = NOW4B; seed4b(repo);
+  repo.audits.set("20261205_EPL_x_y", prevL02("20261205_EPL_x_y", "2026-12-05T20:00:00Z"));
+  repo.audits.set("20261206_EPL_a_b", { match_id: "20261206_EPL_a_b", net_pnl_coin: 20, root_cause_category: null, audit_timestamp: "2026-12-06T01:00:00Z", audit_payload: { total_stake: 35 } });
+  await lose(repo);
+  assert.equal(await repo.getFlag(E17_LOCK), null);
+});
+
+test("E-17: xet theo gio bong lan, chi cap co tran moi", () => {
+  const m = (match_id: string, kickoff: number, root: string | null, fresh = true) => ({ match_id, kickoff, root, fresh });
+  assert.equal(findL02Pair([m("c", 3, "L-02"), m("b", 2, null), m("a", 1, "L-02")]), null);
+  assert.deepEqual(findL02Pair([m("c", 3, null), m("b", 2, "L-02"), m("a", 1, "L-02")]), ["a", "b"]);
+  assert.equal(findL02Pair([m("a", 1, "L-02", false), m("b", 2, "L-02", false)]), null);
 });

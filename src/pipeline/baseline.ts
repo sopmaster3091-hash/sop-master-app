@@ -62,6 +62,8 @@ export interface BaselineDeps {
   extraSchedule?: OddsFeed;
   /** Ma giai (leagueID) BongdaInfo -> C1/C2/C3. Chi hang co ma nam trong bang nay moi duoc lap cho trong cho cac cup; khong khai bao thi BongdaInfo KHONG lap C1/C2/C3. */
   bongdaCupIds?: Record<string, LeagueCode>;
+  /** Keo the (Tai/Xiu tong the ca tran) tu oddschecker: ghi card_ou_line/card_odds_* vao match_side_markets. Khong truyen thi bo qua. Loi/bi chan KHONG lam hong GD1. */
+  cardOdds?: (m: { league: LeagueCode; home: string[]; away: string[] }) => Promise<{ lines: { line: number; a: number; b: number }[]; main: { line: number; a: number; b: number } | null; bookmaker: string | null; url: string | null; why: string[] }>;
 }
 
 export const DOMESTIC_LEAGUES: readonly string[] = ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1"];
@@ -109,6 +111,8 @@ export interface BaselineReport {
   h2h?: H2HReport;
   /** Phong do 5 tran ghi cho giao dien: so tran co du lieu / thieu, loi ghi (neu co). */
   sideForm?: { written: number; missing: number; error?: string };
+  /** Keo the oddschecker ghi cho giao dien: so tran co / thieu keo, ly do thieu (toi da 10), loi ghi. */
+  cardOdds?: { written: number; missing: number; reasons: { match: string; why: string }[]; error?: string };
   /** So tran da ap dung / thieu du lieu cho tung cong thuc ngu canh cua GD1. */
   formulas?: { h2h3d: { applied: number; none: number }; spEdge: { applied: number; none: number }; ccri: { applied: number; flagged: number; none: number } };
 }
@@ -366,6 +370,23 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     }
     try { await d.repo.upsertSideForm(sideRows); report.sideForm = { written: (report.sideForm?.written ?? 0) + sideRows.length, missing: report.sideForm?.missing ?? 0 }; }
     catch (e) { report.sideForm = { written: 0, missing: report.sideForm?.missing ?? 0, error: String(e) }; report.providerFailures.push(`match_side_markets(form): ${String(e)}`); }   // thieu migration/bang: khong lam hong GD1
+  }
+  // Keo the (Total Cards) tu oddschecker -> match_side_markets.card_*. Goi tuan tu tung tran (nguon tu chan thi tu ngung); chi ghi tran co dong chinh hop le.
+  if (d.cardOdds && d.repo.upsertSideForm && pend.length) {
+    const rep: NonNullable<BaselineReport["cardOdds"]> = { written: 0, missing: 0, reasons: [] };
+    const aliases = Object.entries(await d.repo.loadAliases().catch(() => ({} as Record<string, string>)));
+    const namesOf = (c: ClubRef): string[] => [...new Set([c.club_name, ...aliases.filter(([, id]) => id === c.club_id).map(([a]) => a)])];
+    const cardRows: Record<string, unknown>[] = [];
+    for (const { base, league, home, away } of pend) {
+      let r: Awaited<ReturnType<NonNullable<BaselineDeps["cardOdds"]>>>;
+      try { r = await d.cardOdds({ league, home: namesOf(home), away: namesOf(away) }); }
+      catch (e) { r = { lines: [], main: null, bookmaker: null, url: null, why: [String(e)] }; }
+      if (!r.main) { rep.missing++; if (rep.reasons.length < 10) rep.reasons.push({ match: String(base.match_title), why: r.why.join("; ") || "khong co keo the" }); continue; }
+      cardRows.push({ match_id: String(base.match_id), card_ou_line: r.main.line, card_odds_over: r.main.a, card_odds_under: r.main.b });
+    }
+    try { if (cardRows.length) await d.repo.upsertSideForm(cardRows); rep.written = cardRows.length; }
+    catch (e) { rep.written = 0; rep.missing += cardRows.length; rep.error = String(e); report.providerFailures.push(`match_side_markets(card): ${String(e)}`); }
+    report.cardOdds = rep;
   }
   await d.repo.logScans(baselineRows.map((b) => ({ match_id: String(b.match_id), stage: "G1", ok: b.data_status === OK_STATUS, note: String(b.data_status) })));
   report.baselines = baselineRows.length;

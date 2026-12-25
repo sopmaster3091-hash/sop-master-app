@@ -11,12 +11,13 @@ export interface StatsSource {
 }
 export const STATS_PER_RUN = 3;
 export const STATS_STAGE = "G4A_STATS";
+export const STATS_MAX_ATTEMPTS = 4;   // g4a chua co phut thi dau (nguon chua dong bo xong) thi lay lai toi da 4 lan, moi lan cach >= STATS_RETRY_MIN
 export const STATS_RETRY_MIN = 60;   // tran nguon chua co the/goc: hoi lai sau 60 phut, khong moi 15 phut
 
 export function statsOf(d: FixtureDetail, corners: { home: number; away: number } | null) {
   const ev = d.events ?? [];
   return {
-    cards: ev.filter((e) => e.type === "card").map((e) => ({ minute: e.minute, team: e.teamName, player: e.playerName, card: e.detail })),
+    cards: ev.filter((e) => e.type === "card").map((e) => ({ minute: e.minute, team: e.teamName, player: e.playerName, card: e.detail, side: e.teamName === d.homeName ? "home" : e.teamName === d.awayName ? "away" : null })),
     substitutions: ev.filter((e) => e.type === "subst").map((e) => ({ minute: e.minute, team: e.teamName, player: e.playerName, detail: e.detail })),
     minutes: (d.players ?? []).filter((p) => p.minutes > 0).map((p) => ({ team: p.teamName, player: p.name, minutes: p.minutes, started: p.started })),
     corners,   // null = nguon khong co
@@ -27,7 +28,13 @@ export async function runStats4a(d: { repo: Repo; source: StatsSource; now: Date
   const at = (h: number) => new Date(d.now.getTime() - h * 3600_000).toISOString().replace("Z", "+00:00");
   const base = await d.repo.baselinesSince(at(48), at(1.75));
   const audits = new Map((await d.repo.auditsFor(base.map((b) => b.match_id))).map((a) => [a.match_id, a]));
-  const verified = base.filter((b) => { const a = audits.get(b.match_id); return a?.audit_verified && !(a.audit_payload as { g4a?: unknown } | null)?.g4a; });
+  // Lay lai g4a neu lan truoc nguon con thieu (chua co danh sach cau thu/phut => su kien the co the moi ve nua chung): vd Fiorentina-Bologna 20/12 chi luu 1 the do trong 9 the.
+  const needs = (a: { audit_verified?: boolean | null; audit_payload?: unknown } | undefined): boolean => {
+    if (!a?.audit_verified) return false;
+    const g = (a.audit_payload as { g4a?: { minutes?: unknown[]; attempts?: number } } | null)?.g4a;
+    return !g || ((g.minutes?.length ?? 0) === 0 && (g.attempts ?? 1) < STATS_MAX_ATTEMPTS);
+  };
+  const verified = base.filter((b) => needs(audits.get(b.match_id)));
   const rep = { filled: 0, missing: 0 };
   if (!verified.length) return rep;
   // Tran vua thieu du lieu thi nghi MIN phut: tranh moi 15 phut goi lai nguon cho cung cac tran do (va tran phia sau khong bi bo doi).
@@ -49,7 +56,13 @@ export async function runStats4a(d: { repo: Repo; source: StatsSource; now: Date
       let corners = null;
       try { corners = (await d.source.cornersFor?.(fx)) ?? null; } catch (e) { if (!(e instanceof ProviderError)) throw e; }
       const prev = audits.get(b.match_id)!.audit_payload as Record<string, unknown> | null;
-      await d.repo.upsertAudits([{ match_id: b.match_id, audit_payload: { ...(prev ?? {}), g4a: statsOf(det, corners) } }]);
+      const old = (prev as { g4a?: { cards?: unknown[]; substitutions?: unknown[]; corners?: unknown; attempts?: number } } | null)?.g4a;
+      const fresh = statsOf(det, corners);
+      // Lan lay lai khong duoc lam mat du lieu da co: lay danh sach dai hon, goc cu neu lan nay nguon khong co.
+      const g4a = { ...fresh, cards: (old?.cards?.length ?? 0) > fresh.cards.length ? old!.cards : fresh.cards, substitutions: (old?.substitutions?.length ?? 0) > fresh.substitutions.length ? old!.substitutions : fresh.substitutions,
+        corners: fresh.corners ?? old?.corners ?? null, attempts: (old?.attempts ?? (old ? 1 : 0)) + 1 };
+      await d.repo.upsertAudits([{ match_id: b.match_id, audit_payload: { ...(prev ?? {}), g4a } }]);
+      if (fresh.minutes.length === 0 && g4a.attempts < STATS_MAX_ATTEMPTS) await d.repo.logScans([{ match_id: b.match_id, stage: STATS_STAGE, ok: false, note: "chua co phut thi dau: se lay lai the/goc" }]);   // dat moc 60 phut cho lan sau
       rep.filled++;
     } catch (e) {
       if (!(e instanceof ProviderError)) throw e;

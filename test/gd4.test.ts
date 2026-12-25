@@ -79,3 +79,78 @@ test("an chi so noi bo: view cong khai, API va ma giao dien GD4 khong chua CLV/R
   assert.ok(!HIDDEN.test(g4src.replace(/\/\*[\s\S]*?\*\//, "")));
   assert.ok(read("../public/gd4.css").includes(".ascore"));
 });
+
+// ---- Phat goc va the phat trong cua so Ket qua tran dau ----
+const starters = (team: string, names: string[]) => names.map((player) => ({ team, player }));
+const roster = [...starters("Elche", ["A. Uno", "B. Dos", "C. Tres", "D. Cuatro", "E. Cinco", "F. Seis"]), ...starters("Sevilla", ["G. Siete", "H. Ocho", "I. Nueve", "J. Diez", "K. Once", "L. Doce"])];
+const withCards = (cards: any[], extra: any = {}) => ({ ...done, corners_actual: { home: 7, away: 3 }, cards_actual: cards, g4a_players: roster, ...extra });
+
+test("GD4 ket qua: dong phat goc va the phat nam duoi bang, the vang 1, do 2, hai vang thanh do 3", () => {
+  const cards = [
+    { minute: 20, team: "Elche", player: "A. Uno", card: "yellow card" },
+    { minute: 55, team: "Sevilla", player: "G. Siete", card: "red card" },
+    { minute: 60, team: "Elche", player: "B. Dos", card: "yellow card" },
+    { minute: 78, team: "Elche", player: "B. Dos", card: "yellow red card" },
+  ];
+  const c = A.cardsOf(withCards(cards));
+  assert.equal(c.home, 1 + 3, "A.Uno vang 1 + B.Dos vang roi vang thu hai thanh do = 3");
+  assert.equal(c.away, 2, "do thang = 2");
+  assert.equal(c.items.length, 3, "vang dau va the vang-do cua cung cau thu gop mot dong");
+  const h = A.modalHtml("a_res", withCards(cards), CTX);
+  assert.ok(h.includes("Phạt góc") && h.includes("7 – 3") && h.includes("Thẻ phạt") && h.includes("4 – 2"));
+  assert.ok(h.includes("ck-y") && h.includes("ck-r") && h.includes("ck-yr"));
+  assert.ok(h.indexOf("Trạng thái") < h.indexOf("Phạt góc") && h.indexOf("Phạt góc") < h.indexOf("Thẻ phạt"));
+  clean(h);
+});
+
+test("GD4 ket qua: hai the vang roi nhau (khong co the vang-do) cung tinh 3; vang roi do thang cung 3", () => {
+  const two = A.cardsOf(withCards([{ minute: 30, team: "Elche", player: "A. Uno", card: "yellow card" }, { minute: 70, team: "Elche", player: "A. Uno", card: "yellow card" }]));
+  assert.equal(two.home, 3); assert.equal(two.items[0].kind, "yr");
+  const yThenR = A.cardsOf(withCards([{ minute: 30, team: "Sevilla", player: "G. Siete", card: "yellow card" }, { minute: 70, team: "Sevilla", player: "G. Siete", card: "red card" }]));
+  assert.equal(yThenR.away, 3); assert.equal(yThenR.items[0].kind, "r");
+  const onlySecond = A.cardsOf(withCards([{ minute: 70, team: "Elche", player: "A. Uno", card: "second yellow" }]));
+  assert.equal(onlySecond.home, 3);
+});
+
+test("GD4 ket qua: chi tinh cau thu da vao san (bo huan luyen vien, ghe du bi khong ra san)", () => {
+  const cards = [
+    { minute: 10, team: "Elche", player: null, card: "yellow card" },
+    { minute: 12, team: "Elche", player: "Z. Huan Luyen", card: "yellow card" },
+    { minute: 40, team: "Elche", player: "F. Seis", card: "yellow card" },
+  ];
+  const c = A.cardsOf(withCards(cards));
+  assert.equal(c.items.length, 1); assert.equal(c.home, 1);
+  const noRoster = A.cardsOf(withCards(cards, { g4a_players: null }));
+  assert.equal(noRoster.items.length, 2, "chua co danh sach ra san: chi bo su kien khong co ten, khong doan them");
+});
+
+test("GD4 ket qua: chua co du lieu goc/the thi hien dau gach, co du lieu nhung 0 the thi 0 - 0", () => {
+  const h = A.modalHtml("a_res", done, CTX);
+  assert.ok(h.includes("Phạt góc") && h.includes("Thẻ phạt")); clean(h);
+  assert.equal(A.cardsOf(done), null);
+  const z = A.modalHtml("a_res", withCards([]), CTX);
+  assert.ok(z.includes("0 – 0") && !z.includes("cardlist"));
+  clean(z);
+});
+
+test("view cong khai co 3 cot moi o cuoi, khong lo phut thi dau", () => {
+  const sql = read("../supabase/migrations/20261225000300_public_view_logo_fallback.sql");
+  for (const c of ["corners_actual", "cards_actual", "g4a_players"]) { assert.ok(sql.includes(c), c); assert.ok(COLUMNS_FOR_TEST.split(",").includes(c), c); }
+  assert.ok(!/minutes_played|substitutions/.test(sql));
+  assert.match(sql, /drop\s+view\s+if\s+exists\s+v_public_matches\s*;\s*create\s+view\s+v_public_matches/i);
+});
+
+test("GD4 ket qua: tran Fiorentina - Bologna 20/12 theo LiveScore => the phat 5 - 4", () => {
+  const F = "Fiorentina", B = "Bologna", y = "yellow card";
+  const cards = [
+    { minute: 19, team: F, player: "R. Dragusin", card: y }, { minute: 34, team: B, player: "O. E. Azzouzi", card: y }, { minute: 37, team: F, player: "V. Viery", card: y },
+    { minute: 41, team: B, player: "N. Zortea", card: y }, { minute: 45, team: F, player: "C. R. I. Oulai", card: y }, { minute: 54, team: F, player: "C. R. I. Oulai", card: "yellow red card" },
+    { minute: 59, team: B, player: "M. Darmian", card: y }, { minute: 79, team: B, player: "J. Miranda", card: y },
+  ];
+  const m = { ...done, home_team: F, away_team: B, corners_actual: { home: 5, away: 5 }, cards_actual: cards, g4a_players: null };
+  const c = A.cardsOf(m);
+  assert.equal(c.home, 5, "Dragusin 1 + Viery 1 + Oulai (vang roi vang thu hai thanh do) 3"); assert.equal(c.away, 4);
+  assert.equal(c.items.filter((i: any) => i.kind === "yr").length, 1);
+  const h = A.modalHtml("a_res", m, CTX);
+  assert.ok(h.includes("5 – 4") && h.includes("ck-yr")); clean(h);
+});

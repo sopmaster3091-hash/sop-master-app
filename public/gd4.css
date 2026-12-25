@@ -16,3 +16,9 @@
 .sheet dd.tone-ok { color:var(--green); } .sheet dd.tone-bad { color:#f87171; } .sheet dd.tone-cyan { color:var(--cyan); }
 .banner { border:1px solid rgba(52,211,153,.6); background:rgba(15,118,110,.18); border-radius:16px; padding:10px 14px; margin-bottom:12px; font-size:.78rem; color:var(--soft); }
 .banner b { display:block; color:var(--green); font-size:.85rem; }
+.cardico { width:16px; height:18px; flex:0 0 auto; vertical-align:middle; }
+.cardlist { display:flex; flex-direction:column; gap:6px; margin-top:6px; }
+.cardlist .cl { display:flex; align-items:center; gap:8px; font-size:.85rem; }
+.cardlist .cm { color:var(--soft); font-variant-numeric:tabular-nums; min-width:2.2em; }
+.cardlist .ct { margin-left:auto; color:var(--soft); font-size:.75rem; }
+.cardlist p.small { font-size:.72rem; margin:4px 0 0; }
