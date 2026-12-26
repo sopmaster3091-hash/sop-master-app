@@ -25,3 +25,12 @@
 
 .ascore .at { display:flex; align-items:center; gap:5px; min-width:0; font-size:.9rem; }
 .ascore .at:last-child { justify-content:flex-end; }
+
+.xien { border:1px solid rgba(71,85,105,.85); border-radius:16px; padding:12px 14px; margin-top:14px; }
+.xien h2 { margin:0 0 8px; font-size:1.05rem; }
+.xien .xt { border-bottom:1px solid rgba(71,85,105,.5); padding:8px 0; }
+.xien .xh { display:flex; justify-content:space-between; gap:8px; font-size:.88rem; }
+.xien ul { margin:6px 0; padding-left:18px; font-size:.82rem; } .xien li span, .xien .xs { color:var(--soft); }
+.xien .xs { font-size:.76rem; }
+.xien dl { display:grid; grid-template-columns:1fr auto; gap:6px 10px; margin:10px 0 0; } .xien dd { margin:0; font-weight:800; }
+.xien .tone-ok { color:var(--green); } .xien .tone-bad { color:#f87171; }

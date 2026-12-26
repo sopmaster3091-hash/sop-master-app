@@ -18,7 +18,7 @@
     var v = store.get("sm_tz", "auto");
     return S.TIMEZONES.indexOf(v) >= 0 ? v : "auto";
   }
-  var state = { lang: pickLang(), tz: pickTz(), tab: 1, matches: [], parlays: [], status: "loading", errorMsg: "", pins: [] };
+  var state = { lang: pickLang(), tz: pickTz(), tab: 1, matches: [], parlays: [], auditParlays: null, status: "loading", errorMsg: "", pins: [] };
   try { state.pins = JSON.parse(store.get("sm_pins", "[]")); } catch (e) { state.pins = []; }
   var reqId = 0;
 
@@ -86,12 +86,15 @@
     if (!shown().length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(state.tab === 4 ? G4.emptyText(auditView(), { lang: state.lang }) : t("empty")) + "</div>"; return; }
     var make = state.tab === 4 ? G4.auditCardHtml : state.tab === 3 ? G3.lockCardHtml : state.tab === 2 ? S.trackCardHtml : S.cardHtml;
     var av = state.tab === 4 ? auditView() : null;
-    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang }) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
+    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang }, dayTickets(av.day)) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
     if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz });
+    if (av) html += G4.parlayHtml(dayTickets(av.day), { lang: state.lang });
     el.innerHTML = html;
   }
+
+  function dayTickets(day) { return state.auditParlays && state.auditParlays.filter(function (k) { return k.ticket_date === day; }); }
 
   /** Ngay bong da (UTC) can tai: chi ngay UTC hien tai. Het ngay UTC thi sang ngay moi. */
   function dayKeys() { var d = S.windowDay(Date.now()); return [S.toApiDate(d), S.toApiDate(S.shiftDay(d, -1))]; }   // hom nay + hom qua (GD4)
@@ -99,13 +102,13 @@
   /** Phieu xien (Tang 3, 4): ticket_date theo ngay bong da UTC. */
   function loadParlays() {
     var my = reqId;
-    var get = function (d) { return fetch("/api/parlays?date=" + d).then(function (r) { return r.ok ? r.json() : { tickets: [] }; }).catch(function () { return { tickets: [] }; }); };
-    Promise.all(dayKeys().slice(0, 1).map(get)).then(function (arr) {
+    var get = function (d) { return fetch("/api/parlays?date=" + d).then(function (r) { return r.ok ? r.json() : { tickets: [], failed: true }; }).catch(function () { return { tickets: [], failed: true }; }); };
+    Promise.all(dayKeys().map(get)).then(function (arr) {
       if (my !== reqId) return;
-      var seen = {}, list = [];
-      arr.forEach(function (j) { (j.tickets || []).forEach(function (k) { if (!seen[k.ticket_id]) { seen[k.ticket_id] = 1; list.push(k); } }); });
-      state.parlays = list;
-      if (state.tab === 3) render();
+      state.parlays = arr[0].tickets || [];   // GD3: chi hom nay
+      // GD4: hom nay + hom qua; tai loi thi giu null de khong bao thieu xien
+      state.auditParlays = arr.some(function (j) { return j.failed; }) ? null : [].concat(arr[0].tickets || [], arr[1].tickets || []);
+      if (state.tab === 3 || state.tab === 4) render();
     });
   }
 
