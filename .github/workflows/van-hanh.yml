@@ -172,6 +172,9 @@ jobs:
       - name: Chay GD2 va GD3
         run: node --experimental-strip-types --no-warnings scripts/run-live.ts
         env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+          ODDSPAPI_BOOKMAKERS: ${{ vars.ODDSPAPI_BOOKMAKERS }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           DC_RHO: ${{ vars.DC_RHO }}
