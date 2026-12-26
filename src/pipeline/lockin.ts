@@ -29,7 +29,7 @@ import { lambdasOf } from "./tracking.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { flushUsage } from "./providers.ts";
-import { extraForLockin } from "./sideMarkets.ts";
+import { extraCandidatesFor, extraForLockin } from "./sideMarkets.ts";
 import type { ExtraInputs } from "./sideMarkets.ts";
 
 export type G3Stage = "G3A" | "G3B" | "G3C";
@@ -80,6 +80,8 @@ export interface EvalOutput {
 const axisText = (sq: SquadResult): string =>
   sq.coreAbsent === null ? "[THIEU DU LIEU]" : (["gk", "cb", "cm", "st"] as const).map((k) => `${k.toUpperCase()} ${sq.coreAbsent![k] ? "VANG" : "ok"}`).join(", ");
 const strip = (p: LineupPlayer) => ({ id: p.id, name: p.name, pos: p.pos, grid: p.grid, number: p.number ?? null, role: p.role });
+
+const legRank = (c: Candidate): number => (c.market === "1X2" ? 0 : c.market === "AH" || c.market === "OU" ? 1 : 2);
 
 export function evaluateMatch(i: EvalInput): EvalOutput {
   const codes: string[] = [], labels: string[] = [];
@@ -171,6 +173,8 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
     ? modelCandidates(lh, la, marketInput(i.consensus), DEFAULT_MODEL_WEIGHT, d6 ? D6_SHRINK : 0) : [];
   if (cands.length === 0) { labels.push(MISSING + " (keo hoac xG nen)"); }
 
+  // Goc va the: gop vao danh sach ung vien Tang 1/2 (cung nguong Edge va san odds).
+  if (cands.length) cands.push(...(extraCandidatesFor(i.extra) as unknown as Candidate[]));
   const tiers = assignTiers(cands, { lineupVerified: true, xgSource: (i.b.xg_source as string | null) ?? null, excludeBacks, demoteBacks, demoteRqiBacks, smartMoney: tp.towards ?? null, stakes: i.stakes });
   codes.push(...tiers.codes.filter((c) => !codes.includes(c))); labels.push(...tiers.labels);
   const overCand = cands.filter((c) => c.market === "OU" && c.selection === "OVER")[0] ?? null;
@@ -187,7 +191,8 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
 
   const allowed = cands.filter((c) => !(c.backs && excludeBacks.includes(c.backs)));
   const legCand = i.stakes.t3 > 0 || i.stakes.t4 > 0
-    ? allowed.filter((c) => c.pFinal >= PARLAY.legMinProb && c.edge >= PARLAY.legMinEdge).sort((a, b) => b.pFinal - a.pFinal || b.edge - a.edge)[0] ?? null : null;
+    // Xien chu yeu 1X2: uu tien 1X2, roi keo ban thang khac, cuoi cung moi den goc/the.
+    ? allowed.filter((c) => c.pFinal >= PARLAY.legMinProb && c.edge >= PARLAY.legMinEdge).sort((a, b) => legRank(a) - legRank(b) || b.pFinal - a.pFinal || b.edge - a.edge)[0] ?? null : null;
   const pickStake = (tiers.tier1?.stake ?? 0) + (tiers.tier2?.stake ?? 0);
   const rqiMin = [sqH.rqi, sqA.rqi].filter((x): x is number => x !== null);
   const coreText = (sq: SquadResult, ax: typeof axH) => (sq.coreAbsent === null ? "[THIEU DU LIEU]" : ax ? "[CANH BAO GAY TRUC DOC]" : "OK");
@@ -238,10 +243,10 @@ const CORE_ROLES = ["GK", "CB", "CM", "ST"];
 const nameKey = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 export const backsOfCode = (code: string): Side | null => {
   const c = parseCandidateCode(code);
-  return c && c.market !== "OU" ? (c.selection === "HOME" ? "home" : c.selection === "AWAY" ? "away" : null) : null;
+  return c && (c.market === "1X2" || c.market === "AH") ? (c.selection === "HOME" ? "home" : c.selection === "AWAY" ? "away" : null) : null;
 };
 const backsOfPick = (p: { market?: string; selection?: string } | null): Side | null =>
-  p && p.market && p.market !== "OU" ? (p.selection === "HOME" ? "home" : p.selection === "AWAY" ? "away" : null) : null;
+  p && (p.market === "1X2" || p.market === "AH") ? (p.selection === "HOME" ? "home" : p.selection === "AWAY" ? "away" : null) : null;
 
 export interface BreakerInput { lock: LockinRow; lineups: FixtureDetail["lineups"]; stakes: TierStakes; consensus?: Consensus | null }
 export interface BreakerOutcome {

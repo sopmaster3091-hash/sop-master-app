@@ -14,7 +14,7 @@ import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { lambdasOf } from "./tracking.ts";
 import { recordResult } from "./h2h.ts";
-import { settleSingles, settleTicket } from "./settlement.ts";
+import { actualsOf, settleSingles, settleTicket } from "./settlement.ts";
 import { minuteRows } from "./minutes.ts";
 import { E17_LOCK } from "../repo.ts";
 import { TRAP_LABEL } from "./oddsAnalysis.ts";
@@ -44,7 +44,7 @@ export function rciiOf(events: NonNullable<FixtureDetail["events"]>, team: strin
 
 /** Đội được ủng hộ bởi một cược (null với Hòa, Tài/Xỉu). */
 const backsOf = (p: { market: string; selection: string }): "home" | "away" | null =>
-  p.market === "OU" ? null : p.selection === "HOME" ? "home" : p.selection === "AWAY" ? "away" : null;
+  p.market !== "1X2" && p.market !== "AH" ? null : p.selection === "HOME" ? "home" : p.selection === "AWAY" ? "away" : null;
 
 /** Đội đã dẫn trước rồi không thắng (bị lật kèo). */
 export function blewLead(events: NonNullable<FixtureDetail["events"]>, home: string, away: string, side: "home" | "away", ftH: number, ftA: number): boolean {
@@ -145,7 +145,7 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
   const ftH = det.goalsHome!, ftA = det.goalsAway!;
   const lam = lambdasOf(b);
   const xg = det.xg && det.xg.home !== null && det.xg.away !== null ? det.xg : null;
-  const single = settleSingles(lock, ftH, ftA);
+  const single = settleSingles(lock, ftH, ftA, actualsOf(prev?.audit_payload));
   const events = det.events ?? [];
   const cl = clubIdsFromMatchId(b.match_id, b.league_code)!;
   const matchDate = new Date(b.kickoff_time_gmt7).toISOString().slice(0, 10);
@@ -210,7 +210,9 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
     player_id: pkey(p.id), name: p.name, club_id: p.teamName === det.homeName ? cl.home : cl.away, minutes: p.minutes,
     yellow_cards: p.yellow, red_cards: p.red, fouls: p.fouls, errors_leading_to_shot: null }));
 
-  const incompleteXg = xg === null && (d.now.getTime() - new Date(b.kickoff_time_gmt7).getTime()) / 3600000 < G4B_GIVE_UP_HOURS;
+  const early = (d.now.getTime() - new Date(b.kickoff_time_gmt7).getTime()) / 3600000 < G4B_GIVE_UP_HOURS;
+  const incompleteXg = (xg === null || single.pending > 0) && early;
+  if (single.pending > 0) notes.push(`${single.pending} keo goc/the chua co so lieu that${early ? ", thu lai" : ", bo qua khong tinh lai lo"}`);
   await d.repo.upsertAudits([{
     match_id: b.match_id, ft_score_actual: `${ftH}-${ftA}`, audit_timestamp: d.now.toISOString(),
     xg_home_actual: xg?.home ?? null, xg_away_actual: xg?.away ?? null,
@@ -231,7 +233,7 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
     match_id: b.match_id, market: r.pick.market, selection: `${r.pick.selection}${r.pick.line !== null ? "_" + r.pick.line : ""}`,
     model_prob: (r.pick as unknown as { p_model: number }).p_model, final_prob: (r.pick as unknown as { p_final: number }).p_final,
     market_prob: (r.pick as unknown as { p_market: number }).p_market, result: r.result, settled_at: d.now.toISOString() })));
-  await d.repo.logScans([{ match_id: b.match_id, stage: "G4B", ok: !incompleteXg, note: incompleteXg ? "chua co xG that, thu lai" : xg ? undefined : "khong co xG that tu nguon" }]);
+  await d.repo.logScans([{ match_id: b.match_id, stage: "G4B", ok: !incompleteXg, note: incompleteXg ? "chua du so lieu that (xG/goc/the), thu lai" : xg ? undefined : "khong co xG that tu nguon" }]);
   if (incompleteXg) rep.incomplete++; else rep.finalized++;
 }
 
@@ -245,8 +247,8 @@ async function settleTickets(d: AuditDeps, baselines: BaselineRow[]): Promise<nu
     if (open.length === 0) continue;
     const legIds = [...new Set(legs.filter((l) => open.some((t) => t.ticket_id === l.ticket_id)).map((l) => l.match_id))];
     const aud = new Map((await d.repo.auditsFor(legIds)).map((a) => [a.match_id, a]));
-    const scores = new Map<string, { h: number; a: number }>();
-    for (const [id, a] of aud) { const m = /^(\d+)-(\d+)$/.exec(String(a.ft_score_actual ?? "")); if (m) scores.set(id, { h: Number(m[1]), a: Number(m[2]) }); }
+    const scores = new Map<string, { h: number; a: number; act: ReturnType<typeof actualsOf> }>();
+    for (const [id, a] of aud) { const m = /^(\d+)-(\d+)$/.exec(String(a.ft_score_actual ?? "")); if (m) scores.set(id, { h: Number(m[1]), a: Number(m[2]), act: actualsOf(a.audit_payload) }); }
     for (const t of open) {
       const s = settleTicket(t, legs, scores);
       if (!s) continue;

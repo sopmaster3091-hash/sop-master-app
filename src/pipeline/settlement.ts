@@ -3,30 +3,62 @@ import { betPnl, parlayPnl, settleBet } from "../../engine/index.ts";
 import type { BetResult } from "../../engine/index.ts";
 import type { LockinRow, ParlayLegRow, ParlayTicketRow } from "../repo.ts";
 
-export function parseCandidateCode(code: string): { market: "1X2" | "AH" | "OU"; selection: string; line: number | null } | null {
-  const [m, sel, line] = code.split("_");
-  if ((m !== "1X2" && m !== "AH" && m !== "OU") || !sel) return null;
-  const ln = line === undefined ? null : Number(line);
-  if (m !== "1X2" && (ln === null || !Number.isFinite(ln))) return null;
-  return { market: m, selection: sel, line: ln };
+export type PickMarket = "1X2" | "AH" | "OU" | "CORNER_AH" | "CORNER_OU" | "CARD_OU";
+export function parseCandidateCode(code: string): { market: PickMarket; selection: string; line: number | null } | null {
+  const x = /^(1X2|AH|OU|CORNER_AH|CORNER_OU|CARD_OU)_([A-Z]+)(?:_(.+))?$/.exec(code);
+  if (!x) return null;
+  const ln = x[3] === undefined ? null : Number(x[3]);
+  if (x[1] !== "1X2" && (ln === null || !Number.isFinite(ln))) return null;
+  return { market: x[1] as PickMarket, selection: x[2], line: ln };
 }
 
-export interface PickJson { market: "1X2" | "AH" | "OU"; selection: string; line: number | null; odds: number; stake: number }
+/** So lieu that sau tran. null = chua co / chua du: keo goc, the khong duoc tat toan. */
+export interface Actuals { corners: { home: number; away: number } | null; cardPoints: number | null }
+
+/** Diem the: vang 1, do 2, vang thu hai thanh do 3; chi cau thu da vao san. Can du danh sach ra san (>= 22 nguoi) va it nhat mot su kien, khong thi null. */
+export function actualsOf(auditPayload: unknown): Actuals {
+  const g = (auditPayload as { g4a?: { corners?: { home?: unknown; away?: unknown } | null; cards?: { player?: string | null; card?: string | null }[]; minutes?: { player?: string }[] } } | null | undefined)?.g4a;
+  const c = g?.corners;
+  const corners = c && Number.isFinite(c.home) && Number.isFinite(c.away) ? { home: Number(c.home), away: Number(c.away) } : null;
+  const key = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/).pop()!;
+  if (!g?.cards?.length || (g.minutes?.length ?? 0) < 22) return { corners, cardPoints: null };
+  const played = new Set(g.minutes!.map((p) => key(String(p.player ?? ""))));
+  const by = new Map<string, { y: number; r: number; yr: number }>();
+  for (const e of g.cards) {
+    if (!e.player || !played.has(key(e.player))) continue;
+    const d = String(e.card ?? "").toLowerCase(), v = by.get(e.player) ?? { y: 0, r: 0, yr: 0 };
+    if (/second.?yellow|yellow.?red/.test(d)) v.yr++; else if (/red/.test(d)) v.r++; else if (/yellow/.test(d)) v.y++;
+    by.set(e.player, v);
+  }
+  let cardPoints = 0;
+  for (const v of by.values()) cardPoints += v.yr > 0 || v.y >= 2 ? 3 : v.r > 0 ? 2 + (v.y > 0 ? 1 : 0) : v.y;
+  return { corners, cardPoints };
+}
+
+/** Ket qua mot keo; null = chua du so lieu that de tat toan. */
+export function settlePick(market: PickMarket, selection: string, line: number | null, ftH: number, ftA: number, act?: Actuals): BetResult | null {
+  if (market === "1X2" || market === "AH" || market === "OU") return settleBet(market, selection, line, ftH, ftA);
+  if (market === "CARD_OU") return act?.cardPoints == null ? null : settleBet("OU", selection, line, act.cardPoints, 0);
+  return act?.corners ? settleBet(market === "CORNER_AH" ? "AH" : "OU", selection, line, act.corners.home, act.corners.away) : null;
+}
+
+export interface PickJson { market: PickMarket; selection: string; line: number | null; odds: number; stake: number }
 const asPick = (j: unknown): PickJson | null => {
   const o = j as PickJson | null;
   return o && typeof o === "object" && o.market && o.selection && Number.isFinite(Number(o.odds)) && Number.isFinite(Number(o.stake)) ? o : null;
 };
 
-export interface SingleSettlement { tier1: number | null; tier2: number | null; results: { tier: 1 | 2; result: BetResult; pnl: number; pick: PickJson }[]; totalStake: number }
+export interface SingleSettlement { tier1: number | null; tier2: number | null; results: { tier: 1 | 2; result: BetResult; pnl: number; pick: PickJson }[]; totalStake: number; pending: number }
 
 /** Chỉ tất toán khi đã FINAL_LOCKED: kèo chưa chốt chưa phải lệnh cược. */
-export function settleSingles(lock: LockinRow | undefined, ftH: number, ftA: number): SingleSettlement {
-  const out: SingleSettlement = { tier1: null, tier2: null, results: [], totalStake: 0 };
+export function settleSingles(lock: LockinRow | undefined, ftH: number, ftA: number, act?: Actuals): SingleSettlement {
+  const out: SingleSettlement = { tier1: null, tier2: null, results: [], totalStake: 0, pending: 0 };
   if (!lock || lock.execution_status !== "FINAL_LOCKED") return out;
   for (const [tier, raw] of [[1, lock.tier1_line_odds_stakes], [2, lock.tier2_line_odds_stakes]] as const) {
     const p = asPick(raw);
     if (!p || p.stake <= 0) continue;
-    const result = settleBet(p.market, p.selection, p.line, ftH, ftA);
+    const result = settlePick(p.market, p.selection, p.line, ftH, ftA, act);
+    if (result === null) { out.pending++; continue; }
     const pnl = betPnl(result, Number(p.odds), Number(p.stake));
     out.results.push({ tier, result, pnl, pick: p });
     out.totalStake += Number(p.stake);
@@ -38,14 +70,16 @@ export function settleSingles(lock: LockinRow | undefined, ftH: number, ftA: num
 export interface TicketSettlement { ticket: ParlayTicketRow; pnl: number; legResults: { match_id: string; result: BetResult }[] }
 
 /** Tất toán vé xiên LOCKED khi mọi chân đã có tỷ số. Chưa đủ tỷ số thì trả null. */
-export function settleTicket(t: ParlayTicketRow, legs: ParlayLegRow[], scores: Map<string, { h: number; a: number }>): TicketSettlement | null {
+export function settleTicket(t: ParlayTicketRow, legs: ParlayLegRow[], scores: Map<string, { h: number; a: number; act?: Actuals }>): TicketSettlement | null {
   if (t.status !== "LOCKED") return null;
   const mine = legs.filter((l) => l.ticket_id === t.ticket_id);
   const legResults: { match_id: string; result: BetResult; odds: number }[] = [];
   for (const l of mine) {
     const sc = scores.get(l.match_id), c = parseCandidateCode(l.market_code);
     if (!sc || !c) return null;
-    legResults.push({ match_id: l.match_id, result: settleBet(c.market, c.selection, c.line, sc.h, sc.a), odds: Number(l.odds) });
+    const result = settlePick(c.market, c.selection, c.line, sc.h, sc.a, sc.act);
+    if (result === null) return null;
+    legResults.push({ match_id: l.match_id, result, odds: Number(l.odds) });
   }
   if (legResults.length === 0) return null;
   return { ticket: t, pnl: parlayPnl(legResults, Number(t.stake_coin ?? 0)), legResults: legResults.map(({ match_id, result }) => ({ match_id, result })) };
