@@ -17,7 +17,15 @@ const TOTAL_CARDS_HEADER = `[...document.querySelectorAll('[class*="_MarketHeade
 
 export async function openOddscheckerBrowser(o: OcBrowserOptions = {}): Promise<OcBrowser> {
   let pw: any;   // eslint-disable-line @typescript-eslint/no-explicit-any
-  try { pw = await import("playwright"); } catch { throw new Error("chua cai playwright (npm i --no-save playwright && npx playwright install --with-deps chromium)"); }
+  try {
+    const extra = await import("playwright-extra");
+    const stealthModule = await import("puppeteer-extra-plugin-stealth");
+    const stealth = typeof stealthModule === "function" ? stealthModule : (stealthModule.default || stealthModule);
+    extra.chromium.use(stealth());
+    pw = extra;
+  } catch {
+    try { pw = await import("playwright"); } catch { throw new Error("chua cai playwright (npm i --no-save playwright && npx playwright install --with-deps chromium)"); }
+  }
   const browser = await pw.chromium.launch({ headless: true, args: ["--disable-blink-features=AutomationControlled"] });
   const ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1366, height: 900 }, locale: "en-GB", timezoneId: "Europe/London" });
   await ctx.route("**/*", (r: any) => {
