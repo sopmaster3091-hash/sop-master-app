@@ -29,7 +29,7 @@ const BASE_COLUMNS = [
 // Keo phu, phong do, bien dong: cot cua bang match_side_markets (migration 20261201002000). Chua chay migration thi API tu bo nhom cot nay, khong loi.
 const SIDE_COLUMNS = [
   "corner_handicap_line", "corner_odds_home", "corner_odds_away", "corner_ou_line", "corner_odds_over", "corner_odds_under",
-  "card_ou_line", "card_odds_over", "card_odds_under",
+  "card_ou_line", "card_odds_over", "card_odds_under", "card_handicap_line", "card_odds_home", "card_odds_away",
   "form_home", "form_away", "form_home_gf", "form_home_ga", "form_away_gf", "form_away_ga", "odds_movement",
 ];
 // Phat goc / the phat that sau tran (migration 20261220000200): thieu thi API tu bo nhom cot nay, khong loi.

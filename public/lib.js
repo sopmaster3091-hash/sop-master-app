@@ -430,7 +430,9 @@
           [t(lang, "sideOver"), ouLabel("o", cou), fmtOdd(nz("corner_odds_over"))], [t(lang, "sideUnder"), ouLabel("u", cou), fmtOdd(nz("corner_odds_under"))]];
       } else {
         var kou = nz("card_ou_line");
-        rowsK = [[t(lang, "sideOver"), ouLabel("o", kou), fmtOdd(nz("card_odds_over"))], [t(lang, "sideUnder"), ouLabel("u", kou), fmtOdd(nz("card_odds_under"))]];
+        var khl = nz("card_handicap_line"), kh = khl === null || isNaN(Number(khl)) ? null : Number(khl);
+        rowsK = [[t(lang, "sideHome"), kh === null ? "—" : fmtLine(kh), fmtOdd(nz("card_odds_home"))], [t(lang, "sideAway"), kh === null ? "—" : fmtLine(kh === 0 ? 0 : -kh), fmtOdd(nz("card_odds_away"))],
+          [t(lang, "sideOver"), ouLabel("o", kou), fmtOdd(nz("card_odds_over"))], [t(lang, "sideUnder"), ouLabel("u", kou), fmtOdd(nz("card_odds_under"))]];
       }
       body = '<div class="kv3">' + rowsK.map(function (r) { return "<span>" + escapeHtml(r[0]) + "</span><b>" + escapeHtml(r[1]) + "</b><b>" + escapeHtml(r[2]) + "</b>"; }).join("") + "</div>";
     } else if (kind === "form") {

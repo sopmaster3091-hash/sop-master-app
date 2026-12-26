@@ -50,6 +50,8 @@ export interface Repo {
   upsertBaseline(rows: Record<string, unknown>[]): Promise<void>;
   /** Phong do 5 tran cho giao dien -> match_side_markets (chi cac cot form_*). Tuy chon: repo gia lap khong can co. */
   upsertSideForm?(rows: Record<string, unknown>[]): Promise<void>;
+  /** match_id da co keo the trong match_side_markets. */
+  loadCardFilled?(matchIds: string[]): Promise<string[]>;
   logScans(rows: { match_id: string; stage: string; ok: boolean; note?: string }[]): Promise<void>;
   baselinesSince(isoFrom: string, isoTo: string): Promise<BaselineRow[]>;
   auditedMatchIds(ids: string[]): Promise<Set<string>>;
@@ -202,6 +204,11 @@ export class SupabaseRepo implements Repo {
     return this.select<FixtureRow>("fixtures_cache", { select: "*", league_code: `eq.${league}`, season: `eq.${season}`, status: "eq.FT", order: "kickoff_utc.desc", limit: "2000" });
   }
   upsertBaseline(rows: Record<string, unknown>[]) { return this.upsert("baseline_scans", rows, "match_id"); }
+  async loadCardFilled(matchIds: string[]) {
+    if (!matchIds.length) return [];
+    const rows = await this.select<{ match_id: string }>("match_side_markets", { select: "match_id", match_id: `in.(${matchIds.map((x) => `"${x}"`).join(",")})`, or: "(card_ou_line.not.is.null,card_handicap_line.not.is.null)" });
+    return rows.map((r) => r.match_id);
+  }
   upsertSideForm(rows: Record<string, unknown>[]) { return this.upsert("match_side_markets", rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })), "match_id"); }
   logScans(rows: { match_id: string; stage: string; ok: boolean; note?: string }[]) {
     const t = new Date().toISOString();

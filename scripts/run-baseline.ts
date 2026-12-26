@@ -13,6 +13,7 @@ import { applyDcRho } from "../src/pipeline/rho.ts";
 import { runSideMarkets, SupabaseSideDb } from "../src/pipeline/sideMarkets.ts";
 import { makeRefereeOf } from "../src/pipeline/refereeOf.ts";
 import type { LeagueCode } from "../src/providers/types.ts";
+import { CardOddsApi } from "../extra/cardOddsApi.ts";
 import { OddscheckerCards, parseLeaguePaths } from "../extra/oddscheckerCards.ts";
 import { openOddscheckerBrowser } from "../extra/oddscheckerBrowser.ts";
 
@@ -37,15 +38,17 @@ catch (x) { console.log(`CCRI: chua doc duoc match_card_history (${x instanceof 
 // Khong mo duoc trinh duyet (chua cai playwright...) thi chi bo qua keo the, khong lam hong GD1.
 let ocBrowser: Awaited<ReturnType<typeof openOddscheckerBrowser>> | null = null;
 let oc: OddscheckerCards | null = null;
-if (e.ODDSCHECKER_CARDS !== "0") {
+const cardApi = e.ODDS_API_KEY || e.ODDSPAPI_KEY ? new CardOddsApi(e.ODDS_API_KEY ?? "", e.ODDSPAPI_KEY ?? "", undefined, undefined, (e.ODDSPAPI_BOOKMAKERS || "pinnacle,bet365").split(",").map((x) => x.trim()).filter(Boolean)) : null;
+if (!cardApi && e.ODDSCHECKER_CARDS !== "0") {
   try {
     ocBrowser = await openOddscheckerBrowser();
     oc = new OddscheckerCards(ocBrowser, { prefer: (e.ODDSCHECKER_BOOKMAKER ?? "").split(",").map((x) => x.trim()).filter(Boolean), leaguePaths: parseLeaguePaths(e.ODDSCHECKER_LEAGUE_PATHS), budgetMs: Number(e.ODDSCHECKER_BUDGET_MS) || 8 * 60000 });
   } catch (x) { console.log(`Keo the oddschecker: bo qua (${x instanceof Error ? x.message : x})`); }
 }
-const report = await runBaseline({ cardOdds: oc ? (m) => oc!.forMatch(m) : undefined, repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, elo, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ history: cardHistory, leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, refereeOf: makeRefereeOf(h2hExtra, e.SEASON || seasonStartYearUtc(now), resolve) ?? undefined, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
+const report = await runBaseline({ cardPrepare: cardApi ? (l) => cardApi.prepare(l) : undefined, cardOdds: cardApi ? (m) => cardApi.forMatch(m) : oc ? (m) => oc!.forMatch(m) : undefined, repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, elo, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ history: cardHistory, leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, refereeOf: makeRefereeOf(h2hExtra, e.SEASON || seasonStartYearUtc(now), resolve) ?? undefined, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 await ocBrowser?.close().catch(() => undefined);
 console.log(JSON.stringify(report, null, 2));
+if (cardApi) console.log(`Keo the: OddsPapi dung ${cardApi.opRequests} request; The Odds API con ${cardApi.credits ?? "? (khong goi)"} credit`);
 // GD1 goc: kqbd.mobi -> match_side_markets (nut Phat goc). Loi o day KHONG duoc lam hong GD1.
 try { console.log("Goc", JSON.stringify(await runSideMarkets({ repo, db: new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), now }), null, 2)); }
 catch (x) { console.log("Goc: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }

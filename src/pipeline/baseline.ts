@@ -63,7 +63,8 @@ export interface BaselineDeps {
   /** Ma giai (leagueID) BongdaInfo -> C1/C2/C3. Chi hang co ma nam trong bang nay moi duoc lap cho trong cho cac cup; khong khai bao thi BongdaInfo KHONG lap C1/C2/C3. */
   bongdaCupIds?: Record<string, LeagueCode>;
   /** Keo the (Tai/Xiu tong the ca tran) tu oddschecker: ghi card_ou_line/card_odds_* vao match_side_markets. Khong truyen thi bo qua. Loi/bi chan KHONG lam hong GD1. */
-  cardOdds?: (m: { league: LeagueCode; home: string[]; away: string[] }) => Promise<{ lines: { line: number; a: number; b: number }[]; main: { line: number; a: number; b: number } | null; bookmaker: string | null; url: string | null; why: string[] }>;
+  cardPrepare?: (leagues: LeagueCode[]) => void;
+  cardOdds?: (m: { league: LeagueCode; home: string[]; away: string[] }) => Promise<{ lines: { line: number; a: number; b: number }[]; main: { line: number; a: number; b: number } | null; hcp?: { line: number; a: number; b: number } | null; bookmaker: string | null; url: string | null; why: string[] }>;
 }
 
 export const DOMESTIC_LEAGUES: readonly string[] = ["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1"];
@@ -387,15 +388,26 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     const rep: NonNullable<BaselineReport["cardOdds"]> = { written: 0, missing: 0, reasons: [] };
     const aliases = Object.entries(await d.repo.loadAliases().catch(() => ({} as Record<string, string>)));
     const namesOf = (c: ClubRef): string[] => [...new Set([c.club_name, ...aliases.filter(([, id]) => id === c.club_id).map(([a]) => a)])];
-    const cardRows: Record<string, unknown>[] = [];
-    for (const { base, league, home, away } of pend) {
+    const cardRows: Record<string, unknown>[] = [], hcpRows: Record<string, unknown>[] = [];
+    // Tran da co keo the (chay GD1 lai) thi khong goi API nua.
+    const done = new Set(await d.repo.loadCardFilled?.(pend.map((p) => String(p.base.match_id))).catch(() => []) ?? []);
+    const todo = pend.filter((p) => !done.has(String(p.base.match_id)));
+    d.cardPrepare?.(todo.map((p) => p.league));
+    for (const { base, league, home, away } of todo) {
       let r: Awaited<ReturnType<NonNullable<BaselineDeps["cardOdds"]>>>;
       try { r = await d.cardOdds({ league, home: namesOf(home), away: namesOf(away) }); }
       catch (e) { r = { lines: [], main: null, bookmaker: null, url: null, why: [String(e)] }; }
-      if (!r.main) { rep.missing++; if (rep.reasons.length < 10) rep.reasons.push({ match: String(base.match_title), why: r.why.join("; ") || "khong co keo the" }); continue; }
-      cardRows.push({ match_id: String(base.match_id), card_ou_line: r.main.line, card_odds_over: r.main.a, card_odds_under: r.main.b });
+      if (!r.main && !r.hcp) { rep.missing++; if (rep.reasons.length < 10) rep.reasons.push({ match: String(base.match_title), why: r.why.join("; ") || "khong co keo the" }); continue; }
+      // Moi loai keo ghi rieng: upsert PostgREST can cac dong cung bo cot.
+      const id = String(base.match_id);
+      if (r.main) cardRows.push({ match_id: id, card_ou_line: r.main.line, card_odds_over: r.main.a, card_odds_under: r.main.b });
+      if (r.hcp) hcpRows.push({ match_id: id, card_handicap_line: r.hcp.line, card_odds_home: r.hcp.a, card_odds_away: r.hcp.b });
     }
-    try { if (cardRows.length) await d.repo.upsertSideForm(cardRows); rep.written = cardRows.length; }
+    try {
+      if (cardRows.length) await d.repo.upsertSideForm(cardRows);
+      if (hcpRows.length) await d.repo.upsertSideForm(hcpRows);
+      rep.written = new Set([...cardRows, ...hcpRows].map((x) => x.match_id)).size;
+    }
     catch (e) { rep.written = 0; rep.missing += cardRows.length; rep.error = String(e); report.providerFailures.push(`match_side_markets(card): ${String(e)}`); }
     report.cardOdds = rep;
   }
