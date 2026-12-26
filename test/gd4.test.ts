@@ -25,12 +25,12 @@ const HIDDEN = /xg_variance|root_cause|clv|rcii|calibration|L-0[1-4]/i;
 test("the tran GD4: ty so, trang thai, lai/lo rong va hai nut; chi tiet tung tang chi hien khi bam", () => {
   const h = A.auditCardHtml(done, { ...CTX, pinned: false });
   assert.ok(h.includes("ĐÃ KIỂM TOÁN") && h.includes("2 - 1") && h.includes("Elche") && h.includes("Sevilla") && h.includes("08/12 - 00:30"));
-  assert.ok(h.includes("+14.4 Coin") && h.includes("tone-ok") && h.includes("data-pin="));
+  assert.ok(h.includes("+1.9 Coin") && h.includes("tone-ok") && h.includes("data-pin="));
   assert.ok(h.includes('data-modal="a_res"') && h.includes('data-modal="a_pnl"'));
   assert.ok(!/36\.9|35 Coin|-35|Under|Chấp/.test(h), "lai/lo tung tang va kem khong hien tren the");
   assert.ok(!HIDDEN.test(h));
   clean(h);
-  assert.ok(A.auditCardHtml({ ...done, net_pnl_coin: -20 }, { ...CTX, pinned: false }).includes("tone-bad"));
+  assert.ok(A.auditCardHtml({ ...done, tier1_result_pnl: -20 }, { ...CTX, pinned: false }).includes("tone-bad"));
   const doing = A.auditCardHtml({ ...base, ft_score_actual: "0-0", audit_verified: false }, { ...CTX, pinned: true });
   assert.ok(doing.includes("ĐANG KIỂM TOÁN") && doing.includes("0 - 0") && doing.includes("ĐÃ GHIM"));
   const none = A.auditCardHtml(base, { ...CTX, pinned: false });
@@ -50,18 +50,26 @@ test("cua so Ket qua: ty so cuoi, xG thuc te; xG chua co thi bao ro, khong dien 
 test("cua so Lai/lo: tung tang kem thi truong cua Tang 1-2, Tang 3-4 la xien, tong rong; thieu thi bao", () => {
   const p = A.modalHtml("a_pnl", done, CTX);
   assert.ok(p.includes("Lãi / lỗ theo tầng") && p.includes("Tầng 1 · Chấp · Đội khách +0.50") && p.includes("+36.9 Coin") && p.includes("Tầng 2 · Tài/Xỉu · Xỉu 3.00") && p.includes("-35 Coin"));
-  assert.ok(p.includes("Tầng 3 · Xiên") && p.includes("Tầng 4 · Xiên") && p.includes("+12.5 Coin") && p.includes("Lãi / lỗ ròng") && p.includes("+14.4 Coin"));
+  assert.ok(!p.includes("Xiên") && p.includes("Lãi / lỗ ròng") && p.includes("+1.9 Coin"));
   assert.ok(!HIDDEN.test(p)); clean(p);
-  assert.ok(A.modalHtml("a_pnl", base, CTX).includes("Chưa có kết quả lãi lỗ"));
+  const e = A.modalHtml("a_pnl", base, CTX);
+  assert.ok(e.includes("Tầng 1") && e.includes("Tầng 2") && e.includes("—")); clean(e);
   assert.equal(A.modalHtml("khac", base, CTX), "");
 });
 
 test("tong ket trong ngay: so tran da kiem toan, lai/lo rong, so tran co lai", () => {
-  const h = A.summaryHtml([done, { ...done, match_id: "b", net_pnl_coin: -20 }, { ...base, match_id: "c" }, { ...base, match_id: "d", ft_score_actual: "1-1", audit_verified: false }], CTX);
+  const h = A.summaryHtml([done, { ...done, match_id: "b", tier1_result_pnl: 15, net_pnl_coin: -20 }, { ...base, match_id: "c" }, { ...base, match_id: "d", ft_score_actual: "1-1", audit_verified: false }], CTX);
   assert.ok(h.includes("2/4") && h.includes("-5.6 Coin") && h.includes("1/2"));
   assert.ok(A.summaryHtml([base], CTX).includes("0/1") && !/Coin/.test(A.summaryHtml([base], CTX)));
   assert.ok(A.summaryHtml([], CTX).includes("0/0"));
   clean(h);
+});
+
+test("bang xien: ROI rieng, lai/lo rong trong ngay gom ca xien va khong tinh trung", () => {
+  const tk = [{ tier: 3, legs: 2, status: "SETTLED", stake_coin: 30, result_pnl: -30, legs_detail: [{ match_title: "A vs B", market_code: "OU_UNDER_3" }] }];
+  const p = A.parlayHtml(tk, CTX);
+  assert.ok(p.includes("Bảng xiên") && p.includes("-30 Coin") && p.includes("-100%")); clean(p);
+  assert.ok(A.summaryHtml([done], CTX, tk).includes("-28.1 Coin"));   // 36.9 - 35 - 30
 });
 
 test("GD4 du 6 ngon ngu; ty so la chuoi tuy y van an toan (khong chen HTML)", () => {
