@@ -139,13 +139,13 @@ test("GD2: cung bo cuc GD1 voi gia HIEN TAI; 3 nut cuoi la EV / Smart Money / Ba
   const h = S.trackCardHtml(cur, { lang: "vi", tz: "Asia/Ho_Chi_Minh", pinned: true });
   assert.ok(h.includes("1.61") && h.includes("4.10") && h.includes("7.40") && h.includes("+0.25") && h.includes("-0.25") && h.includes("1.96") && h.includes("1.97") && !h.includes("0.96") && h.includes("o2.75") && h.includes("u2.75"));
   assert.ok(h.includes("Toàn Trận - 1X2") && h.includes("(Châu Âu)") && h.includes("Cập nhật 22:05"));
-  assert.ok(h.includes("+5.2%") && h.includes("Nghiêng về khách") && h.includes("Phát hiện bẫy odds") && h.includes("tone-bad"));
+  assert.ok(h.includes("Bẫy Odds") && !h.includes("+5.2%") && !h.includes("Nghiêng về khách") && !h.includes("Phát hiện bẫy") && h.includes("tone-bad"));
   assert.ok(h.includes('data-modal="ev"') && h.includes('data-modal="smart"') && h.includes('data-modal="trap"'));
   assert.ok(!h.includes('data-modal="h2h"') && !h.includes('data-modal="xg"') && !h.includes('data-modal="poisson"'));
   assert.ok(h.includes("ĐÃ GHIM") && h.includes("data-pin="));
   assert.ok(!h.includes("0.98"), "khong dung gia mo cua cua GD1");
   const none = S.trackCardHtml({ ...base, odds_home_opening: 0.98, handicap_opening: 0.5 }, { lang: "vi", tz: "Asia/Ho_Chi_Minh", pinned: false });
-  assert.ok(!/undefined|null|NaN/.test(none) && !none.includes("0.98") && none.includes("Chưa có dữ liệu"));
+  assert.ok(!/undefined|null|NaN/.test(none) && !none.includes("0.98") && !none.includes("chv"));
   for (const k of ["ev", "smart", "trap"]) {
     const m = S.modalHtml(k, cur, { lang: "vi", tz: "Asia/Ho_Chi_Minh" });
     assert.ok(m.includes("bigv") && !/undefined|null|NaN/.test(m));
