@@ -29,6 +29,7 @@ on:
           - chay-gd4b
           - nap-lich-su-h2h
           - nap-goc
+          - nap-phut
           - theo-doi-phong-cach
           - bao-cao-tuan
           - tu-hoc
@@ -351,6 +352,22 @@ jobs:
 
   theo-doi-phong-cach:
     if: (github.event_name == 'schedule' && github.event.schedule == '0 3 1 * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'theo-doi-phong-cach')
+  nap-phut:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-phut'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nap bu phut thi dau 14 ngay
+        run: node --experimental-strip-types --no-warnings scripts/nap-phut.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -508,7 +525,7 @@ jobs:
 
   # Bat ky viec nao o tren that bai thi bao mail ngay.
   bao-loi:
-    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc]
+    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
