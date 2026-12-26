@@ -45,7 +45,7 @@ test("cua so Tang 1/Tang 2/Top 3: hien keo, gia, Coin, xac suat, edge, rui ro; t
   const t1 = G.modalHtml("t1", locked, CTX);
   assert.ok(t1.includes("Tầng 1 · Chính") && t1.includes("Chấp · Đội khách +0.50") && t1.includes("1.96") && t1.includes("45 Coin") && t1.includes("57.0%") && t1.includes("+6.1%") && t1.includes("Vừa"));
   const t2 = G.modalHtml("t2", locked, CTX);
-  assert.ok(t2.includes("Tầng 2 · Dự phòng") && t2.includes("Tài/Xỉu · Under 3.00") && t2.includes("35 Coin"));
+  assert.ok(t2.includes("Tầng 2 · Dự phòng") && t2.includes("Tài/Xỉu · Xỉu 3.00") && t2.includes("35 Coin"));
   const top = G.modalHtml("top3", { ...locked, top3_predictions_summary: JSON.stringify(locked.top3_predictions_summary) }, CTX);
   assert.ok(top.includes("Chấp · Đội khách +0.50") && top.includes("57.0%"));
   assert.ok(G.modalHtml("t1", base, CTX).includes("Không đủ yêu cầu"));

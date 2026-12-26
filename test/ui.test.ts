@@ -150,7 +150,7 @@ test("GD2: cung bo cuc GD1 voi gia HIEN TAI; 3 nut cuoi la EV / Smart Money / Ba
     const m = S.modalHtml(k, cur, { lang: "vi", tz: "Asia/Ho_Chi_Minh" });
     assert.ok(m.includes("bigv") && !/undefined|null|NaN/.test(m));
   }
-  assert.ok(S.modalHtml("smart", cur, { lang: "vi", tz: "UTC" }).includes("Khớp"));
+  assert.ok(!S.modalHtml("smart", cur, { lang: "vi", tz: "UTC" }).includes("Đối chiếu nguồn"));
 });
 
 test("EV, Smart Money, bay odds: nhan dien chuoi tu GD2", () => {

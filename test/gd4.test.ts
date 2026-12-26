@@ -49,7 +49,7 @@ test("cua so Ket qua: ty so cuoi, xG thuc te; xG chua co thi bao ro, khong dien 
 
 test("cua so Lai/lo: tung tang kem thi truong cua Tang 1-2, Tang 3-4 la xien, tong rong; thieu thi bao", () => {
   const p = A.modalHtml("a_pnl", done, CTX);
-  assert.ok(p.includes("Lãi / lỗ theo tầng") && p.includes("Tầng 1 · Chấp · Đội khách +0.50") && p.includes("+36.9 Coin") && p.includes("Tầng 2 · Tài/Xỉu · Under 3.00") && p.includes("-35 Coin"));
+  assert.ok(p.includes("Lãi / lỗ theo tầng") && p.includes("Tầng 1 · Chấp · Đội khách +0.50") && p.includes("+36.9 Coin") && p.includes("Tầng 2 · Tài/Xỉu · Xỉu 3.00") && p.includes("-35 Coin"));
   assert.ok(p.includes("Tầng 3 · Xiên") && p.includes("Tầng 4 · Xiên") && p.includes("+12.5 Coin") && p.includes("Lãi / lỗ ròng") && p.includes("+14.4 Coin"));
   assert.ok(!HIDDEN.test(p)); clean(p);
   assert.ok(A.modalHtml("a_pnl", base, CTX).includes("Chưa có kết quả lãi lỗ"));
