@@ -1,5 +1,5 @@
 // Thu lay keo the oddschecker bang trinh duyet that cho MOT tran, in ket qua doc duoc, luu anh chup + HTML vao debug/.
-//   npm i --no-save playwright playwright-extra puppeteer-extra-plugin-stealth && npx playwright install --with-deps chromium
+//   npm i --no-save playwright && npx playwright install --with-deps chromium
 //   node --experimental-strip-types --no-warnings scripts/debug-oddschecker-cards.ts https://www.oddschecker.com/football/english/premier-league/aston-villa-v-leeds/winner
 // (Tren GitHub: workflow "Kiem tra oddschecker" lam san, bam Run workflow roi tai artifact.)
 import { readFileSync } from "node:fs";
@@ -27,7 +27,14 @@ if (/\.html?$/i.test(arg) && !arg.startsWith("http")) {
   const br = await openOddscheckerBrowser({ debugDir: "debug" });
   try {
     const lg = Object.values(OC_LEAGUE_PATH).find((p) => m[1].startsWith(p + "/"));
-    if (lg) { const ev = eventsFromHtml(await br.hubHtml(lg), lg); console.log(`Trang giai ${lg}: ${ev.length} link tran`, ev.slice(0, 5).map((x) => `${x.homeSlug} v ${x.awaySlug}`)); }
+    if (lg) {
+      try {
+        const ev = eventsFromHtml(await br.hubHtml(lg), lg);
+        console.log(`Trang giai ${lg}: ${ev.length} link tran`, ev.slice(0, 5).map((x) => `${x.homeSlug} v ${x.awaySlug}`));
+      } catch (err: any) {
+        console.warn(`⚠️ Khong the lay danh sach tran tu trang giai ${lg}: ${err?.message || err}. Tiep tuc lay keo tran phu...`);
+      }
+    }
     report(await br.cardsHtml(m[1]));
   } finally { await br.close(); }
 }
