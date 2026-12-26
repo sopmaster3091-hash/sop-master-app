@@ -11,7 +11,7 @@ import { E17_LOCK } from "../repo.ts";
 import type { BaselineRow, ClubMeta, LockinRow, MinuteRow, ParlayLegRow, ParlayTicketRow, Repo, TrackingRow } from "../repo.ts";
 import {
   assignTiers, brakeLevel, goalBetsClash, buildTickets, candidateCode, capByDailyBankroll, coachChangeActive, D6_SHRINK, dateUtc, DEFAULT_MODEL_WEIGHT,
-  DAILY_BANKROLL, e07XgMultiplier, modelCandidates, PARLAY, rule_checkCoreAxis, rule_checkLfi, rule_checkRqi, tierStakes, weeklyBrake,
+  DAILY_BANKROLL, e07XgMultiplier, lfiLevel, modelCandidates, PARLAY, rule_checkCoreAxis, rule_checkLfi, rule_checkRqi, tierStakes, weeklyBrake,
   availableBankroll, defensivePenalty, rqiImpact, spAdjust, SP_EDGE_G3_TRIGGER, spEdge, styleMatchup, styleTags, THRESHOLDS, wpf,
 } from "../../engine/index.ts";
 import type { AbsentPosition, Candidate, PoolLeg, Side, TierPick, TierStakes } from "../../engine/index.ts";
@@ -102,7 +102,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const sqH = analyzeSquad({ clubId: i.homeClub, starters: hs, subs: L.home.subs, log: i.log, kickoff });
   const sqA = analyzeSquad({ clubId: i.awayClub, starters: as, subs: L.away.subs, log: i.log, kickoff });
 
-  const excludeBacks: Side[] = [], demoteBacks: Side[] = [];
+  const excludeBacks: Side[] = [], demoteBacks: Side[] = [], demoteRqiBacks: Side[] = [];
   const axis = (sq: SquadResult) => (sq.coreAbsent ? rule_checkCoreAxis(sq.coreAbsent) : null);
   const axH = axis(sqH), axA = axis(sqA);
   if (axH) { excludeBacks.push("home"); codes.push("E-03"); labels.push(`${axH.label} (nha)`); }
@@ -128,7 +128,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
     if (fouls === null) missing.push(`Loi pham then chot (${side}): nhat ky chua du so lieu`);
     return Math.min(0.3, defensivePenalty(errors ?? 0, fouls ?? 0));
   };
-  const penH = penOf(inp.defErrors?.home, sqH.keyFoulsAvg, "nha"), penA = penOf(inp.defErrors?.away, sqA.keyFoulsAvg, "khach");
+  const penH = penOf(inp.defErrors?.home ?? sqH.defErrors, sqH.keyFoulsAvg, "nha"), penA = penOf(inp.defErrors?.away ?? sqA.defErrors, sqA.keyFoulsAvg, "khach");
   if (penH === null && penA === null) missing.push("Cong thuc 4: thieu loi phong ngu va loi pham then chot");
 
   const mot = i.motivation ?? NO_MOTIVATION;
@@ -144,12 +144,14 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
     if (wpfV !== null && wpfV < 1) { lh *= wpfV; la *= wpfV; labels.push(`WPF ${wpfV.toFixed(2)}: thoi tiet/san bai giam xG`); }
     if (style && style.matchup !== "neutral") { lh *= style.home; la *= style.away; labels.push(`TSS ${style.home.toFixed(2)}/${style.away.toFixed(2)}: ${style.label}`); }
     const e09H = sqH.rqi !== null ? rule_checkRqi(sqH.rqi) : null, e09A = sqA.rqi !== null ? rule_checkRqi(sqA.rqi) : null;
-    if (e09H) { lh = Math.max(0.05, lh - 0.125); la += 0.125; codes.push("E-09"); labels.push(`${e09H.label} (nha)`); }
-    if (e09A) { la = Math.max(0.05, la - 0.125); lh += 0.125; if (!codes.includes("E-09")) codes.push("E-09"); labels.push(`${e09A.label} (khach)`); }
-    if (spV !== null) { const adj = spAdjust(spV); lh = Math.max(0.05, lh + adj.home); la = Math.max(0.05, la + adj.away); }
+    if (e09H) { lh = Math.max(0.05, lh - 0.125); la += 0.125; codes.push("E-09"); labels.push(`${e09H.label} (nha)`); demoteRqiBacks.push("home"); }
+    if (e09A) { la = Math.max(0.05, la - 0.125); lh += 0.125; if (!codes.includes("E-09")) codes.push("E-09"); labels.push(`${e09A.label} (khach)`); demoteRqiBacks.push("away"); }
+    if (spV !== null && !(i.b.baseline_payload as { spEdge?: unknown } | null | undefined)?.spEdge) { const adj = spAdjust(spV); lh = Math.max(0.05, lh + adj.home); la = Math.max(0.05, la + adj.away); }
     if (penH !== null) { la += penH; if (penH > 0) labels.push(`Loi phong ngu nha +${penH.toFixed(2)} xG cho khach`); }
     if (penA !== null) { lh += penA; if (penA > 0) labels.push(`Loi phong ngu khach +${penA.toFixed(2)} xG cho nha`); }
   }
+  for (const [sq, side] of [[sqH, "nha"], [sqA, "khach"]] as const)
+    if (sq.lfi !== null && lfiLevel(sq.lfi) === "warn") labels.push(`[CANH BAO MET MOI] LFI ${sq.lfi.toFixed(2)} (${side})`);
   if (lfiH) { codes.push("E-07"); labels.push("LFI cao (nha)"); }
   if (lfiA) { if (!codes.includes("E-07")) codes.push("E-07"); labels.push("LFI cao (khach)"); }
 
@@ -169,7 +171,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
     ? modelCandidates(lh, la, marketInput(i.consensus), DEFAULT_MODEL_WEIGHT, d6 ? D6_SHRINK : 0) : [];
   if (cands.length === 0) { labels.push(MISSING + " (keo hoac xG nen)"); }
 
-  const tiers = assignTiers(cands, { lineupVerified: true, xgSource: (i.b.xg_source as string | null) ?? null, excludeBacks, demoteBacks, smartMoney: tp.towards ?? null, stakes: i.stakes });
+  const tiers = assignTiers(cands, { lineupVerified: true, xgSource: (i.b.xg_source as string | null) ?? null, excludeBacks, demoteBacks, demoteRqiBacks, smartMoney: tp.towards ?? null, stakes: i.stakes });
   codes.push(...tiers.codes.filter((c) => !codes.includes(c))); labels.push(...tiers.labels);
   const overCand = cands.filter((c) => c.market === "OU" && c.selection === "OVER")[0] ?? null;
   const ccriNum = i.b.composite_card_risk_index === null || i.b.composite_card_risk_index === undefined ? null : Number(i.b.composite_card_risk_index);
@@ -225,7 +227,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
         inputs_missing: missing, unavailable: ["CCRI the", "Travel_Penalty LFI (chua co du lieu di chuyen, tinh 0)"],
         cands: cands.map((c) => ({ ...c })),
         // Đầu vào để phanh trận T-15p tính lại kèo mà không phải gọi lại nguồn kèo
-        consensus: i.consensus ?? null, exclude_backs: excludeBacks, demote_backs: demoteBacks, smart_money: tp.towards ?? null, d6,
+        consensus: i.consensus ?? null, exclude_backs: excludeBacks, demote_backs: demoteBacks, demote_rqi_backs: demoteRqiBacks, smart_money: tp.towards ?? null, d6,
       },
     },
   };
@@ -293,7 +295,7 @@ export function evaluateBreaker(i: BreakerInput): BreakerOutcome {
     const re = assignTiers(cands, {
       lineupVerified: true, xgSource: (payload.model_source as string | null) ?? null,
       excludeBacks: [...new Set([...((payload.exclude_backs ?? []) as Side[]), ...broken])],
-      demoteBacks: (payload.demote_backs ?? []) as Side[], smartMoney: (payload.smart_money ?? null) as Side | null,
+      demoteBacks: (payload.demote_backs ?? []) as Side[], demoteRqiBacks: (payload.demote_rqi_backs ?? []) as Side[], smartMoney: (payload.smart_money ?? null) as Side | null,
       stakes: i.stakes, excludeCodes: [t1?.market_code, t2?.market_code].filter((x): x is string => !!x),
     });
     if (t1 && re.tier1) newT1 = { ...re.tier1, note };

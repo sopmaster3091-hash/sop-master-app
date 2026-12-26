@@ -37,6 +37,7 @@ export interface SquadResult {
   impact: number | null;            // tổng Impact_RQI_Penalty (âm), áp vào xG của đội
   lfi: number | null;
   keyFoulsAvg: number | null;       // số lỗi TB/trận cao nhất trong các hậu vệ + tiền vệ trung tâm đá chính hôm nay (công thức 4)
+  defErrors: number | null;         // lỗi dẫn đến cú sút TB/trận, cộng các hậu vệ + tiền vệ trung tâm đá chính (công thức 4)
   notes: string[];
 }
 
@@ -44,7 +45,7 @@ const DAY = 86400000;
 const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
 export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs: PlayerLine[]; log: MinuteRow[]; kickoff: Date }): SquadResult {
-  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, impact: null, lfi: null, keyFoulsAvg: null, notes: [] };
+  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, impact: null, lfi: null, keyFoulsAvg: null, defErrors: null, notes: [] };
   const club = a.log.filter((r) => r.club_id === a.clubId);
   const matches = [...new Map(club.map((r) => [r.match_ref, r.match_date])).entries()].sort((x, y) => y[1].localeCompare(x[1]));
   const last5 = new Set(matches.slice(0, 5).map((m) => m[0]));
@@ -57,6 +58,12 @@ export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs
   });
   res.keyFoulsAvg = foulAvgs.length ? Math.max(...foulAvgs) : null;
   if (res.keyFoulsAvg === null) res.notes.push("Loi ca nhan: nhat ky chua co so loi cua du 3 tran cho hau ve/tien ve trung tam");
+
+  const errAvgs = a.starters.filter((p) => p.role === "CB" || p.role === "FB" || p.role === "CM").flatMap((p) => {
+    const rows = club.filter((r) => r.player_id === pkey(p.id) && r.errors_leading_to_shot !== null && r.errors_leading_to_shot !== undefined && r.minutes_played > 0);
+    return rows.length >= 3 ? [rows.reduce((s, r) => s + Number(r.errors_leading_to_shot), 0) / rows.length] : [];
+  });
+  res.defErrors = errAvgs.length ? errAvgs.reduce((s, x) => s + x, 0) : null;
 
   // ---- LFI: cần ít nhất 2 trận của đội đã ghi trong 14 ngày gần nhất ----
   const recent = club.filter((r) => (a.kickoff.getTime() - new Date(r.match_date).getTime()) / DAY < 14 && (a.kickoff.getTime() - new Date(r.match_date).getTime()) >= 0);

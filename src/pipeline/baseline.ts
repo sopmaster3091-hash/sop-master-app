@@ -8,7 +8,7 @@ import { ClubMatcher } from "../clubMatch.ts";
 import type { ClubRef } from "../clubMatch.ts";
 import { CCRI_THRESHOLD, DC_RHO, ccri, ccriFlag, matchIdFromClubIds, spEdge } from "../../engine/index.ts";
 import type { SetPieceTeam } from "../../engine/index.ts";
-import { h2hContextFor } from "./h2hContext.ts";
+import { h2hContextFor, careerOf } from "./h2hContext.ts";
 import type { FixtureProvider, LeagueCode, NormFixture, OddsProvider } from "../providers/types.ts";
 import type { OddsFeed } from "../providers/freeSources.ts";
 import type { EspnEvent } from "../providers/espnOdds.ts";
@@ -219,6 +219,10 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
   const cardRisk = d.cardRisk ?? (d.cardRiskFactory ? await d.cardRiskFactory((n, lg) => matcher.match(n, lg) ?? null).catch(() => null) : null);
   const fm = { h2h3d: { applied: 0, none: 0 }, spEdge: { applied: 0, none: 0 }, ccri: { applied: 0, flagged: 0, none: 0 } };
   const resolveAny = (name: string): string | null => matcher.match(name) ?? null;
+  // CT3 chieu 3: loi o day khong duoc lam hong GD1.
+  const career = (await d.repo.loadCoachCareer?.().catch(() => [])) ?? [];
+  // loadClubs khong tra head_coach/coach_since: phai lay tu clubMeta, neu khong chieu 2 khong bao gio chay.
+  const coachOf = new Map(((await d.repo.clubMeta?.().catch(() => [])) ?? []).map((c) => [c.club_id, c]));
   // CT1: tai phong do cua moi tran truoc, vi trung binh ban thang cua cup tinh tu toan bo cac tran nay.
   const forms = new Map<Record<string, unknown>, TeamForm>();
   const formNote = new Map<Record<string, unknown>, string>();
@@ -265,7 +269,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     const model = DOMESTIC.includes(league) ? models.get(league) ?? null : null;
     const ctx: MatchContext = {};
     // CT3: ma tran H2H (chieu 1 CLB vs CLB, chieu 2 HLV vs HLV tai CLB hien tai; chieu 3 chua co nguon)
-    const hm = h2hContextFor(base.h2h_history as never, hid, aid, resolveAny, home.coach_since, away.coach_since);
+    const hm = h2hContextFor(base.h2h_history as never, hid, aid, resolveAny, coachOf.get(hid)?.coach_since ?? home.coach_since, coachOf.get(aid)?.coach_since ?? away.coach_since, careerOf(career, coachOf.get(hid)?.head_coach, coachOf.get(aid)?.head_coach));
     if (hm) ctx.h2h = { home: hm.home, away: hm.away };
     // CT5: SP_Edge cong thang vao xG baseline, kep +-0.25 moi ben
     let sp: { home: SetPieceTeam; away: SetPieceTeam } | null = null;
@@ -293,6 +297,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     }
     if (!sp) { const xh = xgSetPiece(ctx.xg.home), xa = xgSetPiece(ctx.xg.away); if (xh && xa) sp = { home: xh, away: xa }; }
     if (sp) ctx.spEdge = spEdge(sp.home, sp.away);
+    if (sp) base.setpiece_xg_xga_stat = sp;   // CT5: GD3 doc lai de danh dau SP_Edge
     // Giai noi dia co xG cua ca hai doi: dung xG that, bo qua nhanh Elo (CT1 tren xG, CT2 theo loi the san cua giai).
     // LOI TRUOC DAY: d.minGames khong co mac dinh (undefined) nen `length >= undefined` luon sai -> nhanh xG that KHONG BAO GIO chay, moi tran deu goals_based.
     if (model && enoughXg(ctx.xg, d.minGames)) {
@@ -318,7 +323,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     if (!pred && model) { pred = predictWithModel(model, hid, aid, d.minGames, ctx, ko.toISOString().slice(0, 10)); if (pred && d.elo) payload.ct1 = { basis: "chi cac tran trong giai", why }; }
     if (pred) {
       payload.dc_rho = DC_RHO;   // truy vet: rho Dixon-Coles da dung cho tran nay (de doi chieu khi backtest/doi rho)
-      if (hm) { fm.h2h3d.applied++; payload.h2h3d = { netDiff: hm.netDiff, mgrCurrent: hm.mgrCurrent, impact: hm.impact, homeFactor: hm.home, awayFactor: hm.away, dims: hm.dims }; } else fm.h2h3d.none++;
+      if (hm) { fm.h2h3d.applied++; payload.h2h3d = { mgrCareer: hm.dims.mgrCareer, netDiff: hm.netDiff, mgrCurrent: hm.mgrCurrent, impact: hm.impact, homeFactor: hm.home, awayFactor: hm.away, dims: hm.dims }; } else fm.h2h3d.none++;
       if (sp) { fm.spEdge.applied++; payload.spEdge = { edge: ctx.spEdge, homeAdj: pred.adj?.spHome, awayAdj: pred.adj?.spAway }; } else fm.spEdge.none++;
     }
     if (pred) {

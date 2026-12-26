@@ -12,7 +12,10 @@ export function parseWeather(raw: unknown): WeatherFlags | null {
   if (typeof raw !== "string" || !raw.trim()) return null;
   const t = fold(raw);
   const rain = /rain|mua/.test(t), snow = /snow|tuyet/.test(t), badPitch = /bad|xau|pitch|waterlogged|sinh lay/.test(t);
-  if (rain || snow || badPitch) return { rain, snow, badPitch };
+  const wind = /wind/.test(t);
+  const rainLevel = /rain_heavy/.test(t) ? "heavy" : /rain_moderate/.test(t) ? "moderate" : /rain_light/.test(t) ? "light" : undefined;
+  const snowLevel = /snow_heavy/.test(t) ? "heavy" : /snow_light/.test(t) ? "light" : undefined;
+  if (rain || snow || badPitch || wind) return { rain, snow, badPitch, ...(rainLevel ? { rainLevel } : {}), ...(snowLevel ? { snowLevel } : {}), ...(wind ? { wind } : {}) };
   return /normal|binh thuong|ok|clear|kho/.test(t) ? { rain: false, snow: false, badPitch: false } : null;
 }
 
