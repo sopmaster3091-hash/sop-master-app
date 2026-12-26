@@ -1,0 +1,27 @@
+name: Thu keo the
+on:
+  workflow_dispatch:
+    inputs:
+      sport_key:
+        description: "The Odds API sport key"
+        default: "soccer_epl"
+      tournament:
+        description: "OddsPapi tournamentId (17 = EPL)"
+        default: "17"
+permissions:
+  contents: read
+jobs:
+  thu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - run: node scripts/card-odds-probe.mjs
+        env:
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+          SPORT_KEY: ${{ inputs.sport_key }}
+          ODDSPAPI_TOURNAMENT: ${{ inputs.tournament }}
