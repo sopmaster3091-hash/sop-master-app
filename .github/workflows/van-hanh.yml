@@ -117,7 +117,7 @@ jobs:
         with:
           node-version: "22"
       - name: Cai trinh duyet (keo the oddschecker)
-        if: ${{ vars.ODDSCHECKER_CARDS != '0' }}
+        if: ${{ vars.ODDSCHECKER_CARDS == '1' }}
         continue-on-error: true
         run: npm i --no-save playwright && npx playwright install --with-deps chromium
       - name: Chay GD1
@@ -134,6 +134,9 @@ jobs:
           BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
           BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
           BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+          ODDSPAPI_BOOKMAKERS: ${{ vars.ODDSPAPI_BOOKMAKERS }}
           ODDSCHECKER_CARDS: ${{ vars.ODDSCHECKER_CARDS }}
           ODDSCHECKER_BUDGET_MS: ${{ vars.ODDSCHECKER_BUDGET_MS }}
           ODDSCHECKER_BOOKMAKER: ${{ vars.ODDSCHECKER_BOOKMAKER }}
@@ -327,11 +330,13 @@ jobs:
       - name: Lap danh sach tran can lay xG (data/xg-matches.json)
         run: node --experimental-strip-types --no-warnings scripts/build-xg-matches.ts
         env:
+          XG_PER_TEAM: ${{ vars.XG_PER_TEAM }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Nap xG vao team_xg_history
         run: node --experimental-strip-types --no-warnings scripts/ingest-xg.ts
         env:
+          XG_FORCE: ${{ vars.XG_FORCE }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
@@ -352,22 +357,6 @@ jobs:
 
   theo-doi-phong-cach:
     if: (github.event_name == 'schedule' && github.event.schedule == '0 3 1 * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'theo-doi-phong-cach')
-  nap-phut:
-    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-phut'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - name: Nap bu phut thi dau 14 ngay
-        run: node --experimental-strip-types --no-warnings scripts/nap-phut.ts
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
-
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -386,6 +375,22 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  nap-phut:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-phut'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nap bu phut thi dau 14 ngay
+        run: node --experimental-strip-types --no-warnings scripts/nap-phut.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
 
   tu-hoc:
     if: (github.event_name == 'schedule' && github.event.schedule == '0 21 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'tu-hoc')
