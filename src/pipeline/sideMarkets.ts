@@ -141,6 +141,49 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
   return rep;
 }
 
+// ------------------------------------------------------------------ Bien dong keo THE
+/** Mo = keo the GD1 da luu (match_side_markets.card_*), hien tai = gia vua lay lai. Chi so khi CUNG dong. */
+export function cardMovement(open: ExtraLine[], now: ExtraLine[]): Record<string, unknown>[] {
+  const out: Record<string, unknown>[] = [];
+  for (const c of now) {
+    const o = open.find((x) => x.market === c.market && x.line === c.line);
+    if (!o) continue;
+    const [la, lb] = c.market === "AH" ? ["AH home", "AH away"] : ["Over", "Under"];
+    out.push({ group: "card", label: la, open: o.a, now: c.a }, { group: "card", label: lb, open: o.b, now: c.b });
+  }
+  return out;
+}
+
+type CardQuote = { line: number; a: number; b: number } | null | undefined;
+/** Lay lai keo the MOT lan moi tran, trong cua so quet GD2 (T-3h/T-2h), de tiet kiem luot API. Khong ghi de gia mo. */
+export async function runCardMovement(d: { repo: Repo; db: SideDb; now: Date; fetchCards: (m: { league: string; home: string[]; away: string[] }) => Promise<{ main: CardQuote; hcp?: CardQuote }> }): Promise<{ written: number; skipped: string[] }> {
+  const rep = { written: 0, skipped: [] as string[] };
+  const iso = (ms: number) => new Date(d.now.getTime() + ms).toISOString().replace("Z", "+00:00");
+  const baselines = (await d.repo.baselinesSince(iso(0), iso(4 * 3600000))).filter((b) => pickStage((new Date(b.kickoff_time_gmt7).getTime() - d.now.getTime()) / 60000));
+  if (!baselines.length) return rep;
+  const clubs = new Map((await d.repo.loadClubs()).map((c) => [c.club_id, c.club_name]));
+  const aliases = Object.entries(await d.repo.loadAliases());
+  const namesOf = (id: string, own: string): string[] => [...new Set([own, clubs.get(id), ...aliases.filter(([, cid]) => cid === id).map(([a]) => a)].filter((x): x is string => !!x))];
+  for (const b of baselines) {
+    try {
+      const old = await d.db.movementOf(b.match_id);
+      if (old.some((m) => m.group === "card")) continue;
+      const open = (await d.db.cardLines?.(b.match_id)) ?? [];
+      const ids = clubIdsFromMatchId(b.match_id, b.league_code);
+      if (!open.length || !ids) { rep.skipped.push(`${b.match_id}: chua co keo the GD1`); continue; }
+      const q = await d.fetchCards({ league: b.league_code, home: namesOf(ids.home, b.home_team), away: namesOf(ids.away, b.away_team) });
+      const now: ExtraLine[] = [];
+      if (q.hcp) now.push({ kind: "CARD", market: "AH", ...q.hcp, bookmaker: "CARD" });
+      if (q.main) now.push({ kind: "CARD", market: "OU", ...q.main, bookmaker: "CARD" });
+      const mv = cardMovement(open, now);
+      if (!mv.length) { rep.skipped.push(`${b.match_id}: khong co keo the cung dong`); continue; }
+      await d.db.upsertSide({ match_id: b.match_id, odds_movement: [...old, ...mv] });
+      rep.written++;
+    } catch (x) { rep.skipped.push(`${b.match_id}: ${x instanceof Error ? x.message : x}`); }
+  }
+  return rep;
+}
+
 // ------------------------------------------------------------------ Bien dong keo TOAN TRAN (nhom "full")
 // Truoc day chi co nhom "corner" duoc ghi vao odds_movement, nen the Bien dong keo cua tran khong co keo goc luon hien "Chua co du lieu".
 // Mo cua = anh chup T3H (G2A), hien tai = anh chup moi nhat. Chap va Tai/Xiu chi so gia khi CUNG dong; doi dong thi them mot dong "dong keo".
