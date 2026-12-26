@@ -26,7 +26,7 @@ test("extraForLockin: co gia + ky vong -> payload tham khao, SP_Edge xem xet co 
   const r = extraForLockin({ ccri: 8, spReview: true, extra: { lines: LINES, corners: { home: 6.5, away: 5.5 } } });
   assert.deepEqual(r.codes, ["E-08"]);
   assert.ok(r.labels.some((l) => /SP_EDGE XEM XET\] Tai goc tot nhat CORNER_OU_OVER_9.5/.test(l)));
-  assert.match(String(r.payload!.note), /chua vao Tang/);
+  assert.match(String(r.payload!.note), /xet cho Tang/);
   assert.equal(r.spCorner!.market_code, "CORNER_OU_OVER_9.5");
   const cold = extraForLockin({ ccri: 5, spReview: false, extra: { lines: LINES, corners: { home: 6.5, away: 5.5 } } });
   assert.deepEqual([cold.codes, cold.labels], [[], []]);
