@@ -4,7 +4,7 @@ import { DC_RHO, asianHandicapHome, asianTotalOver, outcome1x2, scoreMatrix, win
 import { blend, DEFAULT_MODEL_WEIGHT, devigProportional } from "./devig.ts";
 import { COACH_CHANGE_SAFETY_MARGIN } from "./context.ts";
 
-export type MarketCode = "1X2" | "AH" | "OU";
+export type MarketCode = "1X2" | "AH" | "OU" | "CORNER_AH" | "CORNER_OU" | "CARD_OU";
 export type Selection = "HOME" | "DRAW" | "AWAY" | "OVER" | "UNDER";
 export type Side = "home" | "away";
 
