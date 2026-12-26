@@ -1,8 +1,13 @@
 // Cong thuc 3: Ma tran H2H 3 chieu. Ham thuan, khong goi mang.
 //  Chieu 1: CLB vs CLB, time-decay 50/30/20 tren cac tran gan nhat (NetDiff theo ban thang, goc nhin doi NHA cua tran dang du doan).
 //  Chieu 2: HLV vs HLV tai CLB hien tai = cac tran H2H tu ngay CA HAI HLV hien tai nham chuc.
-//  Chieu 3: HLV vs HLV toan bo su nghiep: CHUA co nguon du lieu -> khong tinh, khong dien thay (D1).
-import { h2hFactors } from "./context.ts";
+//  Chieu 3: HLV vs HLV toan bo su nghiep (bang coach_h2h_career). Thieu thi dong gop 0, khong dien thay (D1).
+//  Dac ta 20/12: Impact = 0.05*NetDiff + 0.05*dWin2 (can >= 2 tran) + 0.03*dWin3 (can >= 5 tran).
+import { clamp } from "./xg.ts";
+
+export const MGR_CURRENT_MIN = 2, MGR_CAREER_MIN = 5;
+/** Goc nhin HLV doi NHA. */
+export interface CareerRecord { homeWins: number; draws: number; awayWins: number }
 
 /** TRONG SO THEO NHOM (khac CT1 xG, xem engine/xg.ts): H2H chi co toi da 5 tran nen chia 3 nhom lien tiep (5 -> 2/2/1) roi nhan 50/30/20. Co chu y KHONG doi sang trong so theo tung tran cua CT1. */
 export const H2H_DECAY = [0.5, 0.3, 0.2];
@@ -36,19 +41,21 @@ export interface H2HMatrix {
   mgrCurrent: { n: number; homeWinRate: number; awayWinRate: number } | null;
   impact: number;
   home: number; away: number;      // homeH2HFactor, awayH2HFactor (da kep 0.85..1.15)
-  dims: { club: number; mgrCurrent: number | null; mgrCareer: null };
+  dims: { club: number; mgrCurrent: number | null; mgrCareer: number | null };
 }
 
 /** views: moi nhat truoc. tenureStart: ngay (YYYY-MM-DD) ca hai HLV hien tai cung dang nham chuc, null neu khong biet. */
-export function h2hMatrix3D(views: H2HView[], tenureStart: string | null): H2HMatrix | null {
+export function h2hMatrix3D(views: H2HView[], tenureStart: string | null, career: CareerRecord | null = null): H2HMatrix | null {
   const net = netDiffWeighted(views.map((v) => v.homeGoals - v.awayGoals));
-  if (net === null) return null;
+  const cn = career ? career.homeWins + career.draws + career.awayWins : 0;
+  if (net === null && cn < MGR_CAREER_MIN) return null;
   let mgr: H2HMatrix["mgrCurrent"] = null;
   if (tenureStart) {
     const m = views.filter((v) => v.date >= tenureStart);
     mgr = m.length ? { n: m.length, homeWinRate: m.filter((v) => v.homeGoals > v.awayGoals).length / m.length, awayWinRate: m.filter((v) => v.awayGoals > v.homeGoals).length / m.length } : { n: 0, homeWinRate: 0, awayWinRate: 0 };
   }
-  const f = h2hFactors(net, mgr?.homeWinRate ?? 0, mgr?.awayWinRate ?? 0);
-  const impact = 0.05 * net + 0.05 * ((mgr?.homeWinRate ?? 0) - (mgr?.awayWinRate ?? 0));
-  return { netDiff: net, mgrCurrent: mgr, impact, home: f.home, away: f.away, dims: { club: views.length, mgrCurrent: mgr ? mgr.n : null, mgrCareer: null } };
+  const d2 = mgr && mgr.n >= MGR_CURRENT_MIN ? mgr.homeWinRate - mgr.awayWinRate : 0;
+  const d3 = career && cn >= MGR_CAREER_MIN ? (career.homeWins - career.awayWins) / cn : 0;
+  const impact = 0.05 * (net ?? 0) + 0.05 * d2 + 0.03 * d3;
+  return { netDiff: net, mgrCurrent: mgr, impact, home: clamp(1 + impact, 0.85, 1.15), away: clamp(1 - impact, 0.85, 1.15), dims: { club: views.length, mgrCurrent: mgr ? mgr.n : null, mgrCareer: career ? cn : null } };
 }

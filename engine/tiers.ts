@@ -14,6 +14,7 @@ export interface TierContext {
   xgSource: string | null;           // 'goals_based' thi khong dung Tang 1
   excludeBacks: Side[];              // E-03 gay truc doc, E-04 bay odds
   demoteBacks: Side[];               // E-07 LFI cao: ha 1 tang
+  demoteRqiBacks?: Side[];           // E-09 RQI thap: ha 1 tang
   smartMoney: Side | null;           // huong dich chuyen keo (khong phai tien that, xem GD2)
   stakes: TierStakes;
   excludeCodes?: string[];           // ma keo khong duoc chon lai (phanh tran T-15: tim keo KHAC keo vua huy)
@@ -73,11 +74,13 @@ export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   let t2 = ok.find(t2ok) ?? null;
 
   let demoted = false;
-  if (t1 && t1.backs && ctx.demoteBacks.includes(t1.backs)) {   // E-07: ha 1 tang von
-    demoted = true; codes.push("E-07"); labels.push("E-07: LFI cao, ha Tang 1 xuong Tang 2");
+  const byLfi = !!t1?.backs && ctx.demoteBacks.includes(t1.backs), byRqi = !!t1?.backs && !!ctx.demoteRqiBacks?.includes(t1.backs);
+  const why = byLfi ? "E-07" : "E-09";
+  if (byLfi || byRqi) {   // ha 1 tang von
+    demoted = true; codes.push(why); labels.push(`${why}: ${byLfi ? "LFI cao" : "RQI thap"}, ha Tang 1 xuong Tang 2`);
     t2 = t1; t1 = null;
   }
   const tier1 = t1 ? toPick(1, t1, ctx.stakes.t1) : null;
-  const tier2 = t2 ? toPick(2, t2, ctx.stakes.t2, demoted ? "ha tu Tang 1 (E-07)" : undefined) : null;
+  const tier2 = t2 ? toPick(2, t2, ctx.stakes.t2, demoted ? `ha tu Tang 1 (${why})` : undefined) : null;
   return { tier1, tier2, codes, labels };
 }

@@ -12,9 +12,12 @@ export const defensivePenalty = (defensiveErrors: number, keyFoulsAvg: number): 
   0.04 * defensiveErrors + (keyFoulsAvg > 2.0 ? 0.05 : 0);
 
 export type PitchWeather = "NORMAL" | "RAIN" | "SNOW" | "BAD_PITCH";
-export interface WeatherFlags { rain: boolean; snow: boolean; badPitch: boolean }
+export interface WeatherFlags { rain: boolean; snow: boolean; badPitch: boolean; rainLevel?: "light" | "moderate" | "heavy"; snowLevel?: "light" | "heavy"; wind?: boolean }
 /** Cong thuc 9: WPF = 1 - (D_mua*0.10 + D_tuyet*0.15 + D_san_xau*0.05). Cac yeu to cong don (mua + san xau = 0.85). */
-export const wpf = (w: WeatherFlags): number => 1 - ((w.rain ? 0.1 : 0) + (w.snow ? 0.15 : 0) + (w.badPitch ? 0.05 : 0));
+/** Bac mua/tuyet/gio (dac ta 20/12). Token cu khong co bac: mua 0.10, tuyet 0.15. Cong don, san 0.80. */
+export const RAIN_DELTA = { light: 0.03, moderate: 0.07, heavy: 0.12 } as const;
+export const SNOW_DELTA = { light: 0.10, heavy: 0.15 } as const;
+export const wpf = (w: WeatherFlags): number => Math.max(0.8, 1 - ((w.rainLevel ? RAIN_DELTA[w.rainLevel] : w.rain ? 0.1 : 0) + (w.snowLevel ? SNOW_DELTA[w.snowLevel] : w.snow ? 0.15 : 0) + (w.wind ? 0.05 : 0) + (w.badPitch ? 0.05 : 0)));
 /** Bang tra nhanh cho tung yeu to don le (suy ra tu cong thuc tren, khong tu nhap tay). */
 export const WPF: Record<PitchWeather, number> = {
   NORMAL: wpf({ rain: false, snow: false, badPitch: false }),
