@@ -146,10 +146,12 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
 export function cardMovement(open: ExtraLine[], now: ExtraLine[]): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   for (const c of now) {
-    const o = open.find((x) => x.market === c.market && x.line === c.line);
+    // Dong da doi thi van so sanh, ghi kem dong hien tai (nowLine) de giao dien hien ro.
+    const o = open.find((x) => x.market === c.market && x.line === c.line) ?? open.find((x) => x.market === c.market);
     if (!o) continue;
+    const moved = o.line === c.line ? {} : { nowLine: c.line };
     const [la, lb] = c.market === "AH" ? ["AH home", "AH away"] : ["Over", "Under"];
-    out.push({ group: "card", label: la, open: o.a, now: c.a }, { group: "card", label: lb, open: o.b, now: c.b });
+    out.push({ group: "card", label: la, open: o.a, now: c.a, ...moved }, { group: "card", label: lb, open: o.b, now: c.b, ...moved });
   }
   return out;
 }
