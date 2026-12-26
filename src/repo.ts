@@ -43,6 +43,7 @@ export interface Repo {
   /** Ghi xG tung tran (upsert theo team+match_date). Tuy chon: repo gia lap khong can co. */
   upsertXgHistory?(rows: Record<string, unknown>[]): Promise<void>;
   loadClubs(): Promise<ClubRef[]>;
+  loadCoachCareer?(): Promise<{ coach_a_key: string; coach_b_key: string; a_wins: number; draws: number; b_wins: number }[]>;
   loadAliases(): Promise<Record<string, string>>;
   upsertFixtures(rows: FixtureRow[]): Promise<void>;
   finishedFixtures(league: string, season: string): Promise<FixtureRow[]>;
@@ -108,7 +109,7 @@ export interface LockinRow { match_id: string; execution_status: string; officia
 export interface ClubMeta { club_id: string; club_name: string; head_coach: string | null; coach_since: string | null; formation_start: string | null; style_note: string | null }
 export interface MinuteRow {
   match_ref: string; match_date: string; club_id: string; player_id: string; player_name: string; minutes_played: number; competition_kind: string;
-  is_starter: boolean | null; rating: number | null; pos: string | null; role: string | null; fouls: number | null; yellow_cards: number | null; red_cards: number | null; source: string;
+  is_starter: boolean | null; rating: number | null; pos: string | null; role: string | null; fouls: number | null; yellow_cards: number | null; red_cards: number | null; source: string; errors_leading_to_shot?: number | null;
 }
 export interface ParlayTicketRow { ticket_id: string; ticket_date: string; tier: number; legs: number; gross_odds: number | null; total_edge: number | null; stake_coin: number | null; status: string; locked_at: string | null; deadline_at: string | null; result_pnl: number | null }
 export interface ParlayLegRow { ticket_id: string; match_id: string; market_code: string; odds: number; p_final: number; edge: number }
@@ -211,7 +212,7 @@ export class SupabaseRepo implements Repo {
     if (!r.ok) throw new Error(`supabase updateWeather: ${r.status}`);
   }
   baselinesSince(isoFrom: string, isoTo: string) {
-    const q = new URLSearchParams({ select: "match_id,kickoff_time_gmt7,league_code,league_name,match_title,match_order,home_team,away_team,poisson_home_win_prob,poisson_draw_prob,poisson_away_win_prob,xg_source,xg_home_baseline,xg_away_baseline,composite_card_risk_index,weather_pitch_condition,defensive_errors_stat,setpiece_xg_xga_stat" });
+    const q = new URLSearchParams({ select: "match_id,kickoff_time_gmt7,league_code,league_name,match_title,match_order,home_team,away_team,poisson_home_win_prob,poisson_draw_prob,poisson_away_win_prob,xg_source,xg_home_baseline,xg_away_baseline,composite_card_risk_index,weather_pitch_condition,defensive_errors_stat,setpiece_xg_xga_stat,baseline_payload" });
     q.append("kickoff_time_gmt7", `gte.${isoFrom}`);
     q.append("kickoff_time_gmt7", `lte.${isoTo}`);
     return this.fetchImpl(`${this.url.replace(/\/$/, "")}/rest/v1/baseline_scans?${q.toString()}&limit=500`, { headers: this.h() }).then(async (r) => {
@@ -243,6 +244,7 @@ export class SupabaseRepo implements Repo {
     }
     return false;
   }
+  loadCoachCareer() { return this.select<{ coach_a_key: string; coach_b_key: string; a_wins: number; draws: number; b_wins: number }>("coach_h2h_career", { select: "coach_a_key,coach_b_key,a_wins,draws,b_wins", limit: "5000" }); }
   loadCoachTenures() { return this.select<CoachTenure>("coach_tenures", { select: "club_id,coach_key,coach_name,start_date,end_date", order: "start_date.asc", limit: "5000" }); }
   async getFlag(flag: string) {
     const rows = await this.select<FlagRow>("system_flags", { select: "flag,active,reason,set_at,cleared_at,cleared_by", flag: `eq.${flag}` });
