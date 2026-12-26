@@ -9,6 +9,7 @@
 
   var STR = {
     simNote4: L("Simulated Coins are only for statistics and AI machine learning. Not real betting.", "Les Coins simulés servent uniquement aux statistiques et à l'apprentissage de l'IA. Aucun pari réel.", "Los Coins simulados son solo para estadísticas y aprendizaje de la IA. No son apuestas reales.", "Simulations-Coins dienen nur der Statistik und dem KI-Lernen. Keine echten Wetten.", "I Coin simulati servono solo a statistiche e apprendimento dell'IA. Non sono scommesse reali.", "Coin mô phỏng chỉ dùng để thống kê & học máy AI. Không phải cược thật."),
+    auEmpty: L("No audit for {d} yet.", "Pas encore d'audit pour le {d}.", "Aún no hay auditoría del {d}.", "Noch keine Prüfung für den {d}.", "Nessuna verifica per il {d}.", "Chưa có kiểm toán cho ngày {d}."),
     auNone: L("NO RESULT YET", "PAS DE RÉSULTAT", "SIN RESULTADO", "NOCH KEIN ERGEBNIS", "NESSUN RISULTATO", "CHƯA CÓ KẾT QUẢ"),
     auDoing: L("AUDITING", "AUDIT EN COURS", "AUDITANDO", "PRÜFUNG LÄUFT", "VERIFICA IN CORSO", "ĐANG KIỂM TOÁN"),
     auDone: L("AUDITED", "AUDITÉ", "AUDITADO", "GEPRÜFT", "VERIFICATO", "ĐÃ KIỂM TOÁN"),
@@ -69,6 +70,7 @@
     return '<div class="banner"><b>' + esc(t(lang, info.today ? "auBannerToday" : "auBannerPrev").replace("{d}", dm(info.day))) + "</b>" +
       (info.today ? "" : "<span>" + esc(t(lang, "auBannerNext").replace("{d}", dm(info.nextDay))) + "</span>") + "</div>";
   }
+  function emptyText(info, ctx) { return t(ctx.lang, "auEmpty").replace("{d}", dm(info.day)); }
   function btn(kind, id, icon, label, cls) {
     return '<button type="button" class="act ' + cls + '" data-modal="' + kind + '" data-id="' + id + '">' + svg(icon, 18) + "<span>" + esc(label) + "</span></button>";
   }
@@ -168,7 +170,7 @@
     return "";
   }
 
-  var api = { bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText, cardsOf: cardsOf,
+  var api = { emptyText: emptyText, bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText, cardsOf: cardsOf,
     KINDS: ["a_res", "a_pnl"], GATED: ["a_pnl"] };
   if (typeof module === "object" && module.exports) module.exports = api; else root.SopGd4 = api;
 })(typeof self !== "undefined" ? self : this);

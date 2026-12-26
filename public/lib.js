@@ -384,6 +384,13 @@
       "</div></li>";
   }
 
+  /** Nhan bien dong luu bang tieng Anh ("1X2 Home", "AH away", "Under 2.75") -> doi sang ngon ngu dang chon. */
+  function moveLabel(label, lang) {
+    var words = { Home: "home", home: "home", Draw: "draw", Away: "away", away: "away", AH: "hcShort", Over: "sideOver", Under: "sideUnder" };
+    return String(label || "").replace("AH line (home)", t(lang, "hcShort") + " (" + t(lang, "home") + ")").replace("O/U line", t(lang, "ouShort"))
+      .replace(/\b(Home|home|Draw|Away|away|AH|Over|Under)\b/g, function (w) { return t(lang, words[w]); });
+  }
+
   function modalHtml(kind, m, ctx) {
     var lang = ctx.lang, body = "", title = "";
     var teams = escapeHtml((m.home_team || "") + " – " + (m.away_team || ""));
@@ -451,10 +458,10 @@
         var secs = [["full", "secFull"], ["corner", "secCorner"], ["card", "secCard"]];
         body = '<div class="mvg"><span></span><i>' + escapeHtml(t(lang, "moveOpen")) + "</i><i>" + escapeHtml(t(lang, "moveNow")) + "</i><i>" + escapeHtml(t(lang, "moveChg")) + "</i>" + secs.map(function (sc3) {
           var rs = mv.filter(function (r) { return (r.group || "full") === sc3[0]; });
-          if (!rs.length) return "";
+          if (!rs.length) return sc3[0] === "card" ? '<h3 class="mvh">' + escapeHtml(t(lang, sc3[1])) + '</h3><span class="ml mvnone">' + escapeHtml(t(lang, "noData")) + "</span>" : "";
           return '<h3 class="mvh">' + escapeHtml(t(lang, sc3[1])) + "</h3>" + rs.map(function (r) {
             var o = Number(r.open), n = Number(r.now), up = n > o, dn = n < o;
-            return '<span class="ml">' + escapeHtml(r.label || "") + '</span><span class="mo">' + fmtOdd(r.open) + '</span><b class="mn">' + fmtOdd(r.now) + '</b><i class="' + (up ? "up" : dn ? "dn" : "") + '">' + (up ? "▲" : dn ? "▼" : "–") + "</i>";
+            return '<span class="ml">' + escapeHtml(moveLabel(r.label, lang)) + '</span><span class="mo">' + fmtOdd(r.open) + '</span><b class="mn">' + fmtOdd(r.now) + '</b><i class="' + (up ? "up" : dn ? "dn" : "") + '">' + (up ? "▲" : dn ? "▼" : "–") + "</i>";
           }).join("");
         }).join("") + "</div>";
       }
@@ -462,13 +469,8 @@
     else if (kind === "ev" || kind === "smart" || kind === "trap") {
       var v = kind === "ev" ? evView(m.expected_edge_current) : kind === "smart" ? smartMoneyView(m.smart_money_signal, lang) : trapView(m.trap_odds_warning, lang);
       title = t(lang, kind === "ev" ? "ev" : kind === "smart" ? "smartMoney" : "trapOdds");
-      var note = t(lang, kind === "ev" ? "evNote" : kind === "smart" ? "smExplain" : "trapExplain");
-      var cc = crossCheckText(m.odds_cross_check_status, lang);
-      body = '<p class="bigv tone-' + v.tone + '">' + escapeHtml(v.text) + '</p><p class="muted">' + escapeHtml(note) + "</p>";
-      var rows = "";
-      if (!isBlank(m.tracking_updated_at)) rows += "<dt>" + escapeHtml(t(lang, "updatedAt")) + "</dt><dd>" + escapeHtml(formatKickoff(m.tracking_updated_at, ctx.tz, lang)) + "</dd>";
-      if (cc) rows += "<dt>" + escapeHtml(t(lang, "xcheck")) + "</dt><dd>" + escapeHtml(cc) + "</dd>";
-      if (rows) body += "<dl>" + rows + "</dl>";
+      body = '<p class="bigv tone-' + v.tone + '">' + escapeHtml(v.text) + "</p>";
+      if (!isBlank(m.tracking_updated_at)) body += "<dl><dt>" + escapeHtml(t(lang, "updatedAt")) + "</dt><dd>" + escapeHtml(formatKickoff(m.tracking_updated_at, ctx.tz, lang)) + "</dd></dl>";
     }
     return "<h2>" + escapeHtml(title) + '</h2><div class="muted">' + teams + "</div>" + body;
   }

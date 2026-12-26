@@ -61,13 +61,13 @@
     if (mk === "1X2" && side) return "1X2 · " + side;
     // Ma thi truong luu duong chap TINH THEO DOI NHA (am = nha chap). Doi khach thi dao dau: Inter (khach) chap 1.5 -> "Doi khach -1.50".
     if (mk === "AH" && side) { var shown = line === null || isNaN(line) ? null : (sel === "AWAY" ? -line : line); return t(lang, "hcShort") + " · " + side + (shown === null ? "" : " " + fmtLine(shown === 0 ? 0 : shown)); }
-    if (mk === "OU" && (sel === "OVER" || sel === "UNDER")) return t(lang, "ouShort") + " · " + (sel === "OVER" ? "Over" : "Under") + (line === null || isNaN(line) ? "" : " " + Math.abs(line).toFixed(2));
+    if (mk === "OU" && (sel === "OVER" || sel === "UNDER")) return t(lang, "ouShort") + " · " + t(lang, sel === "OVER" ? "sideOver" : "sideUnder") + (line === null || isNaN(line) ? "" : " " + Math.abs(line).toFixed(2));
     var x = /^(CORNER|CARD)_(AH|OU)_(HOME|AWAY|OVER|UNDER)_(-?[\d.]+)$/.exec(String(code));
     if (x) {
       var what = (x[1] === "CORNER" ? "Phạt góc" : "Thẻ phạt") + " · ", n = Number(x[4]);
       if (x[2] === "OU") return what + (x[3] === "OVER" ? "Tài " : "Xỉu ") + n;
       var v = x[3] === "AWAY" ? -n : n;
-      return what + t(lang, "hcShort") + " · " + t(lang, x[3] === "HOME" ? "home" : "away") + " " + fmtLine(v === 0 ? 0 : v);
+      return what + t(lang, x[3] === "HOME" ? "home" : "away") + " " + fmtLine(v === 0 ? 0 : v);
     }
     return String(code);
   }
@@ -190,9 +190,9 @@
     else if (kind === "top3") {
       title = t(lang, "top3Title");
       var tp = asArr(m.top3_predictions_summary);
-      body = tp.length ? "<dl>" + tp.map(function (x) {
-        return "<dt>" + esc(marketText(x.market_code, lang)) + " @ " + esc(fmtOdd(x.odds)) + "</dt><dd>" + esc(t(lang, "probShort")) + " " + esc(pctOf(x.p_final)) + " · " + esc(t(lang, "edgeShort")) + " " + esc(evView(x.edge).text) + "</dd>";
-      }).join("") + "</dl>" : '<p class="muted">' + esc(t(lang, "noData")) + "</p>";
+      body = tp.length ? '<div class="picks">' + tp.map(function (x) {
+        return '<div class="pk"><span>' + esc(marketText(x.market_code, lang)) + " @ " + esc(fmtOdd(x.odds)) + "</span><b>" + esc(t(lang, "probShort")) + " " + esc(pctOf(x.p_final)) + " · " + esc(t(lang, "edgeShort")) + " " + esc(evView(x.edge).text) + "</b></div>";
+      }).join("") + "</div>" : '<p class="muted">' + esc(t(lang, "noData")) + "</p>";
     }
     return "<h2>" + esc(title) + "</h2>" + sub + body;
   }
