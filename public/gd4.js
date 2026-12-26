@@ -111,7 +111,8 @@
   /** The phat theo cau thu: vang 1, do 2, vang thu hai thanh do 3 (tinh luon the vang dau). Chi tinh cau thu da vao san:
    *  bo su kien khong co ten cau thu (huan luyen vien, ban huan luyen) va, khi co danh sach ra san, cau thu khong co ten trong do. null = chua co du lieu the. */
   function cardsOf(m) {
-    if (!Array.isArray(m.cards_actual)) return null;
+    // Nguon chua tra the lan danh sach cau thu thi la CHUA CO (hien "—"), khong phai 0-0.
+    if (!Array.isArray(m.cards_actual) || (!m.cards_actual.length && !(Array.isArray(m.g4a_players) && m.g4a_players.length >= 22))) return null;
     var played = Array.isArray(m.g4a_players) ? m.g4a_players : [], useRoster = played.length >= 11;
     var roster = { home: {}, away: {}, any: {} };
     played.forEach(function (p) { var sn = surname(p && p.player), sd = sideOf(p && p.team, m); if (!sn) return; roster.any[sn] = 1; if (sd) roster[sd][sn] = 1; });
