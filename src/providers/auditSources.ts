@@ -24,6 +24,7 @@ export class AuditSources implements FixtureProvider, OddsProvider {
   async oddsForLeagueDate(): Promise<Map<string, BookOdds[]>> { return new Map(); }
 
   cornersFor(f: NormFixture) { return this.ls.cornersFor(f); }
+  cardsFor(f: NormFixture) { return this.ls.cardsFor(f); }
 
   async fixtureDetails(ids: string[]): Promise<FixtureDetail[]> {
     const miss = ids.filter((i) => !this.detailCache.has(i));

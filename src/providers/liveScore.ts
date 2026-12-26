@@ -316,6 +316,24 @@ export class LiveScore {
     return home !== null && away !== null ? { home, away } : null;
   }
 
+  /** The phat tu tab Summary (/incidents): IT 43 = vang, 44 = vang thu hai (do), 45 = do truc tiep. null = nguon khong co dien bien. */
+  async cardsFor(f: NormFixture): Promise<{ minute: number; side: "home" | "away"; player: string; card: string }[] | null> {
+    const hit = (await this.fixturesOnDate(f.leagueCode, f.season, f.kickoffUtc.slice(0, 10))).filter((x) => sameFixture(x, f));
+    if (hit.length !== 1) return null;
+    const j = await this.get(`/incidents/soccer/${hit[0].providerFixtureId}?locale=en`) as { Incs?: Record<string, unknown[]> } | null;
+    if (!j?.Incs || !Object.keys(j.Incs).length) return null;
+    const names: Record<number, string> = { 43: "Yellow Card", 44: "Second Yellow card", 45: "Red Card" };
+    type Inc = { IT?: number; Min?: number; Nm?: number; Pn?: string; Fn?: string; Ln?: string; Incs?: Inc[] };
+    const out: { minute: number; side: "home" | "away"; player: string; card: string }[] = [];
+    const walk = (e: Inc, parent?: Inc) => {
+      const card = names[Number(e.IT)], team = Number(e.Nm ?? parent?.Nm), player = e.Pn ?? [e.Fn, e.Ln].filter(Boolean).join(" ");
+      if (card && (team === 1 || team === 2) && player) out.push({ minute: Number(e.Min ?? parent?.Min) || 0, side: team === 1 ? "home" : "away", player, card });
+      for (const c of e.Incs ?? []) walk(c, e);
+    };
+    for (const list of Object.values(j.Incs)) for (const e of list as Inc[]) walk(e);
+    return out;
+  }
+
   /** Chan doan doi hinh theo tran (doc boi GD3 de ghi log). */
   lineupDiag = new Map<string, string>();
   async fixtureDetails(ids: string[], opts?: { lineupsOnly?: boolean }): Promise<FixtureDetail[]> {
