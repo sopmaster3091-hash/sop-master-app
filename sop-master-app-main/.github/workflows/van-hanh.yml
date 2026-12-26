@@ -1,0 +1,529 @@
+name: SOP Master van hanh
+# Mot file lam nhieu viec, chon o nut "Run workflow":
+#   cap-nhat-elo       : tai Elo moi tu clubelo.com vao data/clubelo.json. Tu chay thu Hai hang tuan 12:00 GMT+7.
+#   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo, xoa ban cu va xoa file zip sau khi xong
+#   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
+#   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
+#   chay-gd2-gd3       : chay GD2 (quet keo: 2 lan, T-3h va T-2h) roi GD3 (doi hinh: 2 lan, T-1h va T-30p, roi len keo, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
+#   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 22:30 UTC = 05:30 GMT+7, TRUOC GD1 (23:00 UTC = 06:00 GMT+7).
+#   xem-ten-cho        : liet ke ten doi chua ghep duoc + san lenh SQL them vao team_aliases (chi doc database).
+#   mo-khoa-e17        : mo khoa vach do hieu chinh E-17 (GD3 ngung phat tin hieu cho den khi chay tac vu nay).
+#   chay-backtest      : do Brier, log-loss, ti le dung 1X2 tren 100 tran da kiem toan gan nhat (chi doc database).
+#   backtest-rho       : chon he so Dixon-Coles rho tren CSV football-data 2022-2025 (chi doc, can mang).
+#   nap-goc            : nap lich su goc tung doi (HC/AC) tu football-data.co.uk vao team_corner_history (GD1 goc).
+#   nap-xg             : tu lap danh sach tran da da (FotMob) roi ghi xG tung tran vao team_xg_history cho CT1-xG va CT5. Tu chay moi ngay 22:00 UTC = 05:00 GMT+7, TRUOC GD4b va GD1.
+#   kiem-tra-xg        : soi 1 tran FotMob (bien repo FOTMOB_MATCH_ID): tap `situation` that + xG, khong ghi.
+#   kiem-tra-trong-tai : soi 1 trang LiveScore (bien repo LIVESCORE_PAGE_URL): tim ten trong tai trong JSON/trang, khong ghi.
+#   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: "Viec can lam"
+        type: choice
+        options:
+          - giai-nen-zip
+          - nap-co-so-du-lieu
+          - chay-gd1
+          - chay-gd2-gd3
+          - chay-gd4b
+          - nap-lich-su-h2h
+          - nap-goc
+          - theo-doi-phong-cach
+          - bao-cao-tuan
+          - tu-hoc
+          - mo-khoa-e17
+          - chay-backtest
+          - backtest-rho
+          - nap-xg
+          - kiem-tra-xg
+          - kiem-tra-trong-tai
+          - kiem-tra-nguon
+          - cap-nhat-elo
+          - xem-ten-cho
+        default: giai-nen-zip
+  schedule:
+    - cron: "0 3 1 * *"
+    - cron: "0 21 * * *"
+    - cron: "0 23 * * 4"
+    - cron: "0 23 * * *"
+    - cron: "*/15 8-22 * * *"
+    - cron: "30 22 * * *"
+    - cron: "0 5 * * 1"
+    - cron: "0 22 * * *"
+
+permissions:
+  contents: write
+
+jobs:
+  giai-nen-zip:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'giai-nen-zip'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Giai nen ZIP vao repo
+        run: |
+          set -e
+          # Uu tien dung ten sop-master-app.zip. Neu khong co thi lay file moi nhat theo ten.
+          if [ -f sop-master-app.zip ]; then ZIP=sop-master-app.zip; else ZIP=$(ls sop-master-app*.zip | sort | tail -n 1); fi
+          echo "Giai nen: $ZIP"
+          rm -rf _unpack && mkdir _unpack
+          unzip -q -o "$ZIP" -d _unpack
+          SRC=_unpack/app
+          [ -d "$SRC" ] || SRC=_unpack
+          rm -rf "$SRC/.github"
+          # Khong de ban Elo cu trong ZIP ghi de ban moi hon dang co tren repo
+          if [ -f data/clubelo.json ] && [ -f "$SRC/data/clubelo.json" ]; then
+            if [[ $(jq -r .asOf data/clubelo.json) > $(jq -r .asOf "$SRC/data/clubelo.json") ]]; then cp data/clubelo.json "$SRC/data/clubelo.json"; fi
+          fi
+          # Xoa ban cu cua cac thu muc ma nguon de file thua (vd migration cu) khong con sot lai
+          rm -rf src engine public scripts test supabase fixtures
+          cp -a "$SRC"/. .
+          rm -rf _unpack
+          # Xoa moi file zip khoi repo de lan sau khong giai nen nham ban cu
+          git rm -q -f --ignore-unmatch sop-master-app*.zip
+          git config user.name "sop-master-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Giai nen ma nguon tu ZIP" || echo "Khong co thay doi"
+          git push
+
+  nap-co-so-du-lieu:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-co-so-du-lieu'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chay cac file SQL theo thu tu ten file
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -e
+          test -n "$SUPABASE_DB_URL" || { echo "Thieu secret SUPABASE_DB_URL"; exit 1; }
+          for f in $(find supabase -name '*.sql' | sort -t/ -k3); do
+            echo "== $f"
+            psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -q -f "$f"
+          done
+          echo "== Kiem tra so dong"
+          psql "$SUPABASE_DB_URL" -At -c "select 'league_config', count(*) from league_config union all select 'clubs', count(*) from clubs union all select 'club_players', count(*) from club_players"
+
+  chay-gd1:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Cai trinh duyet (keo the oddschecker)
+        if: ${{ vars.ODDSCHECKER_CARDS != '0' }}
+        continue-on-error: true
+        run: npm i --no-save playwright && npx playwright install --with-deps chromium
+      - name: Chay GD1
+        id: gd1
+        run: node --experimental-strip-types --no-warnings scripts/run-baseline.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DC_RHO: ${{ vars.DC_RHO }}
+          FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          BONGDAINFO: ${{ vars.BONGDAINFO }}
+          BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
+          BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
+          BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
+          BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
+          ODDSCHECKER_CARDS: ${{ vars.ODDSCHECKER_CARDS }}
+          ODDSCHECKER_BUDGET_MS: ${{ vars.ODDSCHECKER_BUDGET_MS }}
+          ODDSCHECKER_BOOKMAKER: ${{ vars.ODDSCHECKER_BOOKMAKER }}
+          ODDSCHECKER_LEAGUE_PATHS: ${{ vars.ODDSCHECKER_LEAGUE_PATHS }}
+      # Thieu keo mo cua thi bao mail (can secret MAIL_USERNAME + MAIL_PASSWORD = mat khau ung dung Gmail).
+      - name: Gui mail bao thieu keo
+        if: always() && steps.gd1.outputs.odds_alert == 'true'
+        continue-on-error: true
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] GD1 thieu keo mo cua"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://odds-alert.txt
+
+  chay-gd2-gd3:
+    if: (github.event_name == 'schedule' && github.event.schedule == '*/15 8-22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sop-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chay GD2 va GD3
+        run: node --experimental-strip-types --no-warnings scripts/run-live.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          DC_RHO: ${{ vars.DC_RHO }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          BONGDAINFO: ${{ vars.BONGDAINFO }}
+          BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
+          BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
+          BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
+          BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
+      - name: Kiem tra khoa he thong
+        id: khoa
+        if: always()
+        run: node --experimental-strip-types --no-warnings scripts/canh-bao-khoa.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Gui mail bao khoa
+        if: always() && steps.khoa.outputs.locked == 'true'
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] CANH BAO khoa / loi he thong"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://lock-alert.txt
+      - name: Danh dau da bao khoa
+        if: always() && steps.khoa.outputs.locked == 'true' && !failure()
+        run: node --experimental-strip-types --no-warnings scripts/canh-bao-khoa.ts --da-gui
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  chay-gd4b:
+    if: (github.event_name == 'schedule' && github.event.schedule == '30 22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: sop-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Chay GD4b
+        run: node --experimental-strip-types --no-warnings scripts/run-audit.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          BONGDAINFO: ${{ vars.BONGDAINFO }}
+          BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
+          BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
+          BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
+          BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
+      - name: Kiem tra khoa he thong
+        id: khoa
+        if: always()
+        run: node --experimental-strip-types --no-warnings scripts/canh-bao-khoa.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Gui mail bao khoa
+        if: always() && steps.khoa.outputs.locked == 'true'
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] CANH BAO khoa / loi he thong"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://lock-alert.txt
+      - name: Danh dau da bao khoa
+        if: always() && steps.khoa.outputs.locked == 'true' && !failure()
+        run: node --experimental-strip-types --no-warnings scripts/canh-bao-khoa.ts --da-gui
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  nap-lich-su-h2h:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-lich-su-h2h'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nap lich su doi dau tu football-data.co.uk
+        run: node --experimental-strip-types --no-warnings scripts/run-h2h-backfill.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  mo-khoa-e17:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'mo-khoa-e17'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: sop-live
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Mo khoa E-17
+        run: node --experimental-strip-types --no-warnings scripts/mo-khoa-e17.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  chay-backtest:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'chay-backtest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Backtest 100 tran
+        run: node --experimental-strip-types --no-warnings scripts/run-backtest.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  backtest-rho:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'backtest-rho'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Backtest rho Dixon-Coles
+        run: node --experimental-strip-types --no-warnings scripts/backtest-rho.ts 2022,2023,2024,2025
+
+  nap-xg:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'nap-xg')
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Lap danh sach tran can lay xG (data/xg-matches.json)
+        run: node --experimental-strip-types --no-warnings scripts/build-xg-matches.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Nap xG vao team_xg_history
+        run: node --experimental-strip-types --no-warnings scripts/ingest-xg.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  nap-goc:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-goc'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nap lich su goc tu football-data.co.uk
+        run: node --experimental-strip-types --no-warnings scripts/ingest-corners.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  theo-doi-phong-cach:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 3 1 * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'theo-doi-phong-cach')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      # Nap goc moi nhat truoc roi moi chup, de anh thang khong thieu tran.
+      - name: Nap lich su goc
+        run: node --experimental-strip-types --no-warnings scripts/ingest-corners.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Chup loi choi thang nay
+        run: node --experimental-strip-types --no-warnings scripts/theo-doi-phong-cach.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  tu-hoc:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 21 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'tu-hoc')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Nap lich su goc moi nhat
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/ingest-corners.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Tu hoc
+        run: node --experimental-strip-types --no-warnings scripts/tu-hoc.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  bao-cao-tuan:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * 4') || (github.event_name == 'workflow_dispatch' && inputs.task == 'bao-cao-tuan')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: bao-cao-tuan
+        run: node --experimental-strip-types --no-warnings scripts/bao-cao-tuan.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Gui mail
+        if: success()
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Bao cao lai/lo tuan"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://bao-cao-tuan.txt
+
+  kiem-tra-xg:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-xg'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Soi mot tran FotMob
+        run: node --experimental-strip-types --no-warnings scripts/kiem-tra-xg.ts
+        env:
+          FOTMOB_MATCH_ID: ${{ vars.FOTMOB_MATCH_ID }}
+
+  kiem-tra-trong-tai:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-trong-tai'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Soi mot trang LiveScore tim trong tai
+        run: node --experimental-strip-types --no-warnings scripts/kiem-tra-trong-tai.ts
+        env:
+          LIVESCORE_PAGE_URL: ${{ vars.LIVESCORE_PAGE_URL }}
+
+  kiem-tra-nguon:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-nguon'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Thu LiveScore, ESPN, SportAPI
+        run: node --experimental-strip-types --no-warnings scripts/check-sources.ts
+        env:
+          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+          SAVE_DEBUG: "1"
+      - name: Luu HTML BongdaInfo vao thu muc debug de doi chieu
+        run: |
+          git config user.name "bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add -f debug/ || true
+          git commit -m "HTML BongdaInfo de doi chieu" || echo "khong co gi de luu"
+          git pull --rebase -q || true
+          git push || true
+
+  xem-ten-cho:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'xem-ten-cho'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Ten doi chua ghep
+        run: node --experimental-strip-types --no-warnings scripts/xem-ten-cho.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  cap-nhat-elo:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 5 * * 1') || (github.event_name == 'workflow_dispatch' && inputs.task == 'cap-nhat-elo')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Tai Elo moi (loi thi giu ban cu)
+        run: node --experimental-strip-types --no-warnings scripts/update-elo.ts
+      - name: Luu vao repo
+        run: |
+          git config user.name "sop-master-bot"
+          git config user.email "bot@users.noreply.github.com"
+          git add data/clubelo.json
+          git diff --cached --quiet && exit 0
+          git commit -m "Cap nhat Elo"
+          git pull --rebase -q
+          git push
+
+  # Bat ky viec nao o tren that bai thi bao mail ngay.
+  bao-loi:
+    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc]
+    if: always() && contains(needs.*.result, 'failure')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Gui mail bao loi
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] LOI khi chay ${{ github.event.schedule || inputs.task }}"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: |
+            Co viec chay that bai. Xem log: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+            Ket qua tung viec: ${{ toJSON(needs) }}
