@@ -74,7 +74,7 @@
     finished: L("FINISHED", "TERMINÉ", "FINALIZADO", "BEENDET", "TERMINATA", "ĐÃ KẾT THÚC"),
     ev: L("EV", "EV", "EV", "EV", "EV", "EV"),
     smartMoney: L("Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money", "Smart Money"),
-    trapOdds: L("Odds trap", "Piège de cotes", "Trampa de cuotas", "Quoten-Falle", "Trappola quote", "Bẫy odds"),
+    trapOdds: L("Odds trap", "Piège de cotes", "Trampa de cuotas", "Quoten-Falle", "Trappola quote", "Bẫy Odds"),
     curLine: L("Current line", "Ligne actuelle", "Línea actual", "Aktuelle Linie", "Linea attuale", "Kèo hiện tại"),
     hcShort: L("Handicap", "Handicap", "Hándicap", "Handicap", "Handicap", "Chấp"),
     ouShort: L("Over/Under", "Plus/Moins", "Más/Menos", "Über/Unter", "Over/Under", "Tài/Xỉu"),
@@ -85,7 +85,7 @@
     smAwayWeak: L("Slightly towards away (unconfirmed)", "Légèrement vers l'extérieur (non confirmé)", "Ligeramente hacia el visitante (sin confirmar)", "Leicht Richtung Auswärts (unbestätigt)", "Leggermente verso la squadra ospite (non confermato)", "Nghiêng nhẹ về khách (chưa xác nhận)"),
     smConflict: L("Mixed signals (no conclusion)", "Signaux contradictoires (pas de conclusion)", "Señales opuestas (sin conclusión)", "Widersprüchliche Signale (kein Ergebnis)", "Segnali contrastanti (nessuna conclusione)", "Tín hiệu ngược chiều (chưa kết luận)"),
     need2: L("Needs 2 snapshots", "2 relevés requis", "Requiere 2 muestras", "2 Messpunkte nötig", "Servono 2 rilevazioni", "Chưa đủ 2 mốc"),
-    trapYes: L("Odds trap detected", "Piège détecté", "Trampa detectada", "Falle erkannt", "Trappola rilevata", "Phát hiện bẫy odds"),
+    trapYes: L("Odds trap detected", "Piège détecté", "Trampa detectada", "Falle erkannt", "Trappola rilevata", "Phát hiện bẫy Odds"),
     trapNo: L("None detected", "Aucun", "Ninguna", "Keine erkannt", "Nessuna", "Không phát hiện"),
     noData: L("No data yet", "Pas encore de données", "Sin datos aún", "Noch keine Daten", "Nessun dato", "Chưa có dữ liệu"),
     updatedAt: L("Updated", "Mis à jour", "Actualizado", "Aktualisiert", "Aggiornato", "Cập nhật"),
@@ -350,7 +350,7 @@
     return k ? t(lang, k) : "";
   }
   function chip(kind, label, view, id) {
-    return '<button type="button" class="act chip tone-' + view.tone + '" data-modal="' + kind + '" data-id="' + id + '"><span class="chl">' + escapeHtml(label) + '</span><span class="chv">' + escapeHtml(view.text) + "</span></button>";
+    return '<button type="button" class="act chip tone-' + view.tone + '" data-modal="' + kind + '" data-id="' + id + '"><span class="chl">' + escapeHtml(label) + '</span></button>';
   }
 
   /** The tran GD2 (Tracking): cung bo cuc voi GD1, nhung gia la gia HIEN TAI do GD2 quet, va 3 nut cuoi la EV / Smart Money / Bay odds. */
