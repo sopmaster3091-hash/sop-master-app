@@ -128,7 +128,9 @@ test("GD4 ket qua: chua co du lieu goc/the thi hien dau gach, co du lieu nhung 0
   const h = A.modalHtml("a_res", done, CTX);
   assert.ok(h.includes("Phạt góc") && h.includes("Thẻ phạt")); clean(h);
   assert.equal(A.cardsOf(done), null);
-  const z = A.modalHtml("a_res", withCards([]), CTX);
+  assert.equal(A.cardsOf(withCards([])), null);   // nguon tra rong, khong co danh sach cau thu = chua co
+  const roster = Array.from({ length: 22 }, (_, i) => ({ team: "x", player: "P" + i }));
+  const z = A.modalHtml("a_res", { ...withCards([]), g4a_players: roster }, CTX);
   assert.ok(z.includes("0 – 0") && !z.includes("cardlist"));
   clean(z);
 });
