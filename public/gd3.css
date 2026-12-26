@@ -50,3 +50,9 @@
 .tsum b { color:var(--green); }
 
 .lteams .lsc { color:#fff; font-size:1.05rem; font-weight:800; white-space:nowrap; }
+
+/* logo doi, o thu gon */
+.lteams { flex:1 1 100%; justify-content:center; align-items:center; font-size:.92rem; }
+.lteams b { display:inline-flex; align-items:center; gap:5px; }
+.gbtns { gap:6px; }
+.gbtns .act { height:auto; min-height:46px; }

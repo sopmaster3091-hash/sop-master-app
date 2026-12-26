@@ -22,3 +22,6 @@
 .cardlist .cm { color:var(--soft); font-variant-numeric:tabular-nums; min-width:2.2em; }
 .cardlist .ct { margin-left:auto; color:var(--soft); font-size:.75rem; }
 .cardlist p.small { font-size:.72rem; margin:4px 0 0; }
+
+.ascore .at { display:flex; align-items:center; gap:5px; min-width:0; font-size:.9rem; }
+.ascore .at:last-child { justify-content:flex-end; }

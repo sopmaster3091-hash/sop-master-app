@@ -95,7 +95,7 @@
       '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + esc(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
       '<div class="lbody"><div class="lrow1"><div class="timewrap"><div class="time">' + svg("clock", 14) + "<span>" + esc(S.formatKickoff(m.kickoff_time_gmt7, ctx.tz, lang)) + "</span></div>" +
       (lockedAt ? '<div class="upd">' + lockedAt + "</div>" : "") + "</div>" +
-      '<div class="lteams"><b>' + esc(m.home_team || m.match_title) + '</b><span class="lsc">' + esc(scoreMid(m)) + "</span><b>" + esc(m.away_team || "") + "</b></div></div>" +
+      '<div class="lteams"><b>' + S.teamLogo(m.home_logo, m.home_team || m.match_title) + esc(m.home_team || m.match_title) + '</b><span class="lsc">' + esc(scoreMid(m)) + "</span><b>" + esc(m.away_team || "") + S.teamLogo(m.away_logo, m.away_team) + "</b></div></div>" +
       '<div class="gbtns">' + actBtn("lineup", id, "users", t(lang, "btnLineup"), "") + actBtn("top3", id, "trend", t(lang, "btnTop3"), "green pred" + (asArr(m.top3_predictions_summary).length ? "" : " off")) +
       actBtn("t1", id, "coins", t(lang, "tierWord") + " 1", "green pred" + (pickOf(m, 1) ? "" : " off")) + actBtn("t2", id, "coins", t(lang, "tierWord") + " 2", "green pred" + (pickOf(m, 2) ? "" : " off")) +
       "</div></div></li>";

@@ -81,7 +81,7 @@
       '<div class="cardhead"><span class="league">' + esc(league) + "</span>" + (pinned ? '<span class="pinlabel">' + esc(t(lang, "pinned")) + "</span>" : "") + '<span class="badge tone-' + st.tone + '">' + esc(st.text) + "</span>" +
       '<button type="button" class="star' + (pinned ? " on" : "") + '" data-pin="' + id + '" aria-pressed="' + pinned + '" aria-label="' + esc(t(lang, pinned ? "unpin" : "pin")) + '">' + svg("star", 20) + "</button></div>" +
       '<div class="abody"><div class="timewrap"><div class="time">' + svg("clock", 14) + "<span>" + esc(S.formatKickoff(m.kickoff_time_gmt7, ctx.tz, lang)) + "</span></div></div>" +
-      '<div class="ascore"><b class="at">' + esc(m.home_team || m.match_title) + '</b><span class="sc">' + esc(sc || "–") + '</span><b class="at">' + esc(m.away_team || "") + "</b></div>" +
+      '<div class="ascore"><b class="at">' + S.teamLogo(m.home_logo, m.home_team || m.match_title) + esc(m.home_team || m.match_title) + '</b><span class="sc">' + esc(sc || "–") + '</span><b class="at">' + esc(m.away_team || "") + S.teamLogo(m.away_logo, m.away_team) + "</b></div>" +
       '<div class="anet tone-' + tone(m.net_pnl_coin) + '"><span>' + esc(t(lang, "auNet")) + "</span><b>" + esc(coinText(m.net_pnl_coin)) + "</b></div>" +
       '<div class="gbtns">' + btn("a_res", id, "clipboard", t(lang, "auBtnResult"), "") + btn("a_pnl", id, "coins", t(lang, "auBtnPnl"), "green pred") + "</div></div></li>";
   }
