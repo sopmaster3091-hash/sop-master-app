@@ -31,8 +31,8 @@ if (/\.html?$/i.test(arg) && !arg.startsWith("http")) {
       try {
         const ev = eventsFromHtml(await br.hubHtml(lg), lg);
         console.log(`Trang giai ${lg}: ${ev.length} link tran`, ev.slice(0, 5).map((x) => `${x.homeSlug} v ${x.awaySlug}`));
-      } catch (err: any) {
-        console.warn(`⚠️ Khong the lay danh sach tran tu trang giai ${lg}: ${err?.message || err}. Tiep tuc lay keo tran phu...`);
+      } catch (e: any) {
+        console.warn(`⚠️ Khong the lay danh sach tran tu trang giai ${lg}: ${e?.message || e}. Tiep tuc lay keo tran...`);
       }
     }
     report(await br.cardsHtml(m[1]));
