@@ -1,10 +1,10 @@
 name: Kiem tra oddschecker
-# Chạy thử bộ lấy kèo thẻ oddschecker cho MỘT trận bằng trình duyệt thật; tải artifact "oddschecker-debug" (ảnh chụp + HTML + log) nếu cần sửa.
+# Chay thu bo lay keo the oddschecker cho MOT tran bang trinh duyet that; tai artifact "oddschecker-debug" (anh chup + HTML + log) neu can sua.
 on:
   workflow_dispatch:
     inputs:
       url:
-        description: "URL trận oddschecker (dạng .../<nha>-v-<khach>/winner hoặc .../cards)"
+        description: "URL tran oddschecker (dang .../<nha>-v-<khach>/winner)"
         default: "https://www.oddschecker.com/football/english/premier-league/aston-villa-v-leeds/winner"
         required: true
 
@@ -20,11 +20,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Cai trinh duyet va Thu vien Anti-Block
-        run: |
-          npm i --no-save playwright playwright-extra puppeteer-extra-plugin-stealth
-          npx playwright install --with-deps chromium
-      - name: Lay keo the (Stealth Mode)
+      - name: Cai trinh duyet
+        run: npm i --no-save playwright playwright-extra puppeteer-extra-plugin-stealth && npx playwright install --with-deps chromium
+      - name: Lay keo the
+        shell: bash   # bat pipefail: script loi thi job do, khong bi "tee" che mat
         run: node --experimental-strip-types --no-warnings scripts/debug-oddschecker-cards.ts "${{ inputs.url }}" 2>&1 | tee debug-log.txt
       - uses: actions/upload-artifact@v4
         if: always()
