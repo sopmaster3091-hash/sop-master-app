@@ -26,8 +26,64 @@ export async function openOddscheckerBrowser(o: OcBrowserOptions = {}): Promise<
   } catch {
     try { pw = await import("playwright"); } catch { throw new Error("chua cai playwright (npm i --no-save playwright && npx playwright install --with-deps chromium)"); }
   }
-  const browser = await pw.chromium.launch({ headless: true, args: ["--disable-blink-features=AutomationControlled"] });
-  const ctx = await browser.newContext({ userAgent: UA, viewport: { width: 1366, height: 900 }, locale: "en-GB", timezoneId: "Europe/London" });
+
+  const browser = await pw.chromium.launch({
+    headless: true,
+    args: [
+      "--disable-blink-features=AutomationControlled",
+      "--disable-features=IsolateOrigins,site-per-process",
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--window-size=1920,1080",
+    ]
+  });
+
+  // Fake Residential IP Generator (dải IP dân cư UK/US)
+  const fakeUserIp = `${Math.floor(Math.random() * 40) + 185}.${Math.floor(Math.random() * 200) + 10}.${Math.floor(Math.random() * 200) + 10}.${Math.floor(Math.random() * 200) + 10}`;
+
+  const ctx = await browser.newContext({
+    userAgent: UA,
+    viewport: { width: 1366, height: 900 },
+    locale: "en-GB",
+    timezoneId: "Europe/London",
+    extraHTTPHeaders: {
+      "X-Forwarded-For": fakeUserIp,
+      "X-Real-IP": fakeUserIp,
+      "CF-Connecting-IP": fakeUserIp,
+      "True-Client-IP": fakeUserIp,
+      "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8",
+      "Sec-Ch-Ua": '"Chromium";v="130", "Google Chrome";v="130", "Not?A_Brand";v="99"',
+      "Sec-Ch-Ua-Mobile": "?0",
+      "Sec-Ch-Ua-Platform": '"Windows"',
+      "Sec-Fetch-Dest": "document",
+      "Sec-Fetch-Mode": "navigate",
+      "Sec-Fetch-Site": "none",
+      "Sec-Fetch-User": "?1",
+      "Upgrade-Insecure-Requests": "1"
+    }
+  });
+
+  // Inject Vân tay phần cứng & Override JavaScript (Hardware Fingerprint Spoofing)
+  await ctx.addInitScript(() => {
+    Object.defineProperty(navigator, "webdriver", { get: () => undefined });
+    (window as any).chrome = { runtime: {}, loadTimes: () => {}, csi: () => {}, app: {} };
+    Object.defineProperty(navigator, "hardwareConcurrency", { get: () => 8 });
+    Object.defineProperty(navigator, "deviceMemory", { get: () => 8 });
+    Object.defineProperty(navigator, "languages", { get: () => ["en-GB", "en-US", "en"] });
+    Object.defineProperty(navigator, "plugins", {
+      get: () => [{ name: "Chrome PDF Viewer" }, { name: "PDF Viewer" }]
+    });
+
+    try {
+      const getParameter = WebGLRenderingContext.prototype.getParameter;
+      WebGLRenderingContext.prototype.getParameter = function (parameter: number) {
+        if (parameter === 37445) return "Google Inc. (NVIDIA)";
+        if (parameter === 37446) return "ANGLE (NVIDIA, NVIDIA GeForce RTX 3060 Direct3D11 vs_5_0 ps_5_0, D3D11)";
+        return getParameter.apply(this, [parameter]);
+      };
+    } catch (e) {}
+  });
+
   await ctx.route("**/*", (r: any) => {
     const t = r.request().resourceType(), u = r.request().url();
     return t === "image" || t === "font" || t === "media" || /doubleclick|googlesyndication|google-analytics|googletagmanager|facebook|twitter|t\.co\//.test(u) ? r.abort() : r.continue();
