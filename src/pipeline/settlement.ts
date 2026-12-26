@@ -3,9 +3,9 @@ import { betPnl, parlayPnl, settleBet } from "../../engine/index.ts";
 import type { BetResult } from "../../engine/index.ts";
 import type { LockinRow, ParlayLegRow, ParlayTicketRow } from "../repo.ts";
 
-export type PickMarket = "1X2" | "AH" | "OU" | "CORNER_AH" | "CORNER_OU" | "CARD_OU";
+export type PickMarket = "1X2" | "AH" | "OU" | "CORNER_AH" | "CORNER_OU" | "CARD_AH" | "CARD_OU";
 export function parseCandidateCode(code: string): { market: PickMarket; selection: string; line: number | null } | null {
-  const x = /^(1X2|AH|OU|CORNER_AH|CORNER_OU|CARD_OU)_([A-Z]+)(?:_(.+))?$/.exec(code);
+  const x = /^(1X2|AH|OU|CORNER_AH|CORNER_OU|CARD_AH|CARD_OU)_([A-Z]+)(?:_(.+))?$/.exec(code);
   if (!x) return null;
   const ln = x[3] === undefined ? null : Number(x[3]);
   if (x[1] !== "1X2" && (ln === null || !Number.isFinite(ln))) return null;
@@ -13,32 +13,38 @@ export function parseCandidateCode(code: string): { market: PickMarket; selectio
 }
 
 /** So lieu that sau tran. null = chua co / chua du: keo goc, the khong duoc tat toan. */
-export interface Actuals { corners: { home: number; away: number } | null; cardPoints: number | null }
+export interface Actuals { corners: { home: number; away: number } | null; cardPoints: number | null; cardSides?: { home: number; away: number } | null }
 
 /** Diem the: vang 1, do 2, vang thu hai thanh do 3; chi cau thu da vao san. Can du danh sach ra san (>= 22 nguoi) va it nhat mot su kien, khong thi null. */
 export function actualsOf(auditPayload: unknown): Actuals {
-  const g = (auditPayload as { g4a?: { corners?: { home?: unknown; away?: unknown } | null; cards?: { player?: string | null; card?: string | null }[]; minutes?: { player?: string }[] } } | null | undefined)?.g4a;
+  const g = (auditPayload as { g4a?: { corners?: { home?: unknown; away?: unknown } | null; cards?: { player?: string | null; card?: string | null; side?: string | null }[]; minutes?: { player?: string }[] } } | null | undefined)?.g4a;
   const c = g?.corners;
   const corners = c && Number.isFinite(c.home) && Number.isFinite(c.away) ? { home: Number(c.home), away: Number(c.away) } : null;
   const key = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/).pop()!;
   if (!g?.cards?.length || (g.minutes?.length ?? 0) < 22) return { corners, cardPoints: null };
   const played = new Set(g.minutes!.map((p) => key(String(p.player ?? ""))));
-  const by = new Map<string, { y: number; r: number; yr: number }>();
+  const by = new Map<string, { y: number; r: number; yr: number; side: string | null }>();
   for (const e of g.cards) {
     if (!e.player || !played.has(key(e.player))) continue;
-    const d = String(e.card ?? "").toLowerCase(), v = by.get(e.player) ?? { y: 0, r: 0, yr: 0 };
+    const d = String(e.card ?? "").toLowerCase(), v = by.get(e.player) ?? { y: 0, r: 0, yr: 0, side: e.side ?? null };
     if (/second.?yellow|yellow.?red/.test(d)) v.yr++; else if (/red/.test(d)) v.r++; else if (/yellow/.test(d)) v.y++;
     by.set(e.player, v);
   }
-  let cardPoints = 0;
-  for (const v of by.values()) cardPoints += v.yr > 0 || v.y >= 2 ? 3 : v.r > 0 ? 2 + (v.y > 0 ? 1 : 0) : v.y;
-  return { corners, cardPoints };
+  let cardPoints = 0, known = true;
+  const sides = { home: 0, away: 0 };
+  for (const v of by.values()) {
+    const p = v.yr > 0 || v.y >= 2 ? 3 : v.r > 0 ? 2 + (v.y > 0 ? 1 : 0) : v.y;
+    cardPoints += p;
+    if (v.side === "home" || v.side === "away") sides[v.side] += p; else if (p > 0) known = false;   // khong ro doi: chap the chua tat toan
+  }
+  return { corners, cardPoints, cardSides: known ? sides : null };
 }
 
 /** Ket qua mot keo; null = chua du so lieu that de tat toan. */
 export function settlePick(market: PickMarket, selection: string, line: number | null, ftH: number, ftA: number, act?: Actuals): BetResult | null {
   if (market === "1X2" || market === "AH" || market === "OU") return settleBet(market, selection, line, ftH, ftA);
   if (market === "CARD_OU") return act?.cardPoints == null ? null : settleBet("OU", selection, line, act.cardPoints, 0);
+  if (market === "CARD_AH") return act?.cardSides ? settleBet("AH", selection, line, act.cardSides.home, act.cardSides.away) : null;
   return act?.corners ? settleBet(market === "CORNER_AH" ? "AH" : "OU", selection, line, act.corners.home, act.corners.away) : null;
 }
 

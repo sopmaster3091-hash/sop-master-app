@@ -8,6 +8,7 @@ import { extraLockinInfo } from "../../extra/lockin.ts";
 import { buildCornerStats } from "../../extra/history.ts";
 import type { CornerRow } from "../../extra/history.ts";
 import { expectedCards } from "../../engine/ccri.ts";
+import type { StyleTag } from "../../engine/context.ts";
 import { expectedCorners, tiltCornersByGoals } from "../../extra/cornersCards.ts";
 import { candidateCode } from "../../engine/market.ts";
 import type { ExtraLine } from "../../extra/extraOdds.ts";
@@ -26,7 +27,7 @@ export interface SideDb {
   /** GD3: lich su goc cua cac CLB (team = club_id), moi nhat truoc. */
   cornerHistory?(teams: string[]): Promise<CornerRow[]>;
   /** GD3: keo Tai/Xiu the (match_side_markets) va TB pham loi moi tran cua giai. */
-  cardLine?(matchId: string): Promise<ExtraLine | null>;
+  cardLines?(matchId: string): Promise<ExtraLine[]>;
   leagueFouls?(league: string): Promise<number | null>;
 }
 
@@ -64,9 +65,13 @@ export class SupabaseSideDb implements SideDb {
     const rows = await this.select<CornerRow>("team_corner_history", { select: "team,match_date,opponent,corners_for,corners_against", team: `in.(${teams.join(",")})`, order: "match_date.desc", limit: "60" });
     return rows.map((r) => ({ ...r, corners_for: Number(r.corners_for), corners_against: Number(r.corners_against) }));
   }
-  async cardLine(matchId: string): Promise<ExtraLine | null> {
-    const [r] = await this.select<{ card_ou_line: number | null; card_odds_over: number | null; card_odds_under: number | null }>("match_side_markets", { select: "card_ou_line,card_odds_over,card_odds_under", match_id: `eq.${matchId}`, limit: "1" });
-    return r && r.card_ou_line !== null && r.card_odds_over && r.card_odds_under ? { kind: "CARD", market: "OU", line: Number(r.card_ou_line), a: Number(r.card_odds_over), b: Number(r.card_odds_under), bookmaker: "CARD" } : null;
+  async cardLines(matchId: string): Promise<ExtraLine[]> {
+    const [r] = await this.select<Record<string, number | null>>("match_side_markets", { select: "card_ou_line,card_odds_over,card_odds_under,card_handicap_line,card_odds_home,card_odds_away", match_id: `eq.${matchId}`, limit: "1" });
+    const out: ExtraLine[] = [];
+    if (r && r.card_ou_line !== null && r.card_odds_over && r.card_odds_under) out.push({ kind: "CARD", market: "OU", line: Number(r.card_ou_line), a: Number(r.card_odds_over), b: Number(r.card_odds_under), bookmaker: "CARD" });
+    // card_handicap_line luu theo doi NHA (am = nha chap), cung quy uoc engine
+    if (r && r.card_handicap_line !== null && r.card_odds_home && r.card_odds_away) out.push({ kind: "CARD", market: "AH", line: Number(r.card_handicap_line), a: Number(r.card_odds_home), b: Number(r.card_odds_away), bookmaker: "CARD" });
+    return out;
   }
   async leagueFouls(league: string): Promise<number | null> {
     const rows = await this.select<{ hf: number | null; af: number | null }>("match_card_history", { select: "hf,af", league_code: `eq.${league}`, limit: "1000" });
@@ -182,7 +187,30 @@ export async function runFullMovement(d: { repo: Repo; db: SideDb; now: Date; ho
 }
 
 // ------------------------------------------------------------------ GD3: goc vao nhan E-08 / SP_Edge / payload (CHUA vao Tang 1-2)
-export interface ExtraInputs { lines: ExtraLine[]; corners: MuPair | null; cards?: MuPair | null }
+export interface ExtraInputs { lines: ExtraLine[]; corners: MuPair | null; cards?: MuPair | null;
+  /** Dau vao de GD3 tinh lai the theo loi choi va boi canh (cardMu). */
+  cardBase?: { payload: unknown; leagueFouls: number | null } | null }
+
+export const CARD_HCP_EDGE_MIN = 0.5; // chap the: |Fair - dong nha cai| tu 0.5 the
+/** He so loi choi len so pham loi cua tung doi. DE XUAT, chua backtest. Nhieu nhan thi nhan don, kep 0.90..1.12. */
+export const STYLE_FOUL: Record<StyleTag, number> = { pressing: 1.05, lowblock: 1.08, counter: 1.05, possession: 0.92 };
+const styleFoul = (tags: StyleTag[] | null | undefined): number => Math.min(1.12, Math.max(0.9, (tags ?? []).reduce((p, t) => p * STYLE_FOUL[t], 1)));
+const DERBIES: [RegExp, RegExp][] = [
+  [/arsenal/, /tottenham/], [/liverpool/, /everton/], [/manchester united/, /manchester city/], [/liverpool/, /manchester united/],
+  [/real madrid/, /barcelona/], [/real madrid/, /atl[eé]tico/], [/sevilla/, /betis/], [/\binter(nazionale)?\b/, /\bac milan|^milan/], [/roma/, /lazio/], [/juventus/, /torino/],
+  [/dortmund/, /schalke/], [/dortmund/, /bayern/], [/marseille/, /paris/], [/lyon/, /saint.?[eé]tienne/],
+];
+export const isDerby = (home: string, away: string): boolean => {
+  const h = home.toLowerCase(), a = away.toLowerCase();
+  return DERBIES.some(([x, y]) => (x.test(h) && y.test(a)) || (y.test(h) && x.test(a)));
+};
+/** Tension: binh thuong 1.00; dua vo dich / tru hang (he so CT6) 1.10..1.20; derby 1.15. Lay gia tri lon nhat, khong cong don. */
+export function tensionOf(motivationFactor: number, derby: boolean): number {
+  const m = motivationFactor > 1 ? Math.min(1.2, Math.max(1.1, motivationFactor)) : 1;
+  return Math.max(m, derby ? 1.15 : 1);
+}
+/** Fair_Card_Handicap (the nha - the khach) - dong nha cai quy ra hieu so (= -line). Duong: nha bi nhieu the hon muc nha cai dat. */
+export function cardHcpEdge(mu: MuPair, line: number): number { return mu.home - mu.away + line; }
 
 export const CARD_LINE_GAP_MIN = 1;   // the ky vong phai lech dong nha cai tu 1.0 the tro len
 /** Ung vien goc (Chap, Tai/Xiu) va the (chi Tai/Xiu: chua co ty le chia the nha/khach nen khong tinh chap the). */
@@ -190,33 +218,37 @@ export function extraCandidatesFor(extra: ExtraInputs | null | undefined) {
   if (!extra || !extra.lines.length) return [];
   const t = evaluateExtraTracking({ mu: { corners: extra.corners, cards: extra.cards ?? null }, cur: extra.lines });
   const total = extra.cards ? extra.cards.home + extra.cards.away : null;
-  return t.candidates.filter((c) => Number.isFinite(c.edge) && (c.market !== "CARD_AH") &&
-    (c.market !== "CARD_OU" || (total !== null && (c.selection === "OVER" ? total - c.line : c.line - total) >= CARD_LINE_GAP_MIN)));
+  return t.candidates.filter((c) => Number.isFinite(c.edge) &&
+    (c.market !== "CARD_OU" || (total !== null && (c.selection === "OVER" ? total - c.line : c.line - total) >= CARD_LINE_GAP_MIN)) &&
+    (c.market !== "CARD_AH" || (!!extra.cards && (c.selection === "HOME" ? 1 : -1) * cardHcpEdge(extra.cards, c.line) >= CARD_HCP_EDGE_MIN)))
+    // the khong phai keo ung ho doi nao: khong bi loai theo gay truc doc / dich chuyen keo ban thang
+    .map((c) => (c.market === "CARD_AH" ? { ...c, backs: null } : c));
 }
 
-/** The ky vong tinh theo DIEM THE (vang 1, do 2), cung don vi voi tat toan. */
-export function cardMu(payload: unknown, leagueAvgFouls: number | null): MuPair | null {
+/** The ky vong theo DIEM THE (vang 1, do 2). Pham loi doi (da co decay tu GD1) nhan he so loi choi; chia the theo ty le pham loi. */
+export function cardMu(payload: unknown, leagueAvgFouls: number | null, styles?: { home: StyleTag[] | null; away: StyleTag[] | null }, tension = 1): MuPair | null {
   const i = (payload as { ccri?: { inputs?: { yellowRefAvg?: number; redRefAvg?: number; foulsHome?: number; foulsAway?: number } } } | null | undefined)?.ccri?.inputs;
   if (!i || !leagueAvgFouls || ![i.yellowRefAvg, i.redRefAvg, i.foulsHome, i.foulsAway].every((x) => Number.isFinite(x))) return null;
-  const total = expectedCards(i.yellowRefAvg!, 2 * i.redRefAvg!, i.foulsHome! + i.foulsAway!, leagueAvgFouls);
-  return total > 0 ? { home: total / 2, away: total / 2 } : null;
+  const h = i.foulsHome! * styleFoul(styles?.home), a = i.foulsAway! * styleFoul(styles?.away);
+  const total = expectedCards(i.yellowRefAvg!, 2 * i.redRefAvg!, h + a, leagueAvgFouls, tension);
+  return total > 0 && h + a > 0 ? { home: (total * h) / (h + a), away: (total * a) / (h + a) } : null;
 }
 
 /** Gia goc da luu + ky vong goc tu lich su (>= 5 tran moi doi, neu khong thi null). Khong co gia goc thi null. */
 export async function loadExtraInputs(db: SideDb, b: BaselineRow, cl: { home: string; away: string }): Promise<ExtraInputs | null> {
   const lines = db.latestCornerLines ? await db.latestCornerLines(b.match_id) : [];
-  const card = db.cardLine ? await db.cardLine(b.match_id) : null;
-  const fouls = card && db.leagueFouls ? await db.leagueFouls(String(b.league_code)) : null;
-  const cards = card ? cardMu(b.baseline_payload, fouls) : null;
-  if (lines.length === 0 && !card) return null;
-  if (card) lines.push(card);
+  const cardLines = db.cardLines ? await db.cardLines(b.match_id) : [];
+  const fouls = cardLines.length && db.leagueFouls ? await db.leagueFouls(String(b.league_code)) : null;
+  const cards = cardLines.length ? cardMu(b.baseline_payload, fouls) : null;
+  if (lines.length === 0 && !cardLines.length) return null;
+  lines.push(...cardLines);
   const st = buildCornerStats(db.cornerHistory ? await db.cornerHistory([cl.home, cl.away]) : [], new Date(b.kickoff_time_gmt7));
   const h = st.of(cl.home), a = st.of(cl.away);
   const base = h && a ? expectedCorners({ homeFor: h.for, homeAgainst: h.against, awayFor: a.for, awayAgainst: a.against }, 1, 1) : null;
   // Nghieng theo xG nen GD1 (lambda): tran chu nha ap dao thi goc nha > goc khach, khop voi chap goc cua nha cai. Thieu xG nen -> giu nguyen.
   const lh = Number(b.xg_home_baseline), la = Number(b.xg_away_baseline);
   const corners = base ? tiltCornersByGoals(base, { home: lh, away: la }) : null;
-  return { lines, corners, cards };
+  return { lines, corners, cards, cardBase: cardLines.length ? { payload: b.baseline_payload, leagueFouls: fouls } : null };
 }
 
 export interface ExtraForLockin { codes: string[]; labels: string[]; payload: Record<string, unknown> | null; spCorner: { market_code: string; edge: number; odds: number; meets_tier2: boolean } | null }

@@ -29,7 +29,7 @@ import { lambdasOf } from "./tracking.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { flushUsage } from "./providers.ts";
-import { extraCandidatesFor, extraForLockin } from "./sideMarkets.ts";
+import { CARD_HCP_EDGE_MIN, cardHcpEdge, cardMu, extraCandidatesFor, extraForLockin, isDerby, tensionOf } from "./sideMarkets.ts";
 import type { ExtraInputs } from "./sideMarkets.ts";
 
 export type G3Stage = "G3A" | "G3B" | "G3C";
@@ -173,13 +173,19 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
     ? modelCandidates(lh, la, marketInput(i.consensus), DEFAULT_MODEL_WEIGHT, d6 ? D6_SHRINK : 0) : [];
   if (cands.length === 0) { labels.push(MISSING + " (keo hoac xG nen)"); }
 
+  // The: tinh lai theo loi choi (style_note) va Tension (CT6 / derby).
+  const tension = tensionOf(Math.max(mot.home?.factor ?? 1, mot.away?.factor ?? 1), isDerby(String(i.b.home_team ?? ""), String(i.b.away_team ?? "")));
+  const extra = i.extra?.cardBase ? { ...i.extra, cards: cardMu(i.extra.cardBase.payload, i.extra.cardBase.leagueFouls, { home: tH, away: tA }, tension) } : i.extra;
+  const hcp = extra?.lines.find((l) => l.kind === "CARD" && l.market === "AH");
+  const hcpEdge = hcp && extra?.cards ? cardHcpEdge(extra.cards, hcp.line) : null;
+  if (hcpEdge !== null && Math.abs(hcpEdge) >= CARD_HCP_EDGE_MIN) labels.push(`[CANH BAO KEO THE VALUE] chap the lech ${hcpEdge.toFixed(2)}: nghieng ${hcpEdge > 0 ? "nha" : "khach"}`);
   // Goc va the: gop vao danh sach ung vien Tang 1/2 (cung nguong Edge va san odds).
-  if (cands.length) cands.push(...(extraCandidatesFor(i.extra) as unknown as Candidate[]));
+  if (cands.length) cands.push(...(extraCandidatesFor(extra) as unknown as Candidate[]));
   const tiers = assignTiers(cands, { lineupVerified: true, xgSource: (i.b.xg_source as string | null) ?? null, excludeBacks, demoteBacks, demoteRqiBacks, smartMoney: tp.towards ?? null, stakes: i.stakes });
   codes.push(...tiers.codes.filter((c) => !codes.includes(c))); labels.push(...tiers.labels);
   const overCand = cands.filter((c) => c.market === "OU" && c.selection === "OVER")[0] ?? null;
   const ccriNum = i.b.composite_card_risk_index === null || i.b.composite_card_risk_index === undefined ? null : Number(i.b.composite_card_risk_index);
-  const ex = extraForLockin({ ccri: Number.isFinite(ccriNum) ? ccriNum : null, spReview: !!(spReview && spFav), extra: i.extra });
+  const ex = extraForLockin({ ccri: Number.isFinite(ccriNum) ? ccriNum : null, spReview: !!(spReview && spFav), extra });
   const spReviewInfo = spReview && spFav ? {
     side: spFav, sp_edge: spV,
     over_goals: overCand ? { market_code: candidateCode(overCand), p_final: overCand.pFinal, edge: overCand.edge, meets_tier2_edge: overCand.edge >= THRESHOLDS.tier2Edge } : null,
