@@ -56,7 +56,8 @@ test("GD4b: thua + the do som => L-01; thua khong ly do => L-02; hai L-02 lien t
   assert.equal(a.net_pnl_coin, -35); assert.equal(a.root_cause_category, "L-01"); assert.ok(Number(a.rcii_index) >= 0.15);
 
   const r2 = new MemoryRepo(CLUBS); r2.clock = NOW; seed(r2, 1, ["0-1"]);
-  r2.audits.set("20261205_EPL_x_y", { match_id: "20261205_EPL_x_y", net_pnl_coin: -35, root_cause_category: "L-02", audit_timestamp: "2026-12-05T20:00:00Z", audit_payload: { total_stake: 35 } });
+  r2.lockins.get(ID1)!.tier1_line_odds_stakes = pick();
+  r2.audits.set("20261205_EPL_x_y", { match_id: "20261205_EPL_x_y", net_pnl_coin: -70, tier1_result_pnl: -35, tier2_result_pnl: -35, root_cause_category: "L-02", audit_timestamp: "2026-12-05T20:00:00Z", audit_payload: { total_stake: 35 } });
   await run(r2, { 7001: FT(0, 1, { events: [{ minute: 80, team: "away", type: "Goal", detail: "Normal Goal" }] }) });
   const b = r2.audits.get(ID1)!;
   assert.equal(b.root_cause_category, "L-02");

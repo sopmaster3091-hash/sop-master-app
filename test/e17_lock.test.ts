@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { ApiFootball } from "./legacySource.ts";
-import { runAudit4b, findL02Pair } from "../src/pipeline/audit4b.ts";
+import { runAudit4b, findLossAlert, findLossWarnings } from "../src/pipeline/audit4b.ts";
 import { runLockin } from "../src/pipeline/lockin.ts";
 import { outcomeOf, runBacktest, scoreRows } from "../src/pipeline/backtest.ts";
 import { E17_LOCK } from "../src/repo.ts";
@@ -17,12 +17,12 @@ const pick = { market: "1X2", selection: "HOME", line: null, odds: 1.6, stake: 3
 function seed4b(repo: MemoryRepo) {
   repo.baselines.set(ID1, { match_id: ID1, kickoff_time_gmt7: "2026-12-06T22:00:00+07:00", league_code: "EPL", league_name: "Premier League", match_title: "Arsenal vs Everton",
     home_team: "Arsenal", away_team: "Everton", match_order: 1, poisson_home_win_prob: 70, poisson_draw_prob: 20, poisson_away_win_prob: 10, xg_source: "goals_based", xg_home_baseline: 2.4, xg_away_baseline: 0.7 });
-  repo.lockins.set(ID1, { match_id: ID1, execution_status: "FINAL_LOCKED", official_lineup_check: true, lfi_home_score: null, lfi_away_score: null, tier2_line_odds_stakes: pick,
+  repo.lockins.set(ID1, { match_id: ID1, execution_status: "FINAL_LOCKED", official_lineup_check: true, lfi_home_score: null, lfi_away_score: null, tier1_line_odds_stakes: pick, tier2_line_odds_stakes: pick,
     home_lineup_starters: [{ id: "100", role: "GK" }], away_lineup_starters: [{ id: "200", role: "GK" }] });
   repo.audits.set(ID1, { match_id: ID1, ft_score_actual: "0-1", audit_verified: true });
 }
 const lose = (repo: MemoryRepo) => runAudit4b({ repo, odds: new ApiFootball("k", fakeApiFootball({ fixtures: FX, details: { 7001: { status: "FT", gh: 0, ga: 1, xg: [2.1, 0.6], events: [{ minute: 80, team: "away", type: "Goal", detail: "Normal Goal" }] } as DetailOpts } }).fetch), now: NOW4B, season: "2026" });
-const prevL02 = (id: string, ts: string) => ({ match_id: id, net_pnl_coin: -35, root_cause_category: "L-02", audit_timestamp: ts, audit_payload: { total_stake: 35 } });
+const prevL02 = (id: string, ts: string) => ({ match_id: id, net_pnl_coin: -70, tier1_result_pnl: -35, tier2_result_pnl: -35, root_cause_category: "L-02", audit_timestamp: ts, audit_payload: { total_stake: 35 } });
 
 test("E-17: hai L-02 lien tiep => dat khoa E17_LOCK (dung that, khong chi ghi nhat ky), roi_unit = pct", async () => {
   const repo = new MemoryRepo(CLUBS); repo.clock = NOW4B; seed4b(repo);
@@ -110,14 +110,29 @@ test("backtest: doc xac suat GD1 + ty so 90 phut tu database, bo qua tran thieu 
 test("E-17: tran thang (hoac hoa keo) xen giua cat chuoi, khong khoa", async () => {
   const repo = new MemoryRepo(CLUBS); repo.clock = NOW4B; seed4b(repo);
   repo.audits.set("20261205_EPL_x_y", prevL02("20261205_EPL_x_y", "2026-12-05T20:00:00Z"));
-  repo.audits.set("20261206_EPL_a_b", { match_id: "20261206_EPL_a_b", net_pnl_coin: 20, root_cause_category: null, audit_timestamp: "2026-12-06T01:00:00Z", audit_payload: { total_stake: 35 } });
+  repo.audits.set("20261206_EPL_a_b", { match_id: "20261206_EPL_a_b", net_pnl_coin: 20, tier1_result_pnl: 20, root_cause_category: null, audit_timestamp: "2026-12-06T01:00:00Z", audit_payload: { total_stake: 35 } });
   await lose(repo);
   assert.equal(await repo.getFlag(E17_LOCK), null);
 });
 
-test("E-17: xet theo gio bong lan, chi cap co tran moi", () => {
-  const m = (match_id: string, kickoff: number, root: string | null, fresh = true) => ({ match_id, kickoff, root, fresh });
-  assert.equal(findL02Pair([m("c", 3, "L-02"), m("b", 2, null), m("a", 1, "L-02")]), null);
-  assert.deepEqual(findL02Pair([m("c", 3, null), m("b", 2, "L-02"), m("a", 1, "L-02")]), ["a", "b"]);
-  assert.equal(findL02Pair([m("a", 1, "L-02", false), m("b", 2, "L-02", false)]), null);
+test("E-17: gio 1 tran can 2 tran lien tiep thua ca 2 keo; gio nhieu tran can lo qua 80 Coin", () => {
+  const m = (match_id: string, kickoff: number, t1: number | null, t2: number | null, fresh = true) => ({ match_id, kickoff, t1, t2, fresh });
+  assert.deepEqual(findLossAlert([m("b", 2, -45, -35), m("a", 1, -45, -35)])?.ids, ["a", "b"]);
+  assert.equal(findLossAlert([m("b", 2, -45, 31.8), m("a", 1, -45, 35)]), null, "moi tran con 1 keo thang");
+  assert.equal(findLossAlert([m("b", 2, null, -35), m("a", 1, -45, -35)]), null, "chi 1 keo don");
+  assert.equal(findLossAlert([m("c", 3, -1, -1), m("b", 2, 10, null), m("a", 1, -1, -1)]), null);
+  assert.equal(findLossAlert([m("a", 1, -45, -35), m("b", 1, null, -1)])?.ids.length, 2, "lo 81");
+  assert.equal(findLossAlert([m("a", 1, -45, -35), m("b", 1, null, 0)]), null, "lo dung 80");
+  assert.equal(findLossAlert([m("a", 1, -45, -45), m("b", 1, 100, null)]), null, "tran thang bu lai");
+  assert.equal(findLossAlert([m("b", 2, -45, -35, false), m("a", 1, -45, -35, false)]), null);
+});
+
+test("canh bao thua (khong khoa): gio am hoac co tran thua ca 2 keo, chay lai khong bao trung", () => {
+  const m = (match_id: string, kickoff: number, t1: number | null, t2: number | null) => ({ match_id, kickoff, t1, t2, fresh: true });
+  const g = [m("d_EPL_a_b", 1, -45, -35), m("d_EPL_c_d", 1, 100, 50)];
+  assert.equal(findLossAlert(g), null);
+  assert.equal(findLossWarnings(g, new Set(["d_EPL_a_b"])).lines.length, 1, "co tran thua ca 2 keo du gio van lai");
+  assert.equal(findLossWarnings([m("d_EPL_a_b", 1, -45, 35)], new Set(["d_EPL_a_b"])).lines.length, 1, "gio am nhe");
+  assert.equal(findLossWarnings([m("d_EPL_a_b", 1, -45, 60)], new Set(["d_EPL_a_b"])).lines.length, 0);
+  assert.equal(findLossWarnings(g, new Set()).lines.length, 0, "chay lai");
 });
