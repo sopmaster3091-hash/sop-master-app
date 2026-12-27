@@ -42,6 +42,8 @@ on:
           - kiem-tra-nguon
           - cap-nhat-elo
           - xem-ten-cho
+          - kiem-tra-hlv-thu
+          - kiem-tra-hlv
         default: giai-nen-zip
   schedule:
     - cron: "0 3 1 * *"
@@ -52,6 +54,7 @@ on:
     - cron: "30 22 * * *"
     - cron: "0 5 * * 1"
     - cron: "0 22 * * *"
+    - cron: "0 2 * * 5"
 
 permissions:
   contents: write
@@ -78,7 +81,8 @@ jobs:
             if [[ $(jq -r .asOf data/clubelo.json) > $(jq -r .asOf "$SRC/data/clubelo.json") ]]; then cp data/clubelo.json "$SRC/data/clubelo.json"; fi
           fi
           # Xoa ban cu cua cac thu muc ma nguon de file thua (vd migration cu) khong con sot lai
-          rm -rf src engine public scripts test supabase fixtures
+          rm -rf src engine public scripts test supabase fixtures extra debug
+          rm -f README_APP.md README_GD1_FORM.md HOP_NHAT.md
           cp -a "$SRC"/. .
           rm -rf _unpack
           # Xoa moi file zip khoi repo de lan sau khong giai nen nham ban cu
@@ -116,10 +120,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Cai trinh duyet (keo the oddschecker)
-        if: ${{ vars.ODDSCHECKER_CARDS == '1' }}
-        continue-on-error: true
-        run: npm i --no-save playwright && npx playwright install --with-deps chromium
       - name: Chay GD1
         id: gd1
         run: node --experimental-strip-types --no-warnings scripts/run-baseline.ts
@@ -137,10 +137,6 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
           ODDSPAPI_BOOKMAKERS: ${{ vars.ODDSPAPI_BOOKMAKERS }}
-          ODDSCHECKER_CARDS: ${{ vars.ODDSCHECKER_CARDS }}
-          ODDSCHECKER_BUDGET_MS: ${{ vars.ODDSCHECKER_BUDGET_MS }}
-          ODDSCHECKER_BOOKMAKER: ${{ vars.ODDSCHECKER_BOOKMAKER }}
-          ODDSCHECKER_LEAGUE_PATHS: ${{ vars.ODDSCHECKER_LEAGUE_PATHS }}
       # Thieu keo mo cua thi bao mail (can secret MAIL_USERNAME + MAIL_PASSWORD = mat khau ung dung Gmail).
       - name: Gui mail bao thieu keo
         if: always() && steps.gd1.outputs.odds_alert == 'true'
@@ -531,9 +527,41 @@ jobs:
           git pull --rebase -q
           git push
 
+  # Thu Sau 09:00 GMT+7. "-thu" chi liet ke, khong ghi.
+  kiem-tra-hlv:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 2 * * 5') || (github.event_name == 'workflow_dispatch' && startsWith(inputs.task, 'kiem-tra-hlv'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Kiem tra HLV
+        id: hlv
+        run: node --experimental-strip-types --no-warnings scripts/kiem-tra-hlv.ts
+        env:
+          HLV_DRY: ${{ inputs.task == 'kiem-tra-hlv-thu' && '1' || '0' }}
+          HLV_MAX: ${{ vars.HLV_MAX }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Gui mail thieu thong tin HLV
+        if: steps.hlv.outputs.coach_alert == 'true'
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Thieu thong tin HLV moi"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://coach-alert.txt
+
   # Bat ky viec nao o tren that bai thi bao mail ngay.
   bao-loi:
-    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc]
+    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc, kiem-tra-hlv]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
