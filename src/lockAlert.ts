@@ -20,5 +20,7 @@ export interface ErrorRow { error_code: string; stage: string | null; match_id: 
 export function errorMail(rows: ErrorRow[]): string {
   const g = new Map<string, ErrorRow[]>();
   for (const r of rows) { const k = `${r.error_code} (${r.stage ?? "?"})`; g.set(k, [...(g.get(k) ?? []), r]); }
-  return `LOI HE THONG MOI: ${rows.length}\n` + [...g].map(([k, a]) => { const l = a[a.length - 1]; return `- ${k}: ${a.length} lan, gan nhat ${l.match_id ?? ""} ${JSON.stringify(l.details ?? {}).slice(0, 300)}`; }).join("\n") + "\n";
+  return `LOI HE THONG MOI: ${rows.length}\n` + [...g].map(([k, a]) => { const l = a[a.length - 1]; // canh bao thua: in nguyen tung dong, moi lan bao deu giu lai
+    if (l.error_code === "CANH-BAO") return `CANH BAO THUA (khong khoa):\n` + a.map((r) => String((r.details as { text?: string } | null)?.text ?? "")).join("\n").slice(0, 4000);
+    return `- ${k}: ${a.length} lan, gan nhat ${l.match_id ?? ""} ${JSON.stringify(l.details ?? {}).slice(0, 300)}`; }).join("\n") + "\n";
 }

@@ -373,6 +373,6 @@ export class SupabaseRepo implements Repo {
     return rows.reduce((s, r) => s + Number(r.net_pnl_coin ?? 0), 0);
   }
   recentSettledAudits(limit: number) {
-    return this.select<AuditRow>("closed_loop_audits", { select: "match_id,ft_score_actual,net_pnl_coin,root_cause_category,audit_timestamp,audit_payload", net_pnl_coin: "not.is.null", order: "audit_timestamp.desc", limit: String(limit) });
+    return this.select<AuditRow>("closed_loop_audits", { select: "match_id,ft_score_actual,net_pnl_coin,root_cause_category,audit_timestamp,audit_payload,tier1_result_pnl,tier2_result_pnl", net_pnl_coin: "not.is.null", order: "audit_timestamp.desc", limit: String(limit) });
   }
 }
