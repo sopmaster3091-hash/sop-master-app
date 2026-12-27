@@ -9,7 +9,7 @@ import { ClubMatcher } from "../clubMatch.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { FixtureDetail, FixtureProvider, OddsProvider } from "../providers/types.ts";
 import type { BaselineRow, Repo, AuditRow } from "../repo.ts";
-import { dateUtc, LFI_E07, rule_checkCalibrationRedline } from "../../engine/index.ts";
+import { dateUtc, LFI_E07 } from "../../engine/index.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { lambdasOf } from "./tracking.ts";
@@ -55,18 +55,50 @@ export function blewLead(events: NonNullable<FixtureDetail["events"]>, home: str
   return led && !won;
 }
 
-/** E-17: hai tran CO CUOC lien nhau theo gio bong lan (cung gio thi theo match_id) deu L-02. Tran thang/hoa keo cat chuoi.
- *  Chi xet cap co it nhat mot tran vua kiem toan o luot nay (`fresh`); sau khi mo khoa chi dem tran kiem toan lan dau sau moc mo. */
-export function findL02Pair(rows: { match_id: string; kickoff: number; root: string | null; fresh: boolean }[]): [string, string] | null {
-  const a = [...rows].sort((x, y) => x.kickoff - y.kickoff || x.match_id.localeCompare(y.match_id));
-  for (let i = a.length - 1; i > 0; i--) {
-    const p = a[i - 1], c = a[i];
-    if ((p.fresh || c.fresh) && rule_checkCalibrationRedline([p.root ?? "", c.root ?? ""])) return [p.match_id, c.match_id];
+/** Canh bao E-17 (chi tinh keo don Tang 1 + 2, khong tinh xien):
+ *  - gio chi co 1 tran co keo: 2 gio lien tiep deu thua CA HAI keo don;
+ *  - gio co tu 2 tran co keo: tong lai/lo keo don cua gio do am qua SLOT_LOSS_LIMIT Coin. Gio nhieu tran cat chuoi "lien tiep".
+ *  Chi xet khi co it nhat mot tran vua kiem toan o luot nay (`fresh`). */
+export const SLOT_LOSS_LIMIT = 80;
+type RedRow = { match_id: string; kickoff: number; t1: number | null; t2: number | null; fresh: boolean };
+export function findLossAlert(rows: RedRow[]): { ids: string[]; reason: string } | null {
+  const slots = new Map<number, RedRow[]>();
+  for (const r of [...rows].sort((x, y) => x.kickoff - y.kickoff || x.match_id.localeCompare(y.match_id)))
+    if (r.t1 !== null || r.t2 !== null) slots.set(r.kickoff, [...(slots.get(r.kickoff) ?? []), r]);
+  const list = [...slots.values()];
+  const doubleLoss = (g: RedRow[] | undefined) => !!g && g.length === 1 && Number(g[0].t1) < 0 && Number(g[0].t2) < 0;
+  for (let i = list.length - 1; i >= 0; i--) {
+    const c = list[i], p = list[i - 1];
+    if (c.length > 1) {
+      const sum = Math.round(c.reduce((a, r) => a + Number(r.t1 ?? 0) + Number(r.t2 ?? 0), 0) * 100) / 100;
+      if (sum < -SLOT_LOSS_LIMIT && c.some((r) => r.fresh)) return { ids: c.map((r) => r.match_id), reason: `[CANH BAO THUA]: cac tran cung gio lo ${-sum} Coin (qua ${SLOT_LOSS_LIMIT}), xem lai roi tu mo khoa` };
+    } else if (doubleLoss(c) && doubleLoss(p) && (c[0].fresh || p[0].fresh)) return { ids: [p[0].match_id, c[0].match_id], reason: "[CANH BAO THUA]: 2 tran lien tiep thua ca 2 keo don, xem lai roi tu mo khoa" };
   }
   return null;
 }
 
-async function checkRedline(d: AuditDeps, fresh: Set<string>): Promise<void> {
+/** Canh bao (KHONG khoa) de khong bi am ma khong biet: gio co keo don ma tong am, hoac co tran thua ca 2 keo.
+ *  `first` = tran kiem toan lan dau o luot nay (chay lai khong bao trung). Tra ve moi gio mot dong. */
+export function findLossWarnings(rows: (RedRow & { note?: string })[], first: Set<string>, skip: string[] = []): { ids: string[]; lines: string[] } {
+  const slots = new Map<number, (RedRow & { note?: string })[]>();
+  for (const r of rows) if (r.t1 !== null || r.t2 !== null) slots.set(r.kickoff, [...(slots.get(r.kickoff) ?? []), r]);
+  const ids: string[] = [], lines: string[] = [];
+  const round = (n: number) => Math.round(n * 100) / 100, show = (n: number | null) => (n === null ? "-" : String(round(n)));
+  for (const [ko, g] of [...slots].sort((a, b) => a[0] - b[0])) {
+    if (!g.some((r) => first.has(r.match_id)) || g.some((r) => skip.includes(r.match_id))) continue;
+    const sum = round(g.reduce((a, r) => a + Number(r.t1 ?? 0) + Number(r.t2 ?? 0), 0));
+    const full = g.filter((r) => Number(r.t1) < 0 && Number(r.t2) < 0);
+    if (sum >= 0 && !full.length) continue;
+    ids.push(...g.map((r) => r.match_id));
+    const at = new Date(ko + 7 * 3600000).toISOString();
+    const bad = g.filter((r) => Number(r.t1) < 0 || Number(r.t2) < 0)
+      .map((r) => `  ${r.match_id.split("_").slice(2).join(" - ")}: T1 ${show(r.t1)}, T2 ${show(r.t2)}${r.note ? " [" + r.note + "]" : ""}`);
+    lines.push([`Gio ${at.slice(8, 10)}/${at.slice(5, 7)} ${at.slice(11, 16)}: ${g.length} tran, tong keo don ${sum} Coin, ${full.length} tran thua ca 2 keo`, ...bad].join("\n"));
+  }
+  return { ids, lines };
+}
+
+async function checkRedline(d: AuditDeps, fresh: Set<string>, first: Set<string>): Promise<void> {
   if (fresh.size === 0) return;
   const e17 = await d.repo.getFlag(E17_LOCK);
   const clearedAt = e17 && !e17.active && e17.cleared_at ? new Date(e17.cleared_at).getTime() : null;
@@ -77,14 +109,21 @@ async function checkRedline(d: AuditDeps, fresh: Set<string>): Promise<void> {
   });
   const since = new Date(d.now.getTime() - 60 * 86400000).toISOString().replace("Z", "+00:00");
   const ko = new Map((await d.repo.baselinesSince(since, d.now.toISOString().replace("Z", "+00:00"))).map((b) => [b.match_id, new Date(b.kickoff_time_gmt7).getTime()]));
-  const pair = findL02Pair(audits.map((a) => ({ match_id: a.match_id, root: a.root_cause_category, fresh: fresh.has(a.match_id),
-    kickoff: ko.get(a.match_id) ?? Date.parse(`${a.match_id.slice(0, 4)}-${a.match_id.slice(4, 6)}-${a.match_id.slice(6, 8)}T00:00:00Z`) })));
-  if (!pair) return;
-  const red = rule_checkCalibrationRedline(["L-02", "L-02"])!;
-  try { await d.repo.recordError("E-17", pair[1], "G4B", { pair }); } catch { /* bo qua */ }
+  const num = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+  const rows = audits.map((a) => ({ match_id: a.match_id, note: [a.root_cause_category, ...((a.audit_payload as { results?: { code: string; result: string }[] } | null)?.results ?? []).filter((r) => /LOSE/.test(r.result)).map((r) => r.code)].filter(Boolean).join(", "), t1: num(a.tier1_result_pnl), t2: num(a.tier2_result_pnl), fresh: fresh.has(a.match_id),
+    kickoff: ko.get(a.match_id) ?? Date.parse(`${a.match_id.slice(0, 4)}-${a.match_id.slice(4, 6)}-${a.match_id.slice(6, 8)}T00:00:00Z`) }));
+  const alert = findLossAlert(rows);
+  const warn = findLossWarnings(rows, first, alert?.ids ?? []);
+  if (warn.lines.length) {
+    const total = Math.round(rows.reduce((a, r) => a + Number(r.t1 ?? 0) + Number(r.t2 ?? 0), 0) * 100) / 100;
+    try { await d.repo.recordError("CANH-BAO", warn.ids[0], "G4B", { text: [...warn.lines, `Tong keo don ${clearedAt === null ? "100 tran gan nhat" : "tu lan mo khoa gan nhat"}: ${total} Coin (khong khoa)`].join("\n") }); } catch { /* bo qua */ }
+  }
+  if (!alert) return;
+  const last = alert.ids[alert.ids.length - 1];
+  try { await d.repo.recordError("E-17", last, "G4B", { matches: alert.ids }); } catch { /* bo qua */ }
   // Dung that: GD3 doc co nay va ngung phat tin hieu cho den khi chay tay "mo-khoa-e17".
-  if (!e17?.active) await d.repo.setFlag(E17_LOCK, true, { reason: red.label, details: { match_id: pair[1], pair } }, d.now);
-  const [row] = await d.repo.auditsFor([pair[1]]);   // ghi lai ca dong: upsert thieu cot bat buoc se bi tu choi
+  if (!e17?.active) await d.repo.setFlag(E17_LOCK, true, { reason: alert.reason, details: { match_id: last, matches: alert.ids } }, d.now);
+  const [row] = await d.repo.auditsFor([last]);   // ghi lai ca dong: upsert thieu cot bat buoc se bi tu choi
   if (row) await d.repo.upsertAudits([{ ...row, model_calibration_action: "[VACH DO HIEU CHINH] dung he thong, chay backtest" }]);
 }
 
@@ -123,6 +162,12 @@ export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
         if (m) { det.goalsHome = Number(m[1]); det.goalsAway = Number(m[2]); }
       }
       if (det.status !== "FT" || det.goalsHome === null || det.goalsAway === null) { rep.skipped.push({ match: String(b.match_title), reason: "tran chua ket thuc theo nguon" }); continue; }
+      // Lich tran da luu san trong DB thi nguon khong "nho" tran nen khong tu lay xG: hoi thang theo tran trong baseline.
+      const src = d.odds as unknown as { xgFor?: (f: unknown) => Promise<{ home: number; away: number } | null> };
+      if (!det.xg && src.xgFor) {
+        try { det.xg = await src.xgFor.call(d.odds, { leagueCode: b.league_code, season: d.season, kickoffUtc: new Date(b.kickoff_time_gmt7).toISOString(), homeName: det.homeName, awayName: det.awayName }); }
+        catch (e) { if (!(e instanceof ProviderError)) throw e; /* LiveScore loi: de trong, thu lai sau */ }
+      }
       try { await recordResult(d.repo, b, det.goalsHome, det.goalsAway); } catch { /* H2H khong chan kiem toan */ }
       try { await finalize(b, det, audits.get(b.match_id), locks.get(b.match_id), recent, rep, d, fresh); }
       catch (e) {
@@ -131,7 +176,7 @@ export async function runAudit4b(d: AuditDeps): Promise<AuditReport> {
         try { await d.repo.recordError("E-13", b.match_id, "G4B", { message: String(e) }); } catch { /* bo qua */ }
       }
     }
-    await checkRedline(d, fresh);
+    await checkRedline(d, fresh, new Set([...fresh].filter((id) => !st.some((s) => s.match_id === id && s.done_at !== null))));
     rep.ticketsSettled = await settleTickets(d, baselines);
   } catch (e) {
     if (e instanceof OutOfBudget || e instanceof ProviderError) rep.stoppedEarly = (e as Error).message; else throw e;
