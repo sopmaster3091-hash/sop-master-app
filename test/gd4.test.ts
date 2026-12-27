@@ -60,22 +60,16 @@ test("cua so Lai/lo: tung tang kem thi truong cua Tang 1-2, Tang 3-4 la xien, to
 test("tong ket trong ngay: so tran da kiem toan, lai/lo rong, so tran co lai", () => {
   const h = A.summaryHtml([done, { ...done, match_id: "b", tier1_result_pnl: 15, net_pnl_coin: -20 }, { ...base, match_id: "c" }, { ...base, match_id: "d", ft_score_actual: "1-1", audit_verified: false }], CTX);
   assert.ok(h.includes("2/4") && h.includes("-5.6 Coin") && h.includes("1/2"));
-  assert.ok(A.summaryHtml([base], CTX).includes("0/1") && !/\d Coin/.test(A.summaryHtml([base], CTX)));
+  assert.ok(A.summaryHtml([base], CTX).includes("0/1") && !/Coin/.test(A.summaryHtml([base], CTX)));
   assert.ok(A.summaryHtml([], CTX).includes("0/0"));
   clean(h);
 });
 
-test("tong ket hang 2: keo co lai, lai/lo xien, xien co lai; lai/lo rong gom ca xien", () => {
-  const tk = [{ tier: 3, legs: 2, status: "SETTLED", stake_coin: 30, result_pnl: -30 }];
-  const h = A.summaryHtml([done], CTX, tk);
-  assert.ok(h.includes("-28.1 Coin"));   // 36.9 - 35 - 30
-  assert.ok(h.includes("Kèo có lãi") && h.includes("1/2 (50%)") && h.includes("-30 Coin") && h.includes("0/1 (0%)"));
-  const none = A.summaryHtml([done], CTX, []);
-  assert.ok(none.includes("- Coin") && none.includes("- (-%)"));
-  // 5 thang, 5 thua, 1 hoa => 5/10 (50%)
-  const ms = [10, 10, 10, 10, 10, -10, -10, -10, -10, -10, 0].map((v, i) => ({ ...done, match_id: "h" + i, tier1_result_pnl: v, tier2_result_pnl: null }));
-  assert.ok(A.summaryHtml(ms, CTX, []).includes("5/10 (50%)"));
-  clean(h); clean(none);
+test("bang xien: ROI rieng, lai/lo rong trong ngay gom ca xien va khong tinh trung", () => {
+  const tk = [{ tier: 3, legs: 2, status: "SETTLED", stake_coin: 30, result_pnl: -30, legs_detail: [{ match_title: "A vs B", market_code: "OU_UNDER_3" }] }];
+  const p = A.parlayHtml(tk, CTX);
+  assert.ok(p.includes("Bảng xiên") && p.includes("-30 Coin") && p.includes("-100%")); clean(p);
+  assert.ok(A.summaryHtml([done], CTX, tk).includes("-28.1 Coin"));   // 36.9 - 35 - 30
 });
 
 test("GD4 du 6 ngon ngu; ty so la chuoi tuy y van an toan (khong chen HTML)", () => {

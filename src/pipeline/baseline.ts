@@ -62,7 +62,7 @@ export interface BaselineDeps {
   extraSchedule?: OddsFeed;
   /** Ma giai (leagueID) BongdaInfo -> C1/C2/C3. Chi hang co ma nam trong bang nay moi duoc lap cho trong cho cac cup; khong khai bao thi BongdaInfo KHONG lap C1/C2/C3. */
   bongdaCupIds?: Record<string, LeagueCode>;
-  /** Keo the (Tai/Xiu tong the ca tran) tu oddschecker: ghi card_ou_line/card_odds_* vao match_side_markets. Khong truyen thi bo qua. Loi/bi chan KHONG lam hong GD1. */
+  /** Keo the (Tai/Xiu tong the ca tran) tu API: ghi card_ou_line/card_odds_* vao match_side_markets. Khong truyen thi bo qua. Loi/bi chan KHONG lam hong GD1. */
   cardPrepare?: (leagues: LeagueCode[]) => void;
   cardOdds?: (m: { league: LeagueCode; home: string[]; away: string[] }) => Promise<{ lines: { line: number; a: number; b: number }[]; main: { line: number; a: number; b: number } | null; hcp?: { line: number; a: number; b: number } | null; bookmaker: string | null; url: string | null; why: string[] }>;
 }
@@ -112,7 +112,7 @@ export interface BaselineReport {
   h2h?: H2HReport;
   /** Phong do 5 tran ghi cho giao dien: so tran co du lieu / thieu, loi ghi (neu co). */
   sideForm?: { written: number; missing: number; error?: string };
-  /** Keo the oddschecker ghi cho giao dien: so tran co / thieu keo, ly do thieu (toi da 10), loi ghi. */
+  /** Keo the ghi cho giao dien: so tran co / thieu keo, ly do thieu (toi da 10), loi ghi. */
   cardOdds?: { written: number; missing: number; reasons: { match: string; why: string }[]; error?: string };
   /** So tran da ap dung / thieu du lieu cho tung cong thuc ngu canh cua GD1. */
   formulas?: { h2h3d: { applied: number; none: number }; spEdge: { applied: number; none: number }; ccri: { applied: number; flagged: number; none: number } };
@@ -383,7 +383,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     try { await d.repo.upsertSideForm(sideRows); report.sideForm = { written: (report.sideForm?.written ?? 0) + sideRows.length, missing: report.sideForm?.missing ?? 0 }; }
     catch (e) { report.sideForm = { written: 0, missing: report.sideForm?.missing ?? 0, error: String(e) }; report.providerFailures.push(`match_side_markets(form): ${String(e)}`); }   // thieu migration/bang: khong lam hong GD1
   }
-  // Keo the (Total Cards) tu oddschecker -> match_side_markets.card_*. Goi tuan tu tung tran (nguon tu chan thi tu ngung); chi ghi tran co dong chinh hop le.
+  // Keo the (Total Cards) tu API -> match_side_markets.card_*. Goi tuan tu tung tran (nguon tu chan thi tu ngung); chi ghi tran co dong chinh hop le.
   if (d.cardOdds && d.repo.upsertSideForm && pend.length) {
     const rep: NonNullable<BaselineReport["cardOdds"]> = { written: 0, missing: 0, reasons: [] };
     const aliases = Object.entries(await d.repo.loadAliases().catch(() => ({} as Record<string, string>)));

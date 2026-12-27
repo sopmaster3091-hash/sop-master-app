@@ -1,4 +1,4 @@
-# Kèo góc + thẻ phạt (module riêng, chưa nối vào dự án)
+# Kèo góc + thẻ phạt
 
 Chấp châu Á và Tài/Xỉu cho góc và thẻ, đủ GĐ1, GĐ2, GĐ3 và tất toán. Công thức giống kèo bàn thắng: bỏ biên, p_cuối = 0,30 mô hình + 0,70 thị trường, Edge = p_cuối − p_thị trường, cổng Edge 3%/2%, sàn odds 1.85/1.75.
 
@@ -33,13 +33,6 @@ Cần bạn xác nhận / chưa hiệu chuẩn:
 - Lịch sử góc chỉ có cho 5 giải VĐQG (CSV football-data). C1/C2/C3 chưa có nguồn nên kỳ vọng trả null.
 - Giá góc/thẻ hiện nhập tay; chưa có nguồn tự động đã kiểm chứng.
 
-## Kèo thẻ tự động từ oddschecker (GĐ1)
+## Kèo thẻ tự động (GĐ1)
 
-`oddscheckerCards.ts` (đọc bảng) + `oddscheckerBrowser.ts` (điều khiển trình duyệt). GĐ1 (`runBaseline`, dep `cardOdds`) ghi dòng chính của Tổng thẻ Tài/Xỉu vào `match_side_markets.card_ou_line / card_odds_over / card_odds_under`. Không cần migration.
-- Vì sao cần trình duyệt: "Total Cards" không có URL riêng và giá không nằm trong HTML gốc; trang tải bằng JS sau khi gõ "Total Cards" vào Market Search. Bộ cào làm lại đúng thao tác đó (Playwright): gõ tìm kiếm, mở "Compare All Odds", "Show More", rồi đọc bảng.
-- Luồng: trang giải → link trận khớp cả hai đội (alias CLB) → `<trận>/winner` → bảng giá từng nhà cái (giá phân số đổi sang thập phân).
-- Chỉ lấy cặp Tài/Xỉu của CÙNG MỘT nhà cái, biên 0,97 đến 1,12. Chọn nhà cái theo `ODDSCHECKER_BOOKMAKER` (mã `data-bk`: `B3` Bet365, `WH` William Hill...), không có thì nhà cái nhiều dòng hợp lệ nhất.
-- Bật mặc định, tắt bằng `ODDSCHECKER_CARDS=0`. Giới hạn thời gian `ODDSCHECKER_BUDGET_MS` (mặc định 8 phút). Bị chặn hoặc lỗi trình duyệt thì dừng phần thẻ, không làm hỏng GĐ1; lý do ở `report.cardOdds.reasons`.
-- Đường dẫn giải: chỉ EPL đã xác nhận. Giải khác sửa bằng `ODDSCHECKER_LEAGUE_PATHS="LALIGA:football/spain/la-liga,..."`.
-- Kiểm tra bằng tay trên GitHub: Actions → "Kiem tra oddschecker" → Run workflow (nhập URL trận) → tải artifact `oddschecker-debug`.
-- Test dùng HTML thật lưu từ trình duyệt (`test/fixtures/`). Phần điều khiển trình duyệt chưa chạy thử trên trang thật.
+`cardOddsApi.ts`: OddsPapi trước, The Odds API bù. Cần secret `ODDSPAPI_KEY` hoặc `ODDS_API_KEY`; không có thì bỏ qua kèo thẻ.

@@ -90,6 +90,7 @@
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
     if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz });
+    if (av) html += G4.parlayHtml(dayTickets(av.day), { lang: state.lang });
     el.innerHTML = html;
   }
 

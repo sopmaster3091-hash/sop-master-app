@@ -25,7 +25,7 @@ export function parseFdCornerCsv(text: string): FdCornerMatch[] {
   return out;
 }
 
-/** Dong bang team_corner_history (xem extra/sql). Moi tran 2 dong. */
+/** Dong bang team_corner_history (xem supabase/migrations). Moi tran 2 dong. */
 export interface CornerRow { team: string; match_date: string; opponent: string; corners_for: number; corners_against: number; is_home?: boolean; goals_for?: number | null; goals_against?: number | null }
 export function cornerRowsFromMatch(m: FdCornerMatch, resolve: (name: string) => string | null): CornerRow[] {
   const h = resolve(m.home), a = resolve(m.away);
