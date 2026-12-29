@@ -11,8 +11,8 @@ export interface Leg {
 export const PARLAY = {
   maxKickoffSpreadMin: 55,
   // Chan xien cao hon Tang 1 mot chut (Tang 1: p_cuoi >= 0.57, Edge >= 3%) vi xien phai trung nhieu tran. Truoc day 0.72 nen gan nhu khong ghep duoc ve nao.
-  legMinProb: 0.60,
-  legMinEdge: 0.035,
+  legMinProb: 0.55,
+  legMinEdge: 0.032,
   totalMinEdge: 0.06,
   tier3Legs: [2, 3] as const,
   tier4MaxLegs: 6,
