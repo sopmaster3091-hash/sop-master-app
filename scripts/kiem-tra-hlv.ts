@@ -48,6 +48,16 @@ if (e.HLV_DRY === "1") {
   for (const { club, coach } of changes) console.log(`  [thu] ${club.club_name}: ngay nhan viec ${await coachSince(coach.name, club.club_name)}`);
   process.exit(0);
 }
+// Khong lay duoc ngay nhan viec thi CHUA ghi CLB do (tranh ghi ngay sai).
+const held: string[] = [];
+const sinceOf = new Map<string, string>();
+for (const { club, coach } of changes) {
+  const since = await coachSince(coach.name, club.club_name);
+  if (since) sinceOf.set(club.club_id, since);
+  else held.push(`- ${club.club_name} (club_id ${club.club_id}): ${club.head_coach ?? "(trong)"} -> ${coach.name}`);
+}
+changes.splice(0, changes.length, ...changes.filter((c) => sinceOf.has(c.club.club_id)));
+if (held.length) console.log(`HLV: chua ghi ${held.length} CLB vi khong co ngay nhan viec:\n${held.join("\n")}`);
 if (changes.length > (Number(e.HLV_MAX) || 10)) throw new Error("qua nhieu thay doi, chua ghi gi. Kiem tra danh sach roi dat bien HLV_MAX.");
 // 1. Luu ho so HLV dang co trong clubs (chi ghi o co du lieu, khong xoa thong tin cu).
 const saveProfile = async (c: any) => {
@@ -63,12 +73,11 @@ const profileOf = (name: string) => {
   return exact ?? (near.length === 1 ? near[0] : null);
 };
 // 2. Thay HLV: lay ho so san co, thieu thi de trong.
-const today = new Date().toISOString().slice(0, 10);
 for (const { club, coach } of changes) {
-  const id = encodeURIComponent(club.club_id), p = profileOf(coach.name), since = await coachSince(coach.name, club.club_name);
-  await db("coach_changes", "POST", { club_id: club.club_id, old_coach: club.head_coach, new_coach: coach.name, effective_date: since ?? today, source_url: "https://www.fotmob.com" });
-  await db(`coach_tenures?club_id=eq.${id}&end_date=is.null`, "PATCH", { end_date: since ?? today });
-  if (since) await db("coach_tenures", "POST", { club_id: club.club_id, coach_key: coachKey(coach.name), coach_name: coach.name, start_date: since, source: "transfermarkt" });
+  const id = encodeURIComponent(club.club_id), p = profileOf(coach.name), since = sinceOf.get(club.club_id)!;
+  await db("coach_changes", "POST", { club_id: club.club_id, old_coach: club.head_coach, new_coach: coach.name, effective_date: since, source_url: "https://www.fotmob.com" });
+  await db(`coach_tenures?club_id=eq.${id}&end_date=is.null`, "PATCH", { end_date: since });
+  await db("coach_tenures", "POST", { club_id: club.club_id, coach_key: coachKey(coach.name), coach_name: coach.name, start_date: since, source: "transfermarkt" });
   const next = { head_coach: coach.name, coach_since: since, coach_nationality: p?.coach_nationality ?? coach.country,
     formation_start: p?.formation_start ?? null, formation_build: p?.formation_build ?? null, style_note: p?.style_note ?? null, ppda_baseline: p?.ppda_baseline ?? null };
   await db(`clubs?club_id=eq.${id}`, "PATCH", { ...next, updated_at: new Date().toISOString() });
@@ -91,7 +100,7 @@ for (const c of clubs.filter((x: any) => changed.has(x.club_id))) {
   if (m.length) missing.push(`- ${c.club_name} (club_id ${c.club_id}), HLV ${c.head_coach}: thieu ${m.join(", ")}`);
 }
 console.log(`HLV: da cap nhat ${changes.length} CLB, con thieu thong tin ${missing.length}`);
-if (missing.length) {
-  writeFileSync("coach-alert.txt", `Can bo sung trong Supabase, bang clubs (khong tim duoc tu dong):\n${missing.join("\n")}\n`);
+if (missing.length || held.length) {
+  writeFileSync("coach-alert.txt", `${held.length ? `CHUA GHI (khong lay duoc ngay nhan viec tu Transfermarkt):\n${held.join("\n")}\n\n` : ""}Can bo sung trong Supabase, bang clubs (khong tim duoc tu dong):\n${missing.join("\n")}\n`);
   if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, "coach_alert=true\n");
 }

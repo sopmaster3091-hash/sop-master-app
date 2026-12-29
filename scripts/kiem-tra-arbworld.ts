@@ -20,7 +20,8 @@ for (const p of PAGES) {
     const html = await r.text();
     writeFileSync(`debug/arbworld-${p.name}.html`, html);
     const tables = (html.match(/<table/gi) ?? []).length, rows = (html.match(/<tr[\s>]/gi) ?? []).length;
-    const challenge = /just a moment|cf-chl|attention required|captcha|access denied/i.test(html);
+    // Trang that co dong "CAPTCHA_REQUIRED = false": chi tinh chan khi co trang thu thach that hoac co bat captcha.
+    const challenge = /just a moment|cf-chl|attention required|access denied|CAPTCHA_REQUIRED\s*=\s*true/i.test(html);
     if (!r.ok || challenge || tables === 0) blocked++;
     console.log(`${p.name}: HTTP ${r.status}, ${html.length} ky tu, ${tables} bang, ${rows} dong, ${challenge ? "CO DAU HIEU BI CHAN" : "khong thay chan"}`);
   } catch (e) { blocked++; console.log(`${p.name}: LOI ${e instanceof Error ? e.message : String(e)}`); }
