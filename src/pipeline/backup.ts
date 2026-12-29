@@ -49,14 +49,19 @@ export function mergeXg(primary: XgRow[], backup: BackupRow[]): { rows: XgRow[];
   }
   return { rows: rows.sort((a, b) => b.date.localeCompare(a.date) || a.team.localeCompare(b.team)), filled };
 }
-/** Ten HLV tu trang Squad: dong "Coach", ten, (nuoc), "Goalkeepers". Khong dung mau thi null, khong doan. */
+/** Ten HLV tu trang Squad: dong "Coach", ten, (nuoc), [ten HLV thu hai, (nuoc)], "Goalkeepers". Dong HLV ghi "A / B". Khong dung mau thi null. */
 export function coachFromSquadHtml(html: string): string | null {
   const lines = html.replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, "").replace(/<[^>]+>/g, "\n").replace(/&#x27;|&#39;/g, "'").replace(/&amp;/g, "&")
     .split("\n").map((l) => l.trim()).filter(Boolean);
+  const isName = (x: string) => /^\p{L}[\p{L} .'-]{2,60}$/u.test(x) && x !== "Coach";
   for (let i = 0; i < lines.length; i++) {
     if (lines[i] !== "Coach") continue;
-    const end = lines.slice(i + 2, i + 5).indexOf("Goalkeepers");
-    if (end >= 0 && /^\p{L}[\p{L} .'-]{2,60}$/u.test(lines[i + 1])) return lines[i + 1];
+    const end = lines.slice(i + 1, i + 9).indexOf("Goalkeepers");
+    if (end < 1) continue;
+    // Moi HLV la mot cap (ten, nuoc) hoac chi co ten; bo dong "Coach" lap lai.
+    const block = lines.slice(i + 1, i + 1 + end).filter((x) => x !== "Coach");
+    const names = (block.length <= 2 ? block.slice(0, 1) : block.filter((_, k) => k % 2 === 0)).filter(isName);
+    if (names.length === 1 || names.length === 2) return names.join(" / ");
   }
   return null;
 }
