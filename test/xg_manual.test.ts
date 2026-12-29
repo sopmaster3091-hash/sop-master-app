@@ -7,7 +7,7 @@ test("doc bang team_xg_history: phan trang qua 1000 dong, o trong thanh null", a
   const row = { team: "A", match_date: "2026-12-01", opponent: "B", xg: "1.45", xga: "1.1", sp_xg: null, sp_xga: null };
   let calls = 0;
   const repo = new SupabaseRepo("http://x", "k", (async () => new Response(JSON.stringify(Array(calls++ ? 5 : 1000).fill(row)))) as typeof fetch);
-  const r = await repo.loadXgHistory("2026-01-01");
+  const r = await repo.loadPrimaryXg("2026-01-01");
   assert.equal(r.length, 1005);
   assert.equal(r[0].xg, 1.45);
   assert.equal(r[0].spXg, null);
