@@ -24,16 +24,24 @@ export function managersFrom(html: string): { name: string; since: string }[] {
   return out;
 }
 export async function coachSince(name: string, club: string, fetchImpl: typeof fetch = fetch.bind(globalThis)): Promise<string | null> {
+  let status = 0;
   const get = async (url: string) => {
     const r = await fetchImpl(url, { headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36", accept: "text/html" }, signal: AbortSignal.timeout(20000) });
+    status = r.status;
     if (!r.ok) console.log(`Transfermarkt HTTP ${r.status}`);
     await new Promise((ok) => setTimeout(ok, 3000));
     return r.ok ? r.text() : "";
   };
   try {
     const one = name.split(" / ")[0];
-    const path = staffPathFrom(await get(`${BASE}/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(one)}`), one, club);
-    if (path) return managersFrom(await get(BASE + path)).find((m) => samePerson(m.name, one))?.since ?? null;
+    const search = await get(`${BASE}/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(one)}`);
+    const path = staffPathFrom(search, one, club);
+    if (path) {
+      const since = managersFrom(await get(BASE + path)).find((m) => samePerson(m.name, one))?.since ?? null;
+      if (!since) console.log(`Transfermarkt: ${one} / ${club}: trang ban huan luyen HTTP ${status}, khong doc duoc ngay`);
+      return since;
+    }
+    console.log(`Transfermarkt: ${one} / ${club}: khong khop (HTTP ${status}, ${search.length} ky tu, bang HLV: ${search.includes('id="coach-grid"') ? "co" : "khong"})`);
   } catch (err) { console.log(`Transfermarkt loi: ${(err as Error).message}`); }
   return null;
 }
