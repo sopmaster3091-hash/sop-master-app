@@ -120,7 +120,7 @@
     poissonTitle: L("Poisson model", "Modèle de Poisson", "Modelo de Poisson", "Poisson-Modell", "Modello di Poisson", "Mô hình Poisson"),
     topScores: L("Most likely scores", "Scores les plus probables", "Marcadores más probables", "Wahrscheinlichste Ergebnisse", "Risultati più probabili", "Tỷ số có khả năng nhất"),
     result: L("Result", "Résultat", "Resultado", "Ergebnis", "Risultato", "Kết quả"),
-    attr: L("Fixtures and results: Football data provided by the Football-Data.org API; API-Football.", "Calendrier et résultats : données fournies par Football-Data.org API et API-Football.", "Calendario y resultados: datos de Football-Data.org API y API-Football.", "Spielplan und Ergebnisse: Daten von Football-Data.org API und API-Football.", "Calendario e risultati: dati forniti da Football-Data.org API e API-Football.", "Lịch thi đấu và kết quả: dữ liệu bóng đá do Football-Data.org API và API-Football cung cấp."),
+    attr: L("Fixtures and results: Football data provided by the Football-Data.org API.", "Calendrier et résultats : données fournies par Football-Data.org API.", "Calendario y resultados: datos de Football-Data.org API.", "Spielplan und Ergebnisse: Daten von Football-Data.org API.", "Calendario e risultati: dati forniti da Football-Data.org API.", "Lịch thi đấu và kết quả: dữ liệu bóng đá do Football-Data.org API cung cấp."),
     disclaimer: L(
       "Predictions are for information only. No bets are accepted and there are no bookmaker links. Missing data is shown as missing, never filled in.",
       "Les prédictions sont données à titre informatif. Aucun pari n'est accepté et il n'y a aucun lien vers un bookmaker. Les données manquantes sont signalées comme telles, jamais complétées.",
@@ -129,7 +129,7 @@
       "Le previsioni sono solo informative. Non si accettano scommesse e non ci sono link a bookmaker. I dati mancanti sono indicati come mancanti, mai compilati.",
       "Dự đoán chỉ để tham khảo, không phải lời khuyên cá cược, không liên kết nhà cái. Chỉ thuần phân tích thống kê."),
   };
-  var ATTRIBUTION = "Fixtures and results: Football data provided by the Football-Data.org API; API-Football.";
+  var ATTRIBUTION = "Fixtures and results: Football data provided by the Football-Data.org API.";
 
   function t(lang, key) {
     var e = T[key];
