@@ -17,7 +17,7 @@ name: SOP Master van hanh
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
 #   kiem-tra-arbworld  : thu tai trang moneyway Arbworld, khong ghi database; tai artifact arbworld-debug.
 #   nhac-cuoi-mua      : gui mail danh sach viec cuoi mua (tu chay 09:00 GMT+7 ngay 10/6; chay tay de thu).
-#   ct7-backtest       : cao FotMob ca mua, backtest muc tru khi vang chu luc, gui ket qua qua mail. Khong ghi database.
+#   ct7-backtest       : (tu chay ngay 2 hang thang) cao FotMob ca mua, backtest muc tru khi vang chu luc, gui ket qua qua mail. Khong ghi database.
 on:
   workflow_dispatch:
     inputs:
@@ -61,6 +61,7 @@ on:
     - cron: "*/15 8-22 * * *"
     - cron: "30 22 * * *"
     - cron: "0 5 * * 1"
+    - cron: "0 4 2 * *"    # 11:00 GMT+7 ngay 2 hang thang: ct7-backtest
     - cron: "0 23 * * *"   # 06:00 GMT+7: nap-xg, xong thi chay-gd1
 
 permissions:
@@ -316,6 +317,33 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Bao cao moi 100 tran
+        id: tram
+        if: always()
+        run: node --experimental-strip-types --no-warnings scripts/bao-cao-100.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Gui mail 100 tran
+        id: mail100
+        if: always() && steps.tram.outputs.send == 'true'
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Ti le thang moi 100 tran"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://bao-cao-100.txt
+      - name: Danh dau da gui 100 tran
+        if: always() && steps.mail100.outcome == 'success'
+        run: node --experimental-strip-types --no-warnings scripts/bao-cao-100.ts --da-gui
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
   nap-lich-su-h2h:
     if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-lich-su-h2h'
@@ -405,6 +433,33 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/nap-fotmob.ts
         env:
           SO_NGAY: "3"
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Du phong LiveScore va kiem tra nguon
+        id: duphong
+        if: always()
+        run: node --experimental-strip-types --no-warnings scripts/du-phong.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Mail bao doi nguon
+        id: maildoi
+        if: always() && steps.duphong.outputs.switched == 'true'
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Doi nguon du lieu"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://doi-nguon.txt
+      - name: Danh dau da bao doi nguon
+        if: always() && steps.maildoi.outcome == 'success'
+        run: node --experimental-strip-types --no-warnings scripts/du-phong.ts --da-gui
+        env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
@@ -677,7 +732,7 @@ jobs:
           body: file://scripts/viec-cuoi-mua.txt
 
   ct7-backtest:
-    if: github.event_name == 'workflow_dispatch' && inputs.task == 'ct7-backtest'
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 4 2 * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'ct7-backtest')
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
