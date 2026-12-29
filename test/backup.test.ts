@@ -25,3 +25,6 @@ test("LiveScore khong co tran do thi giu so nguon chinh", () => {
   const out = mergeXg([P("A", "B", "2026-10-01"), P("B", "C", "2026-10-20")], []);
   assert.equal(out.rows.length, 2);
 });
+test("dong HLV: ghi ca hai ten", () => {
+  assert.equal(coachFromSquadHtml("<b>Coach</b><p>Morten Jensen</p><i>Norway</i><p>Bjarte Lunde Aarsheim</p><i>Norway</i><h2>Goalkeepers</h2>"), "Morten Jensen / Bjarte Lunde Aarsheim");
+});
