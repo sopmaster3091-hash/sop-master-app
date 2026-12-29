@@ -28,6 +28,7 @@ on:
           - giai-nen-zip
           - nap-co-so-du-lieu
           - chay-gd1
+          - cao-bu-keo
           - chay-gd2-gd3
           - chay-gd4b
           - nap-lich-su-h2h
@@ -158,6 +159,55 @@ jobs:
           username: ${{ secrets.MAIL_USERNAME }}
           password: ${{ secrets.MAIL_PASSWORD }}
           subject: "[SOP Master] GD1 thieu keo mo cua"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://odds-alert.txt
+
+  # Sau GD1: du keo thi thoat ngay; thieu thi doi 30 phut roi chi cao bu loai dang thieu.
+  cao-bu-keo:
+    needs: [chay-gd1]
+    if: ${{ !cancelled() && (needs.chay-gd1.result != 'skipped' || (github.event_name == 'workflow_dispatch' && inputs.task == 'cao-bu-keo')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      FOOTBALL_DATA_TOKEN: ${{ secrets.FOOTBALL_DATA_TOKEN }}
+      SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
+      BONGDAINFO: ${{ vars.BONGDAINFO }}
+      BONGDAINFO_UTC_OFFSET: ${{ vars.BONGDAINFO_UTC_OFFSET }}
+      BONGDAINFO_URL: ${{ vars.BONGDAINFO_URL }}
+      BONGDAINFO_URLS: ${{ vars.BONGDAINFO_URLS }}
+      BONGDAINFO_CUP_IDS: ${{ vars.BONGDAINFO_CUP_IDS }}
+      ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+      ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      ODDSPAPI_BOOKMAKERS: ${{ vars.ODDSPAPI_BOOKMAKERS }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Kiem tra keo trong database
+        id: check
+        run: node --experimental-strip-types --no-warnings scripts/cao-bu-keo.ts --check
+      - name: Doi 30 phut
+        if: steps.check.outputs.missing == 'true'
+        run: sleep 1800
+      - name: Cao bu keo thieu
+        id: bu
+        if: steps.check.outputs.missing == 'true'
+        run: node --experimental-strip-types --no-warnings scripts/cao-bu-keo.ts
+      - name: Gui mail van thieu keo
+        if: steps.bu.outputs.odds_alert == 'true'
+        continue-on-error: true
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] GD1 van thieu keo sau cao bu"
           to: sopmaster3091@gmail.com
           from: SOP Master
           body: file://odds-alert.txt
@@ -654,7 +704,7 @@ jobs:
 
   # Bat ky viec nao o tren that bai thi bao mail ngay.
   bao-loi:
-    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc, kiem-tra-hlv, kiem-tra-arbworld, nhac-cuoi-mua, ct7-backtest]
+    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, cao-bu-keo, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc, kiem-tra-hlv, kiem-tra-arbworld, nhac-cuoi-mua, ct7-backtest]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
