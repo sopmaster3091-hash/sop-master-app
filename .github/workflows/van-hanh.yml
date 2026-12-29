@@ -15,6 +15,9 @@ name: SOP Master van hanh
 #   kiem-tra-xg        : soi 1 tran FotMob (bien repo FOTMOB_MATCH_ID): tap `situation` that + xG, khong ghi.
 #   kiem-tra-trong-tai : soi 1 trang LiveScore (bien repo LIVESCORE_PAGE_URL): tim ten trong tai trong JSON/trang, khong ghi.
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
+#   kiem-tra-arbworld  : thu tai trang moneyway Arbworld, khong ghi database; tai artifact arbworld-debug.
+#   nhac-cuoi-mua      : gui mail danh sach viec cuoi mua (tu chay 09:00 GMT+7 ngay 10/6; chay tay de thu).
+#   ct7-backtest       : cao FotMob ca mua, backtest muc tru khi vang chu luc, gui ket qua qua mail. Khong ghi database.
 on:
   workflow_dispatch:
     inputs:
@@ -44,17 +47,20 @@ on:
           - xem-ten-cho
           - kiem-tra-hlv-thu
           - kiem-tra-hlv
+          - kiem-tra-arbworld
+          - nhac-cuoi-mua
+          - ct7-backtest
         default: giai-nen-zip
   schedule:
+    - cron: "0 2 10 6 *"
+    - cron: "0 2 * * 5"
     - cron: "0 3 1 * *"
     - cron: "0 21 * * *"
     - cron: "0 23 * * 4"
-    - cron: "0 23 * * *"
     - cron: "*/15 8-22 * * *"
     - cron: "30 22 * * *"
     - cron: "0 5 * * 1"
-    - cron: "0 22 * * *"
-    - cron: "0 2 * * 5"
+    - cron: "0 23 * * *"   # 06:00 GMT+7: nap-xg, xong thi chay-gd1
 
 permissions:
   contents: write
@@ -75,6 +81,7 @@ jobs:
           unzip -q -o "$ZIP" -d _unpack
           SRC=_unpack/app
           [ -d "$SRC" ] || SRC=_unpack
+          [ -d _unpack/sop-master-app-main ] && SRC=_unpack/sop-master-app-main
           rm -rf "$SRC/.github"
           # Khong de ban Elo cu trong ZIP ghi de ban moi hon dang co tren repo
           if [ -f data/clubelo.json ] && [ -f "$SRC/data/clubelo.json" ]; then
@@ -112,7 +119,9 @@ jobs:
           psql "$SUPABASE_DB_URL" -At -c "select 'league_config', count(*) from league_config union all select 'clubs', count(*) from clubs union all select 'club_players', count(*) from club_players"
 
   chay-gd1:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')
+    # Cho nap-xg xong roi moi chay de GD1 doc du xG. nap-xg loi hoac qua gio thi GD1 van chay (keo mo cua chi cao 1 lan/ngay).
+    needs: [nap-xg]
+    if: ${{ !cancelled() && ((github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -318,9 +327,9 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/backtest-rho.ts 2022,2023,2024,2025
 
   nap-xg:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'nap-xg')
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'nap-xg')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 45 }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -336,6 +345,15 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/ingest-xg.ts
         env:
           XG_FORCE: ${{ vars.XG_FORCE }}
+          # Chay tay = nap bu ca cup quoc noi / tran gap doi ngoai 166 CLB tu dau mua.
+          XG_BACKFILL: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Cao FotMob phut, diem, loi, chan thuong
+        if: always()
+        run: node --experimental-strip-types --no-warnings scripts/nap-fotmob.ts
+        env:
+          SO_NGAY: "3"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
@@ -378,18 +396,18 @@ jobs:
   nap-phut:
     if: github.event_name == 'workflow_dispatch' && inputs.task == 'nap-phut'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Nap bu phut thi dau 14 ngay
-        run: node --experimental-strip-types --no-warnings scripts/nap-phut.ts
+      - name: Cao FotMob phut, diem, loi, chan thuong
+        run: node --experimental-strip-types --no-warnings scripts/nap-fotmob.ts
         env:
+          SO_NGAY: "60"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-          SPORTAPI_KEY: ${{ secrets.SPORTAPI_KEY }}
 
   tu-hoc:
     if: (github.event_name == 'schedule' && github.event.schedule == '0 21 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'tu-hoc')
@@ -543,6 +561,7 @@ jobs:
         env:
           HLV_DRY: ${{ inputs.task == 'kiem-tra-hlv-thu' && '1' || '0' }}
           HLV_MAX: ${{ vars.HLV_MAX }}
+          HLV_SKIP: ${{ vars.HLV_SKIP }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Gui mail thieu thong tin HLV
@@ -559,9 +578,83 @@ jobs:
           from: SOP Master
           body: file://coach-alert.txt
 
+  kiem-tra-arbworld:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'kiem-tra-arbworld'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Thu tai moneyway
+        shell: bash
+        run: node --experimental-strip-types --no-warnings scripts/kiem-tra-arbworld.ts 2>&1 | tee arbworld-log.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arbworld-debug
+          path: |
+            arbworld-log.txt
+            debug/arbworld-*
+          if-no-files-found: ignore
+
+  # 10/6 hang nam: nhac cac viec de den cuoi mua (scripts/viec-cuoi-mua.txt).
+  nhac-cuoi-mua:
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 2 10 6 *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'nhac-cuoi-mua')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Nhac viec cuoi mua"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://scripts/viec-cuoi-mua.txt
+
+  ct7-backtest:
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'ct7-backtest'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Cao FotMob va backtest CT7
+        run: node --experimental-strip-types --no-warnings scripts/ct7-backtest.ts
+      - name: Luu ket qua
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ct7
+          path: |
+            ct7-ket-qua.txt
+            ct7-du-lieu.json
+          if-no-files-found: ignore
+      - name: Gui mail ket qua
+        if: always() && hashFiles('ct7-ket-qua.txt') != ''
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Ket qua backtest CT7"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://ct7-ket-qua.txt
+
   # Bat ky viec nao o tren that bai thi bao mail ngay.
   bao-loi:
-    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc, kiem-tra-hlv]
+    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc, kiem-tra-hlv, kiem-tra-arbworld, nhac-cuoi-mua, ct7-backtest]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
