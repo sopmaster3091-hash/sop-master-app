@@ -28,11 +28,18 @@ let read = 0;
 // HLV_SKIP = club_id cach nhau dau phay: CLB co dong HLV hoac nguon ghi sai, khong tu thay.
 const skip = new Set((e.HLV_SKIP ?? "").split(",").map((x) => x.trim()).filter(Boolean));
 const unread: string[] = [];
+const backup = new Map<string, string>(((await db("backup_coach?select=club_id,coach_name&coach_name=not.is.null&limit=500").catch(() => [])) as any[]).map((r) => [r.club_id, r.coach_name]));
+const usedBackup: string[] = [];
+const fallback = (club: any): Coach | null => {
+  const name = backup.get(club.club_id);
+  if (!name) return null;
+  usedBackup.push(`- ${club.club_name}: ${name}`);
+  return { name, country: null };
+};
 for (const club of clubs) {
   const t = teamOf([...teams.values()], club.club_name);
   if (skip.has(club.club_id)) continue;
-  if (!t) { unread.push(club.club_name); continue; }
-  const coach = coachFromProps(await page(`https://www.fotmob.com/teams/${t.id}/squad`));
+  const coach = (t ? coachFromProps(await page(`https://www.fotmob.com/teams/${t.id}/squad`)) : null) ?? fallback(club);
   await new Promise((ok) => setTimeout(ok, 500));
   if (!coach) { unread.push(club.club_name); continue; }
   read++;
@@ -84,7 +91,7 @@ for (const { club, coach } of changes) {
   const id = encodeURIComponent(club.club_id), p = profileOf(coach.name), since = sinceOf.get(club.club_id)!;
   await db("coach_changes", "POST", { club_id: club.club_id, old_coach: club.head_coach, new_coach: coach.name, effective_date: since, source_url: "https://www.fotmob.com" });
   await db(`coach_tenures?club_id=eq.${id}&end_date=is.null`, "PATCH", { end_date: since });
-  await db("coach_tenures", "POST", { club_id: club.club_id, coach_key: coachKey(coach.name), coach_name: coach.name, start_date: since, source: "transfermarkt" });
+  await db("coach_tenures", "POST", { club_id: club.club_id, coach_key: coachKey(coach.name), coach_name: coach.name, start_date: since, source: "transfermarkt/wikipedia" });
   const next = { head_coach: coach.name, coach_since: since, coach_nationality: p?.coach_nationality ?? coach.country,
     formation_start: p?.formation_start ?? null, formation_build: p?.formation_build ?? null, style_note: p?.style_note ?? null, ppda_baseline: p?.ppda_baseline ?? null };
   await db(`clubs?club_id=eq.${id}`, "PATCH", { ...next, updated_at: new Date().toISOString() });
@@ -99,7 +106,7 @@ for (const c of clubs.filter((x: any) => changed.has(x.club_id))) {
     if (since) {
       c.coach_since = since;
       await db(`clubs?club_id=eq.${encodeURIComponent(c.club_id)}`, "PATCH", { coach_since: since });
-      await db("coach_tenures", "POST", { club_id: c.club_id, coach_key: coachKey(c.head_coach), coach_name: c.head_coach, start_date: since, source: "transfermarkt" });
+      await db("coach_tenures", "POST", { club_id: c.club_id, coach_key: coachKey(c.head_coach), coach_name: c.head_coach, start_date: since, source: "transfermarkt/wikipedia" });
     }
   }
   await saveProfile(c);
@@ -107,7 +114,7 @@ for (const c of clubs.filter((x: any) => changed.has(x.club_id))) {
   if (m.length) missing.push(`- ${c.club_name} (club_id ${c.club_id}), HLV ${c.head_coach}: thieu ${m.join(", ")}`);
 }
 console.log(`HLV: da cap nhat ${changes.length} CLB, con thieu thong tin ${missing.length}`);
-if (missing.length || held.length) {
-  writeFileSync("coach-alert.txt", `${held.length ? `CHUA GHI (khong lay duoc ngay nhan viec tu Transfermarkt):\n${held.join("\n")}\n\n` : ""}Can bo sung trong Supabase, bang clubs (khong tim duoc tu dong):\n${missing.join("\n")}\n`);
+if (missing.length || held.length || usedBackup.length) {
+  writeFileSync("coach-alert.txt", `${usedBackup.length ? `DA THAY NGUON ten HLV: FotMob -> LiveScore (du phong) cho:\n${usedBackup.join("\n")}\n\n` : ""}${held.length ? `CHUA GHI (khong lay duoc ngay nhan viec tu Transfermarkt lan Wikipedia):\n${held.join("\n")}\n\n` : ""}Can bo sung trong Supabase, bang clubs (khong tim duoc tu dong):\n${missing.join("\n")}\n`);
   if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, "coach_alert=true\n");
 }

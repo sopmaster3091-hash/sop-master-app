@@ -21,7 +21,7 @@ if (process.argv.includes("--da-gui")) {
     if (!r.ok) throw new Error(`danh dau loi da gui: ${r.status} ${await r.text()}`);
   }
 } else {
-  const flags = (await get<FlagRow[]>("system_flags?active=eq.true&select=flag,reason,set_at,details")).filter((f) => !f.details?.notified_at);
+  const flags = (await get<FlagRow[]>("system_flags?active=eq.true&select=flag,reason,set_at,details")).filter((f) => f.flag !== "XG_SOURCE" && !f.details?.notified_at);   // XG_SOURCE co mail rieng (du-phong.ts)
   const mark = (await get<{ details: { up_to?: string; sent_at?: string } | null }[]>("system_flags?flag=eq.ERROR_MAIL&select=details"))[0]?.details;
   const throttled = !!mark?.sent_at && Date.now() - Date.parse(mark.sent_at) < 3 * 3600000;
   const since = mark?.up_to ?? new Date(Date.now() - 86400000).toISOString();
