@@ -1,0 +1,10 @@
+NHAC CUOI MUA 2026-27 - SOP Master
+Nho Claude hoac tu lam cac viec sau, dua tren du lieu ca mua:
+
+1. Met moi: backtest lai FATIGUE_COEF (engine/lfi.ts). Hien = 0. Kiem tra 28/12/2026: 371 tran, -0,080 (95%: -0,19 den +0,03). Sua ca test/fotmob_players.test.ts neu doi.
+2. Qua tai 45 ngay: hieu chinh moc 720/810 phut va muc +3%/+6% (engine/lfi.ts).
+3. Dong tien: backtest nguong FLOW (src/pipeline/marketFlow.ts).
+4. Pham loi theo loi choi: backtest he so (src/pipeline/sideMarkets.ts).
+5. xG: do lai cac gia tri uoc luong (engine/xg.ts).
+6. Phong do: kiem ty trong tren ket qua that (src/pipeline/form.ts).
+7. Dixon-Coles rho: chay tac vu backtest-rho.

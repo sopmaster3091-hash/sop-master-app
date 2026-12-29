@@ -7,7 +7,7 @@ import { tokensFromHourly } from "../src/pipeline/weather.ts";
 import { careerOf } from "../src/pipeline/h2hContext.ts";
 
 test("CT3: vi du dac ta: NetDiff +0.8, chieu 3 = -0.125", () => {
-  const views = [{ date: "2026-01-01", homeGoals: 1, awayGoals: 0 }];
+  const views = ["2026-01-01", "2025-06-01", "2025-01-01"].map((date) => ({ date, homeGoals: 1, awayGoals: 0 }));   // can tu 3 lan gap
   const m = h2hMatrix3D(views, null, { homeWins: 2, draws: 3, awayWins: 3 })!;
   assert.ok(Math.abs(m.impact - (0.05 * 1 - 0.03 * 0.125)) < 1e-9);
   assert.equal(careerOf([{ coach_a_key: "luciano-spalletti", coach_b_key: "unai-emery", a_wins: 4, draws: 1, b_wins: 1 }], "Unai Emery", "Luciano Spalletti")!.homeWins, 1);

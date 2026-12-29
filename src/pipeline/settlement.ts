@@ -1,9 +1,9 @@
 // Tất toán cược Tầng 1, Tầng 2 và vé xiên theo tỷ số FT. Dùng chung cho GĐ4a (tầng đơn) và GĐ4b (xiên + hoàn tất).
-import { betPnl, parlayPnl, settleBet } from "../../engine/index.ts";
+import { betPnl, parlayPnl, settleBet, settleScore } from "../../engine/index.ts";
 import type { BetResult } from "../../engine/index.ts";
 import type { LockinRow, ParlayLegRow, ParlayTicketRow } from "../repo.ts";
 
-export type PickMarket = "1X2" | "AH" | "OU" | "CORNER_AH" | "CORNER_OU" | "CARD_AH" | "CARD_OU";
+export type PickMarket = "1X2" | "AH" | "OU" | "CORNER_AH" | "CORNER_OU" | "CARD_AH" | "CARD_OU" | "CS";
 export function parseCandidateCode(code: string): { market: PickMarket; selection: string; line: number | null } | null {
   const x = /^(1X2|AH|OU|CORNER_AH|CORNER_OU|CARD_AH|CARD_OU)_([A-Z]+)(?:_(.+))?$/.exec(code);
   if (!x) return null;
@@ -45,6 +45,7 @@ export function actualsOf(auditPayload: unknown): Actuals {
 /** Ket qua mot keo; null = chua du so lieu that de tat toan. */
 export function settlePick(market: PickMarket, selection: string, line: number | null, ftH: number, ftA: number, act?: Actuals): BetResult | null {
   if (market === "1X2" || market === "AH" || market === "OU") return settleBet(market, selection, line, ftH, ftA);
+  if (market === "CS") return settleScore(selection, ftH, ftA);   // ty so chinh xac sau 90 phut (Tang 4)
   if (market === "CARD_OU") return act?.cardPoints == null ? null : settleBet("OU", selection, line, act.cardPoints, 0);
   if (market === "CARD_AH") return act?.cardSides ? settleBet("AH", selection, line, act.cardSides.home, act.cardSides.away) : null;
   return act?.corners ? settleBet(market === "CORNER_AH" ? "AH" : "OU", selection, line, act.corners.home, act.corners.away) : null;
@@ -56,11 +57,13 @@ const asPick = (j: unknown): PickJson | null => {
   return o && typeof o === "object" && o.market && o.selection && Number.isFinite(Number(o.odds)) && Number.isFinite(Number(o.stake)) ? o : null;
 };
 
-export interface SingleSettlement { tier1: number | null; tier2: number | null; results: { tier: 1 | 2; result: BetResult; pnl: number; pick: PickJson }[]; totalStake: number; pending: number }
+/** Kèo tỷ số Tầng 4 tách RIÊNG: không vào results, totalStake, ROI hay net của Tầng 1/2 (khó trúng, sẽ kéo tỷ lệ của Tầng 1 và 2 xuống). */
+export interface ScoreSettlement { result: BetResult; pnl: number; pick: PickJson }
+export interface SingleSettlement { tier1: number | null; tier2: number | null; tier4Score: number | null; score: ScoreSettlement | null; results: { tier: 1 | 2; result: BetResult; pnl: number; pick: PickJson }[]; totalStake: number; pending: number }
 
 /** Chỉ tất toán khi đã FINAL_LOCKED: kèo chưa chốt chưa phải lệnh cược. */
 export function settleSingles(lock: LockinRow | undefined, ftH: number, ftA: number, act?: Actuals): SingleSettlement {
-  const out: SingleSettlement = { tier1: null, tier2: null, results: [], totalStake: 0, pending: 0 };
+  const out: SingleSettlement = { tier1: null, tier2: null, tier4Score: null, score: null, results: [], totalStake: 0, pending: 0 };
   if (!lock || lock.execution_status !== "FINAL_LOCKED") return out;
   for (const [tier, raw] of [[1, lock.tier1_line_odds_stakes], [2, lock.tier2_line_odds_stakes]] as const) {
     const p = asPick(raw);
@@ -71,6 +74,12 @@ export function settleSingles(lock: LockinRow | undefined, ftH: number, ftA: num
     out.results.push({ tier, result, pnl, pick: p });
     out.totalStake += Number(p.stake);
     if (tier === 1) out.tier1 = pnl; else out.tier2 = pnl;
+  }
+  // Tang 4 ty so chinh xac: tat toan rieng
+  const sp = asPick(lock.tier4_score_code_odds_stakes);
+  if (sp && sp.stake > 0) {
+    const result = settlePick(sp.market, sp.selection, sp.line, ftH, ftA, act);
+    if (result !== null) { const pnl = betPnl(result, Number(sp.odds), Number(sp.stake)); out.score = { result, pnl, pick: sp }; out.tier4Score = pnl; }
   }
   return out;
 }

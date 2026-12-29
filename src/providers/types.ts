@@ -45,6 +45,8 @@ export class ProviderError extends Error {
 
 /** Kèo thô của một nhà cái, đã rút gọn về số. Không có dữ liệu thì mảng rỗng / thiếu khóa (không bịa). */
 export interface BookOdds {
+  /** Gia mo cua cua nha cai (neu nguon co). */
+  open?: { x12?: { home: number; draw: number; away: number }; ah: { line: number; home: number; away: number }[]; ou: { line: number; over: number; under: number }[] };
   name: string;
   x12?: { home: number; draw: number; away: number };
   ah: { line: number; home: number; away: number }[];   // line = chấp tính theo đội nhà (âm = nhà chấp)

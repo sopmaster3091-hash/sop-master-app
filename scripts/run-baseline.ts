@@ -11,6 +11,7 @@ import { DEFAULT_LEAGUES } from "../src/leagues.ts";
 import { loadCardRisk } from "../src/pipeline/cardRisk.ts";
 import { applyDcRho } from "../src/pipeline/rho.ts";
 import { runSideMarkets, SupabaseSideDb } from "../src/pipeline/sideMarkets.ts";
+import { runMoneyway } from "../src/pipeline/moneyFlow.ts";
 import { makeRefereeOf } from "../src/pipeline/refereeOf.ts";
 import type { LeagueCode } from "../src/providers/types.ts";
 import { CardOddsApi } from "../extra/cardOddsApi.ts";
@@ -36,6 +37,9 @@ catch (x) { console.log(`CCRI: chua doc duoc match_card_history (${x instanceof 
 const cardApi = e.ODDS_API_KEY || e.ODDSPAPI_KEY ? new CardOddsApi(e.ODDS_API_KEY ?? "", e.ODDSPAPI_KEY ?? "", undefined, undefined, (e.ODDSPAPI_BOOKMAKERS || "pinnacle,bet365").split(",").map((x) => x.trim()).filter(Boolean)) : null;
 const report = await runBaseline({ cardPrepare: cardApi ? (l) => cardApi.prepare(l) : undefined, cardOdds: cardApi ? (m) => cardApi.forMatch(m) : undefined, repo, providers, now, leagues, season: e.SEASON || seasonStartYearUtc(now), odds, h2h, h2hExtra, elo, extraSchedule, cardRiskFactory: (resolve) => loadCardRisk({ history: cardHistory, leagues, season: e.SEASON || seasonStartYearUtc(now), now, resolve, refereeOf: makeRefereeOf(h2hExtra, e.SEASON || seasonStartYearUtc(now), resolve) ?? undefined, log: console.log }), bongdaCupIds: parseCupIds(e.BONGDAINFO_CUP_IDS), dailyLimit: dailyLimitOf(e, 5000) });
 console.log(JSON.stringify(report, null, 2));
+// Moc dong tien GD1 (moneyway). Loi o day KHONG duoc lam hong GD1.
+try { console.log(`Moneyway: da luu ${await runMoneyway({ repo, url: e.SUPABASE_URL, key: e.SUPABASE_SERVICE_KEY, now })} tran`); }
+catch (x) { console.log("Moneyway: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
 if (cardApi) console.log(`Keo the: OddsPapi dung ${cardApi.opRequests} request; The Odds API con ${cardApi.credits ?? "? (khong goi)"} credit`);
 // GD1 goc: kqbd.mobi -> match_side_markets (nut Phat goc). Loi o day KHONG duoc lam hong GD1.
 try { console.log("Goc", JSON.stringify(await runSideMarkets({ repo, db: new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), now }), null, 2)); }

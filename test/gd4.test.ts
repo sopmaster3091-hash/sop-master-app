@@ -170,3 +170,26 @@ test("GD4 ket qua: tran Fiorentina - Bologna 20/12 theo LiveScore => the phat 5 
   const h = A.modalHtml("a_res", m, CTX);
   assert.ok(h.includes("5 – 4") && h.includes("ck-yr")); clean(h);
 });
+
+test("GD4: lai/lo rong GOM ky so Tang 4; ty le \"keo co lai\" chi dem Tang 1+2; 3 o moi: lai/lo ty so, ty so co lai, tong tuan T6-T6", () => {
+  const base = { ...done, tier1_result_pnl: 20, tier2_result_pnl: -35 };
+  const m = { ...base, tier4_score_code_odds_stakes: { market: "CS", market_code: "CS_2-1", selection: "2-1", odds: 9, stake: 5 }, tier4_score_result_pnl: -5, net_pnl_coin: -20 };
+  const h = A.modalHtml("a_pnl", m, CTX);
+  assert.ok(h.includes("Tầng 4 · Tỷ số chính xác · 2 - 1") && h.includes("-5") && h.includes("-20"), h);
+  assert.ok(h.indexOf("Tỷ số chính xác") < h.lastIndexOf("-20"), "dong ty so nam TRUOC dong lai/lo rong");
+  clean(h);
+  assert.ok(!A.modalHtml("a_pnl", done, CTX).includes("Tỷ số chính xác"), "khong co ky so thi khong co dong do");
+  // the tran: lai/lo rong gom ky so
+  assert.ok(A.auditCardHtml(m, CTX).includes("-20"), "the tran hien lai/lo rong da gom ky so");
+  // tong ket: 2 tran. Tran 1: T1 +20, T2 -35, ky so -5 => -20. Tran 2: T1 -45, ky so +40 => -5.
+  const b = { ...m, match_id: "b", tier1_result_pnl: -45, tier2_result_pnl: null, tier4_score_result_pnl: 40, net_pnl_coin: -5 };
+  const sum = A.summaryHtml([m, b], { ...CTX, week: { net: 12.5, label: "25/12–01/01" } }, []);
+  assert.ok(sum.includes("-25"), "lai/lo rong = -20 + -5 = -25 (da gom ky so): " + sum);
+  assert.ok(sum.includes("1/3 (33,3%)"), "keo co lai chi dem Tang 1+2 (1 thang / 3 keo), ky so khong lam doi: " + sum);
+  assert.ok(sum.includes("Lãi / lỗ tỷ số") && sum.includes("+35"), sum);
+  assert.ok(sum.includes("Tỷ số có lãi") && sum.includes("1/2 (50%)"), sum);
+  assert.ok(sum.includes("Tuần T6–T6 (25/12–01/01)") && sum.includes("+12.5"), sum);
+  // khong co ky so, chua co tong tuan: 3 o van hien, o trong
+  const none = A.summaryHtml([base], CTX, []);
+  assert.ok(none.includes("Lãi / lỗ tỷ số") && none.includes("Tỷ số có lãi") && none.includes("Tuần T6–T6") && none.includes("- (-%)"), none);
+});

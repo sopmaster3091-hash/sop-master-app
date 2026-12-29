@@ -88,15 +88,19 @@ export interface Repo {
   upsertOddsSnapshots(rows: Record<string, unknown>[]): Promise<void>;
   oddsSnapshot(matchId: string, stage: string, bookmaker: string): Promise<OddsSnapshotRow | null>;
   upsertTracking(rows: Record<string, unknown>[]): Promise<void>;
+  marketMoney?(matchId: string): Promise<{ cur: import("./pipeline/marketFlow.ts").MoneyPoint; first: import("./pipeline/marketFlow.ts").MoneyPoint | null } | null>;
   scanStatus(ids: string[], stages: string[]): Promise<ScanStatusRow[]>;
   usageToday(provider: string, usageDateUtc: string): Promise<number>;
   // ---- GD3 / GD4b ----
   trackingFor(ids: string[]): Promise<TrackingRow[]>;
   lockinsFor(ids: string[]): Promise<LockinRow[]>;
   upsertLockins(rows: Record<string, unknown>[]): Promise<void>;
+  /** Bang gia ty so chinh xac (Tang 4). Tuy chon. */
+  correctScoreFor?(ids: string[]): Promise<{ match_id: string; source: string; captured_at: string; scores: { score: string; odds: number }[] }[]>;
   clubMeta(): Promise<ClubMeta[]>;
   minutesSince(clubIds: string[], sinceDate: string): Promise<MinuteRow[]>;
   upsertMinutes(rows: Record<string, unknown>[]): Promise<void>;
+  unavailableSince?(clubIds: string[], sinceDate: string): Promise<UnavailableRow[]>;
   parlaysForDate(date: string): Promise<{ tickets: ParlayTicketRow[]; legs: ParlayLegRow[] }>;
   upsertParlays(tickets: Record<string, unknown>[], legs: Record<string, unknown>[]): Promise<void>;
   bankrollRange(fromDate: string, toDate: string): Promise<BankrollRow[]>;
@@ -113,6 +117,7 @@ export interface MinuteRow {
   match_ref: string; match_date: string; club_id: string; player_id: string; player_name: string; minutes_played: number; competition_kind: string;
   is_starter: boolean | null; rating: number | null; pos: string | null; role: string | null; fouls: number | null; yellow_cards: number | null; red_cards: number | null; source: string; errors_leading_to_shot?: number | null;
 }
+export interface UnavailableRow { club_id: string; player_id: string; match_date: string; type: string | null }
 export interface ParlayTicketRow { ticket_id: string; ticket_date: string; tier: number; legs: number; gross_odds: number | null; total_edge: number | null; stake_coin: number | null; status: string; locked_at: string | null; deadline_at: string | null; result_pnl: number | null }
 export interface ParlayLegRow { ticket_id: string; match_id: string; market_code: string; odds: number; p_final: number; edge: number }
 export interface BankrollRow { bankroll_date: string; starting_coin: number; pnl_settled: number; open_stakes: number; brake_level: number; weekly_brake: string }
@@ -155,6 +160,21 @@ export class SupabaseRepo implements Repo {
     }
     return (await r.json()) as T[];
   }
+  /** Doc het theo trang: Supabase chi tra toi da 1000 dong moi lan. */
+  private async selectAll<T>(table: string, q: Record<string, string>): Promise<T[]> {
+    const out: T[] = [];
+    for (let offset = 0; ; offset += 1000) {
+      const rows = await this.select<T>(table, { ...q, limit: "1000", offset: String(offset) });
+      out.push(...rows);
+      if (rows.length < 1000) return out;
+    }
+  }
+  unavailableSince(clubIds: string[], sinceDate: string) {
+    if (!clubIds.length) return Promise.resolve([] as UnavailableRow[]);
+    return this.selectAll<UnavailableRow>("player_unavailability", { select: "club_id,player_id,match_date,type", club_id: `in.(${clubIds.join(",")})`, match_date: `gte.${sinceDate}`, order: "match_id,club_id,player_id" });
+  }
+  upsertCoach(rows: Record<string, unknown>[]) { return this.upsert("coach_adaptation", rows, "match_id,club_id"); }
+  upsertUnavailability(rows: Record<string, unknown>[]) { return this.upsert("player_unavailability", rows, "match_id,club_id,player_id"); }
   private async upsert(table: string, rows: Record<string, unknown>[], onConflict: string): Promise<void> {
     if (rows.length === 0) return;
     // PostgREST bao PGRST102 neu cac dong trong mot lan gui co tap cot khac nhau (vd dong co keo mo cua, dong khong).
@@ -219,7 +239,7 @@ export class SupabaseRepo implements Repo {
     if (!r.ok) throw new Error(`supabase updateWeather: ${r.status}`);
   }
   baselinesSince(isoFrom: string, isoTo: string) {
-    const q = new URLSearchParams({ select: "match_id,kickoff_time_gmt7,league_code,league_name,match_title,match_order,home_team,away_team,poisson_home_win_prob,poisson_draw_prob,poisson_away_win_prob,xg_source,xg_home_baseline,xg_away_baseline,composite_card_risk_index,weather_pitch_condition,defensive_errors_stat,setpiece_xg_xga_stat,baseline_payload" });
+    const q = new URLSearchParams({ select: "match_id,kickoff_time_gmt7,league_code,league_name,match_title,match_order,home_team,away_team,poisson_home_win_prob,poisson_draw_prob,poisson_away_win_prob,xg_source,xg_home_baseline,xg_away_baseline,handicap_opening,overunder_opening,odds_home_opening,odds_away_opening,odds_over_opening,odds_under_opening,odds_1x2_home_opening,odds_1x2_draw_opening,odds_1x2_away_opening,composite_card_risk_index,weather_pitch_condition,defensive_errors_stat,setpiece_xg_xga_stat,baseline_payload" });
     q.append("kickoff_time_gmt7", `gte.${isoFrom}`);
     q.append("kickoff_time_gmt7", `lte.${isoTo}`);
     return this.fetchImpl(`${this.url.replace(/\/$/, "")}/rest/v1/baseline_scans?${q.toString()}&limit=500`, { headers: this.h() }).then(async (r) => {
@@ -324,6 +344,14 @@ export class SupabaseRepo implements Repo {
     const c = pt(cur ?? undefined);
     return c ? { cur: c, prev: pt(prev ?? undefined), source: (cur ?? prev)!.source } : null;
   }
+  async marketMoney(matchId: string) {
+    const rows = await this.select<Record<string, any>>("moneyway_snapshots", { select: "stage,total_matched,pct_home,pct_draw,pct_away,total_ou,pct_over,pct_under", match_id: `eq.${matchId}`, limit: "10" });
+    const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
+    const pt = (r: any) => (r ? { total: n(r.total_matched), home: n(r.pct_home), draw: n(r.pct_draw), away: n(r.pct_away), totalOu: n(r.total_ou), over: n(r.pct_over), under: n(r.pct_under) } : null);
+    const by = (s: string) => rows.find((r) => r.stage === s);
+    const cur = pt(by("T2H") ?? by("T3H") ?? by("DAY"));
+    return cur ? { cur, first: pt(by("G1")) } : null;
+  }
   upsertTracking(rows: Record<string, unknown>[]) { return this.upsert("tracking_snapshots", rows, "match_id"); }
   async scanStatus(ids: string[], stages: string[]) {
     if (ids.length === 0) return [];
@@ -341,10 +369,14 @@ export class SupabaseRepo implements Repo {
     return ids.length ? this.select<LockinRow>("lockin_executions", { select: "*", match_id: `in.(${ids.join(",")})` }) : Promise.resolve([]);
   }
   upsertLockins(rows: Record<string, unknown>[]) { return this.upsert("lockin_executions", rows, "match_id"); }
+  async correctScoreFor(ids: string[]) {
+    if (!ids.length) return [];
+    return await this.select<any>("correct_score_odds", { select: "match_id,source,captured_at,scores", match_id: `in.(${ids.map((i) => `"${i}"`).join(",")})` });
+  }
   clubMeta() { return this.select<ClubMeta>("clubs", { select: "club_id,club_name,head_coach,coach_since,formation_start,style_note", limit: "500" }); }
   minutesSince(clubIds: string[], sinceDate: string) {
     if (!clubIds.length) return Promise.resolve([] as MinuteRow[]);
-    return this.select<MinuteRow>("player_minutes_log", { select: "*", club_id: `in.(${clubIds.join(",")})`, match_date: `gte.${sinceDate}`, limit: "5000" });
+    return this.selectAll<MinuteRow>("player_minutes_log", { select: "*", club_id: `in.(${clubIds.join(",")})`, match_date: `gte.${sinceDate}`, order: "match_ref,player_id" });
   }
   upsertMinutes(rows: Record<string, unknown>[]) { return this.upsert("player_minutes_log", rows, "match_ref,player_id"); }
   async parlaysForDate(date: string) {

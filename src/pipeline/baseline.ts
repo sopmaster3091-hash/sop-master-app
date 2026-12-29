@@ -17,7 +17,7 @@ import { ProviderError } from "../providers/types.ts";
 import type { BaselineRow } from "../repo.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
-import { openingColumns, pickOpeningOdds } from "./openingOdds.ts";
+import { currentColumns, openingColumns, pickOpeningOdds } from "./openingOdds.ts";
 import { fetchFixtures, flushUsage } from "./providers.ts";
 import { toFixtureRow } from "../repo.ts";
 import type { FixtureRow, Repo } from "../repo.ts";
@@ -354,7 +354,9 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
         const fx = await loc.locate(row as unknown as BaselineRow);
         const books = fx ? await loc.oddsFor(row as unknown as BaselineRow, fx.provider_fixture_id) : null;
         const o = books ? pickOpeningOdds(books) : null;
-        if (o) { Object.assign(row, openingColumns(o, d.now.toISOString())); rep.filled++; } else {
+        if (o) { Object.assign(row, openingColumns(o, d.now.toISOString())); rep.filled++;
+          if (o.now) await d.repo.upsertTracking([{ match_id: row.match_id, kickoff_time_gmt7: row.kickoff_time_gmt7, league_name: row.league_name, match_title: row.match_title, ...currentColumns(o.now), tracking_updated_at: d.now.toISOString() }]).catch((x) => rep.reasons.push(`${String(row.match_title)}: khong ghi duoc gia hien tai: ${String(x)}`));
+        } else {
           rep.missing++; rep.missingMatches.push(String(row.match_title ?? row.match_id));
           let why = "khong tim thay tran trong lich cua nguon kèo";
           if (fx) why = (await source.whyNoOdds?.(fx.home_name, fx.away_name, fx.kickoff_utc).catch((x) => `khong chan doan duoc: ${String(x)}`)) || "khong ro";

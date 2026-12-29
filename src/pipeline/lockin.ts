@@ -8,11 +8,11 @@ import { ClubMatcher } from "../clubMatch.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { FixtureDetail, FixtureProvider, OddsProvider } from "../providers/types.ts";
 import { E17_LOCK } from "../repo.ts";
-import type { BaselineRow, ClubMeta, LockinRow, MinuteRow, ParlayLegRow, ParlayTicketRow, Repo, TrackingRow } from "../repo.ts";
+import type { BaselineRow, ClubMeta, LockinRow, MinuteRow, UnavailableRow, ParlayLegRow, ParlayTicketRow, Repo, TrackingRow } from "../repo.ts";
 import {
   assignTiers, brakeLevel, goalBetsClash, buildTickets, candidateCode, capByDailyBankroll, coachChangeActive, D6_SHRINK, dateUtc, DEFAULT_MODEL_WEIGHT,
   DAILY_BANKROLL, e07XgMultiplier, lfiLevel, modelCandidates, PARLAY, rule_checkCoreAxis, rule_checkLfi, rule_checkRqi, tierStakes, weeklyBrake,
-  availableBankroll, defensivePenalty, rqiImpact, spAdjust, SP_EDGE_G3_TRIGGER, spEdge, styleMatchup, styleTags, THRESHOLDS, wpf,
+  availableBankroll, pickScore, defensivePenalty, rqiImpact, spAdjust, SP_EDGE_G3_TRIGGER, spEdge, styleMatchup, styleTags, THRESHOLDS, wpf,
 } from "../../engine/index.ts";
 import type { AbsentPosition, Candidate, PoolLeg, Side, TierPick, TierStakes } from "../../engine/index.ts";
 import { applyMotivation, computeMotivation, NO_MOTIVATION } from "./motivationTrigger.ts";
@@ -24,6 +24,7 @@ import { MISSING } from "./baseline.ts";
 import { buildConsensus, marketInput, TRAP_LABEL } from "./oddsAnalysis.ts";
 import type { Consensus } from "./oddsAnalysis.ts";
 import { analyzeSquad, withRoles } from "./squad.ts";
+import { fatigueXgFactor } from "../../engine/lfi.ts";
 import type { LineupPlayer, SquadResult } from "./squad.ts";
 import { lambdasOf } from "./tracking.ts";
 import { ApiBudget } from "./apiBudget.ts";
@@ -67,8 +68,9 @@ export interface LockinReport {
 // ------------------------------------------------------------------ đánh giá một trận (hàm thuần)
 export interface EvalInput {
   b: BaselineRow; lineups: FixtureDetail["lineups"]; consensus: Consensus | null; tracking: TrackingRow | null;
-  homeClub: string; awayClub: string; log: MinuteRow[]; kickoff: Date; stakes: TierStakes; d6: { home: boolean; away: boolean };
+  homeClub: string; awayClub: string; log: MinuteRow[]; injuries?: UnavailableRow[]; kickoff: Date; stakes: TierStakes; d6: { home: boolean; away: boolean };
   styles?: { home: string | null; away: string | null };   // clubs.style_note, cho công thức 8 (TSS)
+  scores?: { score: string; odds: number }[];              // bang gia ty so chinh xac (Tang 4)
   motivation?: MotivationReport;                             // công thức 6, cùng hàm tính với GĐ2
   extra?: ExtraInputs | null;                                // góc/thẻ: chỉ nhãn E-08, gợi ý Tài góc, payload (chưa vào Tầng)
 }
@@ -82,6 +84,15 @@ const axisText = (sq: SquadResult): string =>
 const strip = (p: LineupPlayer) => ({ id: p.id, name: p.name, pos: p.pos, grid: p.grid, number: p.number ?? null, role: p.role });
 
 const legRank = (c: Candidate): number => (c.market === "1X2" ? 0 : c.market === "AH" || c.market === "OU" ? 1 : 2);
+
+/** Luot ve cup: cach biet luot di tu 2 ban thi gan nhan (chi de xem xet, khong doi xG). */
+export function firstLegLabel(rows: { home_club_id: string | null; away_club_id: string | null; goals_home: number | null; goals_away: number | null; kickoff_utc: string }[], home: string, away: string, kickoff: Date): string | null {
+  const f = rows.find((r) => r.home_club_id === away && r.away_club_id === home && r.goals_home !== null && r.goals_away !== null
+    && kickoff.getTime() > new Date(r.kickoff_utc).getTime() && kickoff.getTime() - new Date(r.kickoff_utc).getTime() < 30 * 86400000 && new Date(r.kickoff_utc).getUTCMonth() <= 4);
+  if (!f) return null;
+  const diff = f.goals_away! - f.goals_home!;
+  return Math.abs(diff) >= 2 ? `[LUOT VE] doi ${diff < 0 ? "nha" : "khach"} thua luot di ${Math.abs(diff)} ban` : null;
+}
 
 export function evaluateMatch(i: EvalInput): EvalOutput {
   const codes: string[] = [], labels: string[] = [];
@@ -101,8 +112,8 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const L = i.lineups!;
   const hs = withRoles(L.home.starters), as = withRoles(L.away.starters);
   const kickoff = i.kickoff;
-  const sqH = analyzeSquad({ clubId: i.homeClub, starters: hs, subs: L.home.subs, log: i.log, kickoff });
-  const sqA = analyzeSquad({ clubId: i.awayClub, starters: as, subs: L.away.subs, log: i.log, kickoff });
+  const sqH = analyzeSquad({ clubId: i.homeClub, starters: hs, subs: L.home.subs, log: i.log, injuries: i.injuries, kickoff });
+  const sqA = analyzeSquad({ clubId: i.awayClub, starters: as, subs: L.away.subs, log: i.log, injuries: i.injuries, kickoff });
 
   const excludeBacks: Side[] = [], demoteBacks: Side[] = [], demoteRqiBacks: Side[] = [];
   const axis = (sq: SquadResult) => (sq.coreAbsent ? rule_checkCoreAxis(sq.coreAbsent) : null);
@@ -141,6 +152,11 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
     if (mot.status === "OK" && ((mot.home?.factor ?? 1) > 1 || (mot.away?.factor ?? 1) > 1)) labels.push(`CT6 dong luc: nha x${mot.home?.factor ?? 1}, khach x${mot.away?.factor ?? 1}`);
     if (sqH.impact !== null) lh *= Math.max(0.7, 1 + sqH.impact);
     if (sqA.impact !== null) la *= Math.max(0.7, 1 + sqA.impact);
+    if (sqH.fatigue != null && sqA.fatigue != null) {
+      const fh = fatigueXgFactor(sqH.fatigue, sqA.fatigue), fa = fatigueXgFactor(sqA.fatigue, sqH.fatigue);
+      lh *= fh; la *= fa;
+      if (Math.abs(fh - 1) >= 0.02) labels.push(`Met moi tuong doi: xG nha x${fh.toFixed(2)}, khach x${fa.toFixed(2)}`);
+    }
     if (lfiH) { lh *= e07XgMultiplier(0.5); demoteBacks.push("home"); }
     if (lfiA) { la *= e07XgMultiplier(0.5); demoteBacks.push("away"); }
     if (wpfV !== null && wpfV < 1) { lh *= wpfV; la *= wpfV; labels.push(`WPF ${wpfV.toFixed(2)}: thoi tiet/san bai giam xG`); }
@@ -162,7 +178,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const spFav: Side | null = spV === null ? null : spV >= SP_EDGE_G3_TRIGGER ? "home" : spV <= -SP_EDGE_G3_TRIGGER ? "away" : null;
   const spReview = spFav !== null && !!(spFav === "home" ? sqA : sqH).coreAbsent?.cb;
 
-  const tp = (i.tracking?.tracking_payload ?? {}) as { trap_upper?: Side | null; towards?: Side | null };
+  const tp = (i.tracking?.tracking_payload ?? {}) as { trap_upper?: Side | null; towards?: Side | null; market_signals?: import("./marketFlow.ts").MarketSignals | null };
   if (i.tracking?.trap_odds_warning === TRAP_LABEL && tp.trap_upper) {
     excludeBacks.push(tp.trap_upper); codes.push("E-04"); labels.push(`${TRAP_LABEL} (cua tren: ${tp.trap_upper === "home" ? "nha" : "khach"})`);
   }
@@ -181,7 +197,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   if (hcpEdge !== null && Math.abs(hcpEdge) >= CARD_HCP_EDGE_MIN) labels.push(`[CANH BAO KEO THE VALUE] chap the lech ${hcpEdge.toFixed(2)}: nghieng ${hcpEdge > 0 ? "nha" : "khach"}`);
   // Goc va the: gop vao danh sach ung vien Tang 1/2 (cung nguong Edge va san odds).
   if (cands.length) cands.push(...(extraCandidatesFor(extra) as unknown as Candidate[]));
-  const tiers = assignTiers(cands, { lineupVerified: true, xgSource: (i.b.xg_source as string | null) ?? null, excludeBacks, demoteBacks, demoteRqiBacks, smartMoney: tp.towards ?? null, stakes: i.stakes });
+  const tiers = assignTiers(cands, { lineupVerified: true, xgSource: (i.b.xg_source as string | null) ?? null, excludeBacks, demoteBacks, demoteRqiBacks, smartMoney: tp.towards ?? null, marketMoney: tp.market_signals ?? null, stakes: i.stakes });
   codes.push(...tiers.codes.filter((c) => !codes.includes(c))); labels.push(...tiers.labels);
   const overCand = cands.filter((c) => c.market === "OU" && c.selection === "OVER")[0] ?? null;
   const ccriNum = i.b.composite_card_risk_index === null || i.b.composite_card_risk_index === undefined ? null : Number(i.b.composite_card_risk_index);
@@ -199,6 +215,8 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const legCand = i.stakes.t3 > 0 || i.stakes.t4 > 0
     // Xien chu yeu 1X2: uu tien 1X2, roi keo ban thang khac, cuoi cung moi den goc/the.
     ? allowed.filter((c) => c.pFinal >= PARLAY.legMinProb && c.edge >= PARLAY.legMinEdge).sort((a, b) => legRank(a) - legRank(b) || b.pFinal - a.pFinal || b.edge - a.edge)[0] ?? null : null;
+  // Tang 4 ty so: chi khi co xG that (khong chi suy tu ban thang) va phanh von con mo Tang 4. Khong tinh vao pickStake / ROI Tang 1+2.
+  const scorePick = lh !== null && la !== null && i.b.xg_source !== "goals_based" ? pickScore(lh, la, i.scores ?? [], i.stakes.t4) : null;
   const pickStake = (tiers.tier1?.stake ?? 0) + (tiers.tier2?.stake ?? 0);
   const rqiMin = [sqH.rqi, sqA.rqi].filter((x): x is number => x !== null);
   const coreText = (sq: SquadResult, ax: typeof axH) => (sq.coreAbsent === null ? "[THIEU DU LIEU]" : ax ? "[CANH BAO GAY TRUC DOC]" : "OK");
@@ -226,6 +244,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
       tier1_market_code: tiers.tier1?.market_code ?? null, tier1_line_odds_stakes: tiers.tier1 ?? null,
       tier2_market_code: tiers.tier2?.market_code ?? null, tier2_line_odds_stakes: tiers.tier2 ?? null,
       top3_predictions_summary: top3.length ? top3 : null,
+      tier4_score_code_odds_stakes: scorePick,
       risk_level_label: risk,
       lfi_home_score: sqH.lfi, lfi_away_score: sqA.lfi,
       lockin_payload: {
@@ -238,7 +257,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
         inputs_missing: missing, unavailable: ["CCRI the", "Travel_Penalty LFI (chua co du lieu di chuyen, tinh 0)"],
         cands: cands.map((c) => ({ ...c })),
         // Đầu vào để phanh trận T-15p tính lại kèo mà không phải gọi lại nguồn kèo
-        consensus: i.consensus ?? null, exclude_backs: excludeBacks, demote_backs: demoteBacks, demote_rqi_backs: demoteRqiBacks, smart_money: tp.towards ?? null, d6,
+        consensus: i.consensus ?? null, exclude_backs: excludeBacks, demote_backs: demoteBacks, demote_rqi_backs: demoteRqiBacks, smart_money: tp.towards ?? null, market_money: tp.market_signals ?? null, d6,
       },
     },
   };
@@ -306,7 +325,7 @@ export function evaluateBreaker(i: BreakerInput): BreakerOutcome {
     const re = assignTiers(cands, {
       lineupVerified: true, xgSource: (payload.model_source as string | null) ?? null,
       excludeBacks: [...new Set([...((payload.exclude_backs ?? []) as Side[]), ...broken])],
-      demoteBacks: (payload.demote_backs ?? []) as Side[], demoteRqiBacks: (payload.demote_rqi_backs ?? []) as Side[], smartMoney: (payload.smart_money ?? null) as Side | null,
+      demoteBacks: (payload.demote_backs ?? []) as Side[], demoteRqiBacks: (payload.demote_rqi_backs ?? []) as Side[], smartMoney: (payload.smart_money ?? null) as Side | null, marketMoney: (payload.market_money ?? null) as import("./marketFlow.ts").MarketSignals | null,
       stakes: i.stakes, excludeCodes: [t1?.market_code, t2?.market_code].filter((x): x is string => !!x),
     });
     if (t1 && re.tier1) newT1 = { ...re.tier1, note };
@@ -325,6 +344,7 @@ export function evaluateBreaker(i: BreakerInput): BreakerOutcome {
       execution_status: alive ? "FINAL_LOCKED" : "CIRCUIT_BREAKER_CANCELLED",
       risk_level_label: alive ? "HIGH" : "NO_SIGNAL",
     }),
+    tier4_score_code_odds_stakes: null,   // gay truc doc: bang ty so tinh tu doi hinh cu, huy
     lockin_payload: { ...payload, parlay_leg: null, codes, labels: [...((payload.labels ?? []) as string[]), label, ...(!i.consensus && base.replaced.length ? ["[KEO THAY THE TINH TU KEO LUC CHOT - KIEM TRA LAI GIA]"] : [])],
       circuit_breaker: { checked: true, triggered: true, effect, broken, removed, cancelled: base.cancelled, replaced: base.replaced.map((p) => p.market_code) } },
   };
@@ -411,7 +431,9 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
 
       const clubIds = [...new Set(due.flatMap(({ b }) => { const c = clubIdsFromMatchId(b.match_id, b.league_code); return c ? [c.home, c.away] : []; }))];
       const meta = new Map((await d.repo.clubMeta()).map((m) => [m.club_id, m]));
-      const log = await d.repo.minutesSince(clubIds, new Date(d.now.getTime() - 21 * 86400000).toISOString().slice(0, 10));
+      const since = new Date(d.now.getTime() - 60 * 86400000).toISOString().slice(0, 10);
+      const log = await d.repo.minutesSince(clubIds, since);
+      const injuries = await (d.repo.unavailableSince?.(clubIds, since) ?? Promise.resolve([])).catch(() => []);
       const trackings = new Map((await d.repo.trackingFor(due.map((x) => x.b.match_id))).map((t) => [t.match_id, t]));
       const finishedByLeague = new Map<string, Awaited<ReturnType<Repo["finishedFixtures"]>>>();
       const matchesSince = async (clubId: string, league: string, since: string): Promise<number> => {
@@ -456,18 +478,24 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
           try {
             motivation = await computeMotivation({ repo: d.repo, now: d.now, season: d.season, providerName: d.odds.name, refreshDay: (lg, day) => loc.refreshDay(lg as LeagueCode, day) }, b);
           } catch (e) { motivation = { ...NO_MOTIVATION, status: "THIEU_DU_LIEU", note: `loi tinh dong luc: ${String(e).slice(0, 120)}` }; }
+          const table = (await d.repo.correctScoreFor?.([b.match_id]).catch(() => []))?.[0]?.scores;
           const ev = evaluateMatch({
-            motivation,
+            motivation, scores: table,
             b, lineups: details.get(fxId)?.lineups ?? null, consensus, tracking: trackings.get(b.match_id) ?? null,
-            homeClub: cl.home, awayClub: cl.away, log, kickoff: new Date(b.kickoff_time_gmt7), stakes: brake.stakes,
+            homeClub: cl.home, awayClub: cl.away, log, injuries, kickoff: new Date(b.kickoff_time_gmt7), stakes: brake.stakes,
             d6: { home: await d6Of(meta.get(cl.home), cl.home, b.league_code), away: await d6Of(meta.get(cl.away), cl.away, b.league_code) },
             styles: { home: meta.get(cl.home)?.style_note ?? null, away: meta.get(cl.away)?.style_note ?? null },
             extra: d.extra ? await d.extra(b, cl).catch(() => null) : null,
           });
           // E-05: trần vốn ngày. Mỗi trận xét riêng theo thứ tự thời gian (không sắp lại được vì các trận chốt ở giờ khác nhau).
+          if (/^C[123]$/.test(b.league_code)) {
+            if (!finishedByLeague.has(b.league_code)) finishedByLeague.set(b.league_code, await d.repo.finishedFixtures(b.league_code, d.season));
+            const note = firstLegLabel(finishedByLeague.get(b.league_code)!, cl.home, cl.away, new Date(b.kickoff_time_gmt7));
+            if (note) ev.labels.push(note);
+          }
           const fields = ev.fields;
           if (locked) {
-            fields.tier1_market_code = null; fields.tier1_line_odds_stakes = null; fields.tier2_market_code = null; fields.tier2_line_odds_stakes = null;
+            fields.tier1_market_code = null; fields.tier1_line_odds_stakes = null; fields.tier2_market_code = null; fields.tier2_line_odds_stakes = null; fields.tier4_score_code_odds_stakes = null;
             ev.codes.push("E-17"); ev.labels.push("E-17: vach do hieu chinh, he thong dung phat tin hieu");
             const pl = fields.lockin_payload as Record<string, unknown>;
             pl.codes = ev.codes; pl.labels = ev.labels; pl.parlay_leg = null;
@@ -480,6 +508,7 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
             const cap = capByDailyBankroll([{ matchId: b.match_id, edge, stake: ev.pickStake }], availableBankroll(brake.pnl, open));
             if (cap.dropped.length) {
               fields.tier1_market_code = null; fields.tier1_line_odds_stakes = null; fields.tier2_market_code = null; fields.tier2_line_odds_stakes = null;
+              fields.tier4_score_code_odds_stakes = null;
               ev.codes.push("E-05"); ev.labels.push("E-05: het von ngay, bo tin hieu");
               (fields.lockin_payload as Record<string, unknown>).codes = ev.codes; (fields.lockin_payload as Record<string, unknown>).labels = ev.labels;
               fields.risk_level_label = "NO_SIGNAL";

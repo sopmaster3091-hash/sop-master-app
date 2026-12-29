@@ -1,8 +1,8 @@
 // Phân tích đội hình từ nhật ký phút thi đấu (player_minutes_log): vai trò theo sơ đồ, trụ cột vắng (E-03), RQI (E-09), LFI (E-07).
 // Nhật ký chỉ có từ lúc GĐ4b bắt đầu chạy nên NHỮNG TRẬN ĐẦU TIÊN các giá trị này là null (thiếu dữ liệu), không điền thay (D1).
-import { lfi as lfiEngine, rqiPct, rqiImpact } from "../../engine/index.ts";
+import { fatigueUnits, K_COMP, overloadFactor, lfi as lfiEngine, rqiPct, rqiImpact } from "../../engine/index.ts";
 import type { AbsentPosition, CompetitionKind, Missing, MinuteEntry } from "../../engine/index.ts";
-import type { MinuteRow } from "../repo.ts";
+import type { MinuteRow, UnavailableRow } from "../repo.ts";
 import type { PlayerLine } from "../providers/types.ts";
 
 export type RoleCode = "GK" | "CB" | "FB" | "CM" | "W" | "ST" | "OTHER";
@@ -36,6 +36,7 @@ export interface SquadResult {
   rqi: number | null;
   impact: number | null;            // tổng Impact_RQI_Penalty (âm), áp vào xG của đội
   lfi: number | null;
+  fatigue?: number | null;          // do ton suc trung binh doi da chinh, don vi tran/tuan
   keyFoulsAvg: number | null;       // số lỗi TB/trận cao nhất trong các hậu vệ + tiền vệ trung tâm đá chính hôm nay (công thức 4)
   defErrors: number | null;         // lỗi dẫn đến cú sút TB/trận, cộng các hậu vệ + tiền vệ trung tâm đá chính (công thức 4)
   notes: string[];
@@ -44,7 +45,20 @@ export interface SquadResult {
 const DAY = 86400000;
 const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
-export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs: PlayerLine[]; log: MinuteRow[]; kickoff: Date }): SquadResult {
+/** Nghi tu 21 ngay va co ghi nhan chan thuong trong quang nghi: tran dau 0.92, tran hai 0.96, sau do 1. */
+export function returnFactor(playerId: string, club: MinuteRow[], injuries: UnavailableRow[], kickoff: Date): number {
+  const today = kickoff.toISOString().slice(0, 10);
+  const apps = club.filter((r) => r.player_id === playerId && r.match_date < today).map((r) => r.match_date).sort();
+  const hurt = injuries.filter((i) => i.player_id === playerId && i.type === "injury" && i.match_date < today).map((i) => i.match_date).sort();
+  const gap = (a: string, b: string) => (new Date(b).getTime() - new Date(a).getTime()) / DAY;
+  const last = apps.at(-1), prev = apps.at(-2);
+  if (!hurt.length) return 1;
+  if (gap(last ?? hurt[0], today) >= 21 && hurt.some((d) => !last || d > last)) return 0.92;
+  if (last && prev && gap(prev, last) >= 21 && hurt.some((d) => d > prev && d < last)) return 0.96;
+  return 1;
+}
+
+export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs: PlayerLine[]; log: MinuteRow[]; kickoff: Date; injuries?: UnavailableRow[] }): SquadResult {
   const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, impact: null, lfi: null, keyFoulsAvg: null, defErrors: null, notes: [] };
   const club = a.log.filter((r) => r.club_id === a.clubId);
   const matches = [...new Map(club.map((r) => [r.match_ref, r.match_date])).entries()].sort((x, y) => y[1].localeCompare(x[1]));
@@ -73,7 +87,10 @@ export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs
       const entries: MinuteEntry[] = recent.filter((r) => r.player_id === pkey(p.id)).map((r) => ({
         minutes: r.minutes_played, kind: r.competition_kind as CompetitionKind, daysAgo: Math.floor((a.kickoff.getTime() - new Date(r.match_date).getTime()) / DAY),
       }));
-      return { entries, travel: "none" as const };
+      const minutes45d = club.filter((r) => { const d = (a.kickoff.getTime() - new Date(r.match_date).getTime()) / DAY; return r.player_id === pkey(p.id) && d >= 0 && d < 45; })
+        .reduce((s, r) => s + r.minutes_played, 0);
+      if (overloadFactor(minutes45d) > 1) res.notes.push(`Qua tai: ${p.name} ${minutes45d} phut/45 ngay`);
+      return { entries, travel: "none" as const, minutes45d };
     });
     res.lfi = lfiEngine(inputs);
     res.notes.push("[LFI THIEU PHUT DOI TUYEN] chi tinh cac tran CLB da ghi vao nhat ky phut");
@@ -117,5 +134,25 @@ export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs
     missing.push({ starterRating: ratingOf(id) ?? fill, backupRating: backup, fit: rep.role === v.role ? "natural" : family(rep.role) === family(v.role) ? "alt_position" : "out_of_position" });
   }
   res.rqi = rqiPct(startersRatings, missing);
+  const units = a.starters.map((p) => {
+    let k7 = 0, k14 = 0;
+    for (const r of club) {
+      const d = (a.kickoff.getTime() - new Date(r.match_date).getTime()) / DAY;
+      if (r.player_id !== pkey(p.id) || d < 0 || d >= 14) continue;
+      const m = r.minutes_played * (K_COMP[r.competition_kind as keyof typeof K_COMP] ?? 0.85);
+      k14 += m; if (d < 7) k7 += m;
+    }
+    return fatigueUnits(k7, k14);
+  });
+  res.fatigue = club.length ? avg(units) : null;
+  // Nguoi moi tro lai tu chan thuong: diem thap hon (tran dau x0.92, tran hai x0.96).
+  const total = startersRatings.reduce((s, x) => s + x, 0);
+  for (const p of a.starters) {
+    const f = returnFactor(pkey(p.id), club, a.injuries ?? [], a.kickoff);
+    if (f === 1) continue;
+    const all = club.filter((r) => r.player_id === pkey(p.id) && r.rating !== null).map((r) => Number(r.rating));
+    res.rqi -= ((avg(all) ?? fill) * (1 - f) / total) * 100;
+    res.notes.push(`Moi tro lai tu chan thuong: ${p.name} x${f}`);
+  }
   return res;
 }

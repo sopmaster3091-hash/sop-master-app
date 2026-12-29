@@ -5,7 +5,7 @@
 // Bien moi truong: SUPABASE_URL, SUPABASE_SERVICE_KEY. FotMob co the chan (WAF): bi chan lien tiep thi dung, phan da lay van duoc ghi.
 import { readFileSync } from "node:fs";
 import { SupabaseRepo } from "../src/repo.ts";
-import { ingestXg, validRows } from "../src/pipeline/xgIngest.ts";
+import { ingestXg, pendingRefs, validRows, xgOnly } from "../src/pipeline/xgIngest.ts";
 import type { XgMatchRef } from "../src/pipeline/xgIngest.ts";
 import { fetchSingleMatchDetails, parseFotmobMatchCards, parseFotmobMatchStyle } from "./step1-fetch-raw-xg-fotmob.ts";
 
@@ -26,19 +26,17 @@ if (args.includes("--rows")) {
   let matches = all;
   if (!e.XG_FORCE && all.length) {
     try {
-      const done = new Set((await repo.loadCardHistory(all.reduce((m, x) => (x.date < m ? x.date : m), all[0].date))).map((r) => r.fotmob_match_id));
-      matches = all.filter((m) => !done.has(String(m.matchId)));
-      console.log(`Danh sach ${all.length} tran: da nap truoc do ${all.length - matches.length}, can lay moi ${matches.length}.`);
-      // Da co du lieu tu lan truoc: chi xet tran da gan day (mac dinh 10 ngay). Tran cu ma FotMob khong co thong ke (vong loai cup, dau mua) se khong co ve sau, khong thu lai moi tuan.
-      if (done.size > 0) {
-        const days = Number(e.XG_RECENT_DAYS) > 0 ? Number(e.XG_RECENT_DAYS) : 10;
-        const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
-        const before = matches.length;
-        matches = matches.filter((m) => m.date >= cutoff);
-        console.log(`Chi lay tran tu ${cutoff} tro di (XG_RECENT_DAYS=${days}): bo ${before - matches.length} tran cu chua co du lieu. Dat XG_FORCE=1 de lay lai tat ca.`);
-      }
-    } catch (x) { console.log(`Khong doc duoc match_card_history (${x instanceof Error ? x.message : x}) -> lay het ${all.length} tran.`); }
+      const since = all.reduce((m, x) => (x.date < m ? x.date : m), all[0].date);
+      const done = new Set((await repo.loadCardHistory(since)).map((r) => r.fotmob_match_id));
+      const have = new Set((await repo.loadXgHistory(since)).map((r) => `${r.team}|${r.date}`));
+      const days = Number(e.XG_RECENT_DAYS) > 0 ? Number(e.XG_RECENT_DAYS) : 10;
+      const cutoff = new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+      matches = pendingRefs(all, done, have, { cutoff, backfill: !!e.XG_BACKFILL });
+      console.log(`Danh sach ${all.length} tran: can lay ${matches.length} (trong do cup/doi ngoai: ${matches.filter(xgOnly).length}). Tran giai cu hon ${cutoff} chi lay khi XG_FORCE=1.`);
+    } catch (x) { console.log(`Khong doc duoc du lieu da nap (${x instanceof Error ? x.message : x}) -> lay het ${all.length} tran.`); }
   }
+  // Tran giai truoc, tran chi-xG sau: neu bi chan giua chung thi 8 giai van du.
+  matches = [...matches.filter((m) => !xgOnly(m)), ...matches.filter(xgOnly)];
   // API /api/matchDetails da chet (404): tran khong co pageUrl thi khong lay duoc.
   const noUrl = matches.filter((m) => !m.pageUrl).length;
   if (noUrl) {
@@ -52,6 +50,7 @@ if (args.includes("--rows")) {
   const styles: Record<string, unknown>[] = [];   // thong ke phong cach tung tran (match_team_stats), cung trang tran
   let noCards = 0;
   const rep = await ingestXg(repo, matches, (id, ref) => fetchSingleMatchDetails(id, ref.pageUrl, (props) => {
+    if (xgOnly(ref)) return;
     const st = parseFotmobMatchStyle(props);
     if (st && ref.league) styles.push({ fotmob_match_id: String(id), league_code: ref.league, match_date: ref.date, home: ref.home, away: ref.away, home_stats: st.home, away_stats: st.away, raw: st.raw });
     const c = parseFotmobMatchCards(props);
@@ -69,6 +68,6 @@ if (args.includes("--rows")) {
   if (cards.length && repo.upsertCardHistory) {
     try { await repo.upsertCardHistory(cards); console.log(`CCRI: da ghi ${cards.length} tran vao match_card_history (${cards.filter((c) => c.referee).length} co trong tai)`); }
     catch (x) { console.error(`CCRI: khong ghi duoc match_card_history (da chay nap-co-so-du-lieu de tao bang chua?): ${x instanceof Error ? x.message : x}`); }
-  } else console.log("CCRI: khong doc duoc the phat/pham loi tu trang tran nao (xem kiem-tra-xg de biet cau truc that).");
-  if (rep.rowsWritten === 0 && cards.length === 0 && rep.requested > 0) { console.error("Khong ghi duoc dong nao (xem skipped/stoppedEarly)."); process.exit(1); }
+  } else if (matches.some((m) => !xgOnly(m))) console.log("CCRI: khong doc duoc the phat/pham loi tu trang tran nao (xem kiem-tra-xg de biet cau truc that).");
+  if (rep.rowsWritten === 0 && cards.length === 0 && (rep.stoppedEarly || matches.some((m) => !xgOnly(m)))) { console.error("Khong ghi duoc dong nao (xem skipped/stoppedEarly)."); process.exit(1); }
 }

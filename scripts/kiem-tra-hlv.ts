@@ -1,7 +1,7 @@
 // HLV_DRY=1: chi in, khong ghi. HLV_MAX (mac dinh 10): nhieu thay doi hon thi khong ghi gi, de nguoi kiem tra.
 import { coachFromProps, samePerson, teamOf, teamsFromLeague, type Coach } from "../src/pipeline/coachCheck.ts";
-import { wikidataCoach } from "../src/pipeline/coachLookup.ts";
 import { writeFileSync, appendFileSync } from "node:fs";
+import { coachSince } from "../src/pipeline/coachLookup.ts";
 import { coachKey } from "../src/pipeline/h2hContext.ts";
 import { pagePropsOf } from "../src/providers/fotmobReferee.ts";
 import { FOTMOB_LEAGUES } from "../src/pipeline/xgMatches.ts";
@@ -25,21 +25,27 @@ for (const id of Object.values(FOTMOB_LEAGUES)) for (const t of teamsFromLeague(
 const clubs = await db("clubs?select=club_id,club_name,head_coach,coach_since,coach_nationality,formation_start,formation_build,style_note,ppda_baseline&limit=500");
 const changes: { club: any; coach: Coach }[] = [];
 let read = 0;
+// HLV_SKIP = club_id cach nhau dau phay: CLB co dong HLV hoac nguon ghi sai, khong tu thay.
+const skip = new Set((e.HLV_SKIP ?? "").split(",").map((x) => x.trim()).filter(Boolean));
+const unread: string[] = [];
 for (const club of clubs) {
   const t = teamOf([...teams.values()], club.club_name);
-  if (!t) continue;
+  if (skip.has(club.club_id)) continue;
+  if (!t) { unread.push(club.club_name); continue; }
   const coach = coachFromProps(await page(`https://www.fotmob.com/teams/${t.id}/squad`));
   await new Promise((ok) => setTimeout(ok, 500));
-  if (!coach) continue;
+  if (!coach) { unread.push(club.club_name); continue; }
   read++;
-  if (!club.head_coach || !samePerson(club.head_coach, coach.name)) changes.push({ club, coach });
+  if (club.head_coach && samePerson(club.head_coach, coach.name)) continue;
+  changes.push({ club, coach });
 }
 console.log(`HLV: doc duoc ${read}/${clubs.length} CLB, khac ${changes.length}`);
-for (const c of changes) console.log(`  ${c.club.club_name}: ${c.club.head_coach ?? "(trong)"} -> ${c.coach.name}`);
+for (const c of changes) console.log(`  ${c.club.club_name} [${c.club.club_id}]: ${c.club.head_coach ?? "(trong)"} -> ${c.coach.name}`);
+if (unread.length) console.log(`HLV: khong doc duoc: ${unread.join(", ")}`);
 if (!read) throw new Error("khong doc duoc HLV nao: nguon loi hoac doi cau truc");
 const FIELDS = ["coach_nationality", "formation_start", "formation_build", "style_note", "ppda_baseline"] as const;
 if (e.HLV_DRY === "1") {
-  for (const { club, coach } of changes) console.log(`  [thu] ${coach.name}: ${JSON.stringify(await wikidataCoach(coach.name, club.club_name))}`);
+  for (const { club, coach } of changes) console.log(`  [thu] ${club.club_name}: ngay nhan viec ${await coachSince(coach.name, club.club_name)}`);
   process.exit(0);
 }
 if (changes.length > (Number(e.HLV_MAX) || 10)) throw new Error("qua nhieu thay doi, chua ghi gi. Kiem tra danh sach roi dat bien HLV_MAX.");
@@ -59,25 +65,25 @@ const profileOf = (name: string) => {
 // 2. Thay HLV: lay ho so san co, thieu thi de trong.
 const today = new Date().toISOString().slice(0, 10);
 for (const { club, coach } of changes) {
-  const id = encodeURIComponent(club.club_id), p = profileOf(coach.name), w = await wikidataCoach(coach.name, club.club_name);
-  await db("coach_changes", "POST", { club_id: club.club_id, old_coach: club.head_coach, new_coach: coach.name, effective_date: w.since, source_url: "https://www.fotmob.com" });
-  await db(`coach_tenures?club_id=eq.${id}&end_date=is.null`, "PATCH", { end_date: w.since ?? today });
-  if (w.since) await db("coach_tenures", "POST", { club_id: club.club_id, coach_key: coachKey(coach.name), coach_name: coach.name, start_date: w.since, source: "wikidata" });
-  const next = { head_coach: coach.name, coach_since: w.since, coach_nationality: p?.coach_nationality ?? w.nationality ?? coach.country,
+  const id = encodeURIComponent(club.club_id), p = profileOf(coach.name), since = await coachSince(coach.name, club.club_name);
+  await db("coach_changes", "POST", { club_id: club.club_id, old_coach: club.head_coach, new_coach: coach.name, effective_date: since ?? today, source_url: "https://www.fotmob.com" });
+  await db(`coach_tenures?club_id=eq.${id}&end_date=is.null`, "PATCH", { end_date: since ?? today });
+  if (since) await db("coach_tenures", "POST", { club_id: club.club_id, coach_key: coachKey(coach.name), coach_name: coach.name, start_date: since, source: "transfermarkt" });
+  const next = { head_coach: coach.name, coach_since: since, coach_nationality: p?.coach_nationality ?? coach.country,
     formation_start: p?.formation_start ?? null, formation_build: p?.formation_build ?? null, style_note: p?.style_note ?? null, ppda_baseline: p?.ppda_baseline ?? null };
   await db(`clubs?club_id=eq.${id}`, "PATCH", { ...next, updated_at: new Date().toISOString() });
   Object.assign(club, next);
 }
-// 3. CLB tung doi HLV ma con thieu: tra lai ngay nhan viec, gui mail cho den khi du.
+// 3. CLB tung doi HLV ma con thieu: gui mail cho den khi du.
 const changed = new Set([...changes.map((c) => c.club.club_id), ...(await db("coach_changes?select=club_id&limit=2000")).map((x: any) => x.club_id)]);
 const missing: string[] = [];
 for (const c of clubs.filter((x: any) => changed.has(x.club_id))) {
-  if (!c.coach_since) {
-    const w = await wikidataCoach(c.head_coach, c.club_name);
-    if (w.since) {
-      c.coach_since = w.since;
-      await db(`clubs?club_id=eq.${encodeURIComponent(c.club_id)}`, "PATCH", { coach_since: w.since });
-      await db("coach_tenures", "POST", { club_id: c.club_id, coach_key: coachKey(c.head_coach), coach_name: c.head_coach, start_date: w.since, source: "wikidata" });
+  if (!c.coach_since && !changes.some((x) => x.club.club_id === c.club_id)) {
+    const since = await coachSince(c.head_coach, c.club_name);
+    if (since) {
+      c.coach_since = since;
+      await db(`clubs?club_id=eq.${encodeURIComponent(c.club_id)}`, "PATCH", { coach_since: since });
+      await db("coach_tenures", "POST", { club_id: c.club_id, coach_key: coachKey(c.head_coach), coach_name: c.head_coach, start_date: since, source: "transfermarkt" });
     }
   }
   await saveProfile(c);

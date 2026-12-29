@@ -25,6 +25,9 @@
     auTier: L("Tier", "Niveau", "Nivel", "Stufe", "Livello", "Tầng"),
     auParlay: L("Parlay", "Combiné", "Combinada", "Kombi", "Multipla", "Xiên"),
     auXienNet: L("Parlay profit / loss", "Gain / perte combinés", "Ganancia / pérdida combinadas", "Kombi-Ergebnis", "Risultato multiple", "Lãi / lỗ xiên"),
+    auSumScore: L("Correct score P/L", "Gain/perte score exact", "G/P resultado exacto", "G/V genaues Ergebnis", "P/L risultato esatto", "Lãi / lỗ tỷ số"),
+    auSumScoreWins: L("Correct scores won", "Scores exacts gagnants", "Resultados exactos ganados", "Treffer genaues Ergebnis", "Risultati esatti vinti", "Tỷ số có lãi"),
+    auSumWeek: L("Week Fri–Fri", "Semaine ven.–ven.", "Semana vie.–vie.", "Woche Fr–Fr", "Settimana ven–ven", "Tuần T6–T6"),
     auCoin: L("Coin", "Coin", "Coin", "Coin", "Coin", "Coin"),
     auPnlNone: L("No profit or loss result yet.", "Pas encore de résultat gain/perte.", "Aún no hay resultado de ganancia/pérdida.", "Noch kein Gewinn-/Verlustergebnis.", "Nessun risultato di guadagno/perdita.", "Chưa có kết quả lãi lỗ."),
     auSumAudited: L("Audited", "Audités", "Auditados", "Geprüft", "Verificati", "Đã kiểm toán"),
@@ -50,12 +53,13 @@
     if (isBlank(m.ft_score_actual)) return { text: t(lang, "auNone"), tone: "muted" };
     return m.audit_verified === true ? { text: t(lang, "auDone"), tone: "ok" } : { text: t(lang, "auDoing"), tone: "cyan" };
   }
+  function asObjSafe(v) { if (v && typeof v === "object") return v; try { var o = typeof v === "string" ? JSON.parse(v) : null; return o && typeof o === "object" ? o : null; } catch (e) { return null; } }
   function marketText(code, lang) { return G3 && G3.marketText ? G3.marketText(code, lang) : String(code || ""); }
 
-  /** Lai/lo cua rieng keo don (Tang 1 + 2). Xien tinh o bang rieng de khong lap lai o tung tran. null = khong co keo. */
+  /** Lai/lo cua rieng keo don (Tang 1 + 2 + ky so Tang 4). Xien tinh o bang rieng de khong lap lai o tung tran. null = khong co keo. */
   function singleNet(m) {
-    var a = coinNum(m.tier1_result_pnl), b = coinNum(m.tier2_result_pnl);
-    return a === null && b === null ? null : coinNum((a || 0) + (b || 0));
+    var a = coinNum(m.tier1_result_pnl), b = coinNum(m.tier2_result_pnl), c = coinNum(m.tier4_score_result_pnl);   // lai/lo rong gom ca ky so Tang 4 (don le); ty le "keo co lai" o duoi chi dem Tang 1+2
+    return a === null && b === null && c === null ? null : coinNum((a || 0) + (b || 0) + (c || 0));
   }
 
   /** Tong ket trong ngay: so tran da kiem toan, lai/lo rong, so tran co lai.
@@ -73,6 +77,10 @@
     list.forEach(function (m) {
       [m.tier1_result_pnl, m.tier2_result_pnl].forEach(function (x) { var v = coinNum(x); if (v !== null && v !== 0) { bets++; if (v > 0) betWins++; } });
     });
+    var week = ctx && ctx.week && coinNum(ctx.week.net) !== null ? ctx.week : null;   // tong tuan T6-T6 (app.js lay tu /api/week)
+    var scN = 0, scW = 0, scNet = 0;   // ky so Tang 4: o tong ket rieng (lai/lo ty so, ty so co lai)
+    list.forEach(function (m) { var v = coinNum(m.tier4_score_result_pnl); if (v !== null) { scN++; scNet += v; if (v > 0) scW++; } });
+    scNet = Math.round(scNet * 100) / 100;
     var xien = 0, xienDone = 0, xienWins = 0, xienNet = 0;
     (tickets || []).forEach(function (k) { var p = k.status === "SETTLED" ? coinNum(k.result_pnl) : null; if (p !== null) { net += p; total++; xienDone++; xienNet += p; if (p !== 0) xien++; if (p > 0) xienWins++; } });
     net = Math.round(net * 100) / 100;
@@ -81,7 +89,9 @@
     var ratio = function (w, n) { return n ? w + "/" + n + " (" + pct(w, n) + "%)" : "- (-%)"; };
     var tile = function (label, value, tn) { return '<div class="sum tone-' + tn + '"><span class="sl">' + esc(label) + '</span><span class="sv">' + esc(value) + "</span></div>"; };
     return '<div class="sums">' + tile(t(lang, "auSumAudited"), audited + "/" + list.length, "muted") + tile(t(lang, "auSumNet"), total ? coinText(net) : "—", total ? tone(net) : "muted") + tile(t(lang, "auSumWins"), counted ? wins + "/" + counted : "—", "muted") +
-      tile(t(lang, "auSumBets"), ratio(betWins, bets), "muted") + tile(t(lang, "auXienNet"), xienDone ? coinText(xienNet) : "- Coin", xienDone ? tone(xienNet) : "muted") + tile(t(lang, "auSumXienWins"), ratio(xienWins, xien), "muted") + "</div>";
+      tile(t(lang, "auSumBets"), ratio(betWins, bets), "muted") + tile(t(lang, "auXienNet"), xienDone ? coinText(xienNet) : "- Coin", xienDone ? tone(xienNet) : "muted") + tile(t(lang, "auSumXienWins"), ratio(xienWins, xien), "muted") +
+      tile(t(lang, "auSumScore"), scN ? coinText(scNet) : "- Coin", scN ? tone(scNet) : "muted") + tile(t(lang, "auSumScoreWins"), ratio(scW, scN), "muted") +
+      tile(t(lang, "auSumWeek") + (week && week.label ? " (" + week.label + ")" : ""), week ? coinText(week.net) : "- Coin", week ? tone(week.net) : "muted") + "</div>";
   }
 
   /** Quy tac ngay: hien kiem toan hom truoc, den khi tran som nhat hom nay co ket qua thi doi sang hom nay.
@@ -181,7 +191,10 @@
       return "<h2>" + esc(t(lang, "auResultTitle")) + "</h2>" + sub + body;
     }
     if (kind === "a_pnl") {
-      var rows = [[1, m.tier1_result_pnl, m.tier1_market_code], [2, m.tier2_result_pnl, m.tier2_market_code]].map(function (x) {
+      // Keo don: Tang 1, Tang 2 va (neu co ket qua) ky so Tang 4. Lai/lo rong gom ca ba; ty le "keo co lai" chi dem Tang 1+2.
+      var csp = asObjSafe(m.tier4_score_code_odds_stakes);
+      var rows = [[1, m.tier1_result_pnl, m.tier1_market_code, false], [2, m.tier2_result_pnl, m.tier2_market_code, false], [4, m.tier4_score_result_pnl, csp && csp.selection ? "CS_" + csp.selection : null, true]]
+        .filter(function (x) { return !x[3] || coinNum(x[1]) !== null; }).map(function (x) {
         return row(t(lang, "auTier") + " " + x[0] + (x[2] ? " · " + marketText(x[2], lang) : ""), coinText(x[1]), tone(x[1]));
       }).join("");
       var net = singleNet(m);

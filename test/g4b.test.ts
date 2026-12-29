@@ -135,3 +135,35 @@ test("GD4a co tat toan Tang 1/2 ngay khi co ty so (de phanh von trong ngay), chi
   await runResults({ repo: repo2, providers: [new FootballData("t", fd)], now: new Date("2026-12-06T17:00:00Z"), season: "2026" });
   assert.equal(repo2.audits.get(ID1)!.net_pnl_coin, undefined, "chua chot thi khong phai lenh cuoc");
 });
+
+test("GD4b: ky so Tang 4 cong vao net_pnl_coin nhung co cot rieng; ROI/nguyen nhan thua van la Tang 1+2; hoc may nhan ca bang ty so; tran chi co ky so van duoc ghi", async () => {
+  const csPick = { market: "CS", market_code: "CS_2-0", selection: "2-0", line: null, odds: 9, stake: 5, p_model: 0.1, p_market: 0.08, p_final: 0.11, edge: 0.03 };
+  const table = (() => { const out: { score: string; odds: number }[] = []; for (let h = 0; h <= 4; h++) for (let a = 0; a <= 4; a++) out.push({ score: `${h}-${a}`, odds: Math.round(100 / (Math.exp(-1.6) * 1.6 ** h / [1, 1, 2, 6, 24][h] * Math.exp(-1.1) * 1.1 ** a / [1, 1, 2, 6, 24][a] * 1.15)) / 100 }); return out; })();
+  // tran co ca Tang 2 thang va ky so trung, co bang gia ty so de hoc
+  const repo = new MemoryRepo(CLUBS); repo.clock = NOW; seed(repo, 1, ["2-0"]);
+  (repo as unknown as { correctScoreFor: unknown }).correctScoreFor = async () => [{ match_id: ID1, source: "t", captured_at: "2026-12-27T10:00:00Z", scores: table }];
+  repo.lockins.set(ID1, { ...repo.lockins.get(ID1)!, tier4_score_code_odds_stakes: csPick });
+  await run(repo, { 7001: FT(2, 0) });
+  const a = repo.audits.get(ID1)!;
+  assert.ok(Math.abs(Number(a.net_pnl_coin) - 61) < 1e-9, "net = Tang 2 (+21) + ky so (+40)");
+  assert.ok(Math.abs(Number(a.roi_match) - 60) < 1e-9, "ROI van la Tang 1+2: ky so khong keo xuong");
+  assert.equal(Number(a.tier4_score_result_pnl), 40); assert.ok(Math.abs(Number(a.tier2_result_pnl) - 21) < 1e-9);
+  assert.equal((a.audit_payload as { total_stake: number }).total_stake, 35, "tong von Tang 1+2");
+  assert.deepEqual((a.audit_payload as { tier4_score: { result: string } }).tier4_score.result, "WIN");
+  const cs = repo.outcomes.filter((o) => o.market === "CS");
+  assert.equal(cs.length, 25, "moi ty so trong bang gia deu thanh du lieu hoc"); assert.equal(cs.filter((o) => o.result === "WIN").length, 1); assert.equal(cs.find((o) => o.result === "WIN")!.selection, "2-0");
+  assert.equal(repo.outcomes.filter((o) => o.market !== "CS").length, 1, "Tang 2 van 1 dong nhu truoc");
+  // ky so TRUOT: net = +21 - 5, khong co nguyen nhan thua (Tang 1+2 khong lo)
+  const repo2 = new MemoryRepo(CLUBS); repo2.clock = NOW; seed(repo2, 1, ["2-0"]);
+  repo2.lockins.set(ID1, { ...repo2.lockins.get(ID1)!, tier4_score_code_odds_stakes: { ...csPick, selection: "3-0", market_code: "CS_3-0" } });
+  await run(repo2, { 7001: FT(2, 0) });
+  const b = repo2.audits.get(ID1)!;
+  assert.ok(Math.abs(Number(b.net_pnl_coin) - 16) < 1e-9); assert.equal(Number(b.tier4_score_result_pnl), -5); assert.equal(b.root_cause_category, null);
+  assert.equal(repo2.outcomes.filter((o) => o.market === "CS").length, 0, "khong co bang gia thi khong co du lieu hoc ty so");
+  // chi co ky so (khong Tang 1/2): net = ky so
+  const repo3 = new MemoryRepo(CLUBS); repo3.clock = NOW; seed(repo3, 1, ["2-0"], false);
+  repo3.lockins.set(ID1, { ...repo3.lockins.get(ID1)!, tier4_score_code_odds_stakes: csPick });
+  await run(repo3, { 7001: FT(2, 0) });
+  const c = repo3.audits.get(ID1)!;
+  assert.equal(Number(c.tier4_score_result_pnl), 40); assert.equal(Number(c.net_pnl_coin), 40);
+});

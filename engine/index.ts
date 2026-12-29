@@ -15,3 +15,4 @@ export * from "./market.ts";
 export * from "./settle.ts";
 export * from "./tiers.ts";
 export * from "./parlayBuilder.ts";
+export * from "./score.ts";

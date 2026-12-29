@@ -7,6 +7,7 @@ const PAGES: { name: string; path: string }[] = [
   { name: "moneyway-1x2", path: "/moneyway/football/1x2" },
   { name: "dropping-1x2", path: "/dropping-odds/football/1x2" },
   { name: "moneyway-ou25", path: "/moneyway/football/over-under-2-5" },
+  { name: "moneyway-cs", path: "/moneyway/football/correct-score" },
 ];
 const UA = "Mozilla/5.0 (Linux; Android 13; A202SH) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36";
 mkdirSync("debug", { recursive: true });

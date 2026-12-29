@@ -8,6 +8,7 @@ export interface OpeningOdds {
   handicap: number | null; oddsHome: number | null; oddsAway: number | null;
   overunder: number | null; oddsOver: number | null; oddsUnder: number | null;
   x12: { home: number; draw: number; away: number } | null;
+  now?: Omit<OpeningOdds, "now">;
 }
 
 // Thu tu uu tien (so thuong, khong dau). Nha cai khong co trong danh sach xep sau cung.
@@ -38,6 +39,15 @@ export function pickOpeningOdds(books: BookOdds[]): OpeningOdds | null {
     if (took) used.add(b.name);
   }
   o.bookmaker = [...used].join(" + ");
+  // Gia mo that cua nha cai (neu co) thay cho gia luc quet; gia luc quet giu o `now` de ghi cot *_current.
+  const opened = chain.find((b) => b.open)?.open;
+  if (opened) {
+    o.now = { ...o };
+    const ah = mainAh({ name: "", ...opened } as BookOdds), ou = mainOu({ name: "", ...opened } as BookOdds);
+    if (opened.x12) o.x12 = { ...opened.x12 };
+    if (ah) Object.assign(o, { handicap: ah.line, oddsHome: ah.home, oddsAway: ah.away });
+    if (ou) Object.assign(o, { overunder: ou.line, oddsOver: ou.over, oddsUnder: ou.under });
+  }
   return o;
 }
 
@@ -51,4 +61,11 @@ export function openingColumns(o: OpeningOdds, nowIso: string): Record<string, u
   if (o.overunder !== null) Object.assign(c, { overunder_opening: o.overunder, odds_over_opening: hongKong(o.oddsOver), odds_under_opening: hongKong(o.oddsUnder) });
   if (o.x12) Object.assign(c, { odds_1x2_home_opening: o.x12.home, odds_1x2_draw_opening: o.x12.draw, odds_1x2_away_opening: o.x12.away });
   return c;
+}
+
+/** Gia luc GD1 quet (khi nguon co gia mo rieng): ghi vao tracking_snapshots de man hinh Bien dong co ngay tu sang. */
+export function currentColumns(o: Omit<OpeningOdds, "now">): Record<string, unknown> {
+  return { handicap_current: o.handicap, overunder_current: o.overunder,
+    odds_1x2_home_current: o.x12?.home ?? null, odds_1x2_draw_current: o.x12?.draw ?? null, odds_1x2_away_current: o.x12?.away ?? null,
+    odds_home_current: hongKong(o.oddsHome), odds_away_current: hongKong(o.oddsAway), odds_over_current: hongKong(o.oddsOver), odds_under_current: hongKong(o.oddsUnder) };
 }

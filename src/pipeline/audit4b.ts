@@ -9,7 +9,7 @@ import { ClubMatcher } from "../clubMatch.ts";
 import { ProviderError } from "../providers/types.ts";
 import type { FixtureDetail, FixtureProvider, OddsProvider } from "../providers/types.ts";
 import type { BaselineRow, Repo, AuditRow } from "../repo.ts";
-import { dateUtc, LFI_E07 } from "../../engine/index.ts";
+import { dateUtc, LFI_E07, scoreCandidates } from "../../engine/index.ts";
 import { ApiBudget } from "./apiBudget.ts";
 import { clubIdsFromMatchId, FixtureLocator, OutOfBudget } from "./fixtureLocator.ts";
 import { lambdasOf } from "./tracking.ts";
@@ -200,7 +200,7 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
   if (minutes.length) await d.repo.upsertMinutes(minutes);
 
   // ---- nguyên nhân thua / thưởng ứng biến ----
-  const net1 = (single.tier1 ?? 0) + (single.tier2 ?? 0);
+  const net1 = (single.tier1 ?? 0) + (single.tier2 ?? 0);   // keo don Tang 1+2: dung cho nguyen nhan thua, ROI, E-17. Ky so Tang 4 co cot rieng, cong vao net_pnl_coin ben duoi
   const hasBets = single.results.length > 0;
   // phan lai/lo xien da chia cho tran nay o lan chay truoc (neu co) khong duoc mat khi chay lai
   const shares = Number(prev?.tier3_result_pnl ?? 0) + Number(prev?.tier4_result_pnl ?? 0);
@@ -247,7 +247,8 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
   const firstAuditAt = before?.first_audit_at ?? (before?.g4b ? String(prev?.audit_timestamp ?? d.now.toISOString()) : d.now.toISOString());
   if (hasBets && !before?.g4b) fresh.add(b.match_id);   // tran thu lai xG khong duoc tinh la tran moi
   const stakeOf = (a: { audit_payload: Record<string, unknown> | null }) => { const p = a.audit_payload as { total_stake?: number; parlay_stake?: number } | null; return Number(p?.total_stake ?? 0) + Number(p?.parlay_stake ?? 0); };
-  const sumNet = settledPrev.reduce((s, a) => s + Number(a.net_pnl_coin ?? 0), 0) + (hasBets ? net1 : 0) + shares;
+  // yield 100 tran: giu nguyen co so Tang 1+2 + xien (ky so khong co trong tong von nen khong tinh vao tu so)
+  const sumNet = settledPrev.reduce((s, a) => s + Number(a.net_pnl_coin ?? 0) - Number((a as { tier4_score_result_pnl?: unknown }).tier4_score_result_pnl ?? 0), 0) + (hasBets ? net1 : 0) + shares;
   const sumStake = settledPrev.reduce((s, a) => s + stakeOf(a), 0) + single.totalStake + Number((prev?.audit_payload as { parlay_stake?: number } | null)?.parlay_stake ?? 0);
   const yieldPct = sumStake > 0 ? (sumNet / sumStake) * 100 : null;
 
@@ -264,20 +265,34 @@ async function finalize(b: BaselineRow, det: FixtureDetail, prev: Record<string,
     xg_variance: xg && lam ? xg.home! + xg.away! - (lam.h + lam.a) : null,
     inherited_home_starters: lock?.home_lineup_starters ?? null, inherited_home_subs: lock?.home_lineup_subs ?? null,
     inherited_away_starters: lock?.away_lineup_starters ?? null, inherited_away_subs: lock?.away_lineup_subs ?? null,
-    ...(hasBets || shares !== 0 ? { net_pnl_coin: net1 + shares } : {}),
+    ...(hasBets || shares !== 0 || single.score ? { net_pnl_coin: net1 + (single.tier4Score ?? 0) + shares } : {}),
     ...(hasBets ? { tier1_result_pnl: single.tier1, tier2_result_pnl: single.tier2 } : {}),
+    ...(single.score ? { tier4_score_result_pnl: single.tier4Score } : {}),
     root_cause_category: root, rcii_index: rcii, managerial_adaptation_bonus: bonus,
     model_calibration_action: root ? "Khong" : null,
     defensive_errors_player_cards_actual: defensive, backtest_100matches_yield: yieldPct,
     roi_match: hasBets && single.totalStake > 0 ? (net1 / single.totalStake) * 100 : null, roi_unit: "pct",   // ROI %
     closing_odds: closing, clv_pct: clv,
     audit_payload: { ...((prev?.audit_payload as object | null) ?? {}), g4b: true, first_audit_at: firstAuditAt, total_stake: single.totalStake, results: single.results.map((r) => ({ tier: r.tier, result: r.result, pnl: r.pnl, code: `${r.pick.market}_${r.pick.selection}_${r.pick.line}` })),
+      ...(single.score ? { tier4_score: { code: `${single.score.pick.market}_${single.score.pick.selection}`, odds: single.score.pick.odds, stake: single.score.pick.stake, result: single.score.result, pnl: single.score.pnl } } : {}),
       xg_note: xg ? null : "xG that khong co tu nguon", notes, referee: det.referee, stats: det.stats },
   }]);
   if (hasBets) await d.repo.upsertOutcomes(single.results.map((r) => ({
     match_id: b.match_id, market: r.pick.market, selection: `${r.pick.selection}${r.pick.line !== null ? "_" + r.pick.line : ""}`,
     model_prob: (r.pick as unknown as { p_model: number }).p_model, final_prob: (r.pick as unknown as { p_final: number }).p_final,
     market_prob: (r.pick as unknown as { p_market: number }).p_market, result: r.result, settled_at: d.now.toISOString() })));
+  // Hoc may ky so: ghi MOI ty so trong bang gia cua tran (xac suat mo hinh, xac suat thi truong, trung/truot), khong chi ty so da chon, de do duoc mo hinh co hon thi truong o kèo ty so khong.
+  try {
+    const csRows = await d.repo.correctScoreFor?.([b.match_id]) ?? [];
+    const table = csRows.sort((x, y) => String(x.captured_at).localeCompare(String(y.captured_at))).pop();
+    const lam = ((lock?.lockin_payload as { lambda_after?: { h: number; a: number } } | null)?.lambda_after) ?? null;
+    const lh = lam?.h ?? Number(b.xg_home_baseline), la = lam?.a ?? Number(b.xg_away_baseline);
+    if (table && Number.isFinite(lh) && Number.isFinite(la)) {
+      const rows = scoreCandidates(lh, la, table.scores).map((c) => ({ match_id: b.match_id, market: "CS", selection: c.selection, model_prob: c.pModel, final_prob: c.pFinal, market_prob: c.pMarket,
+        result: c.home === ftH && c.away === ftA ? "WIN" : "LOSE", settled_at: d.now.toISOString() }));
+      if (rows.length) await d.repo.upsertOutcomes(rows);
+    }
+  } catch { /* bang chua co hoac loi doc: khong anh huong kiem toan */ }
   await d.repo.logScans([{ match_id: b.match_id, stage: "G4B", ok: !incompleteXg, note: incompleteXg ? "chua du so lieu that (xG/goc/the), thu lai" : xg ? undefined : "khong co xG that tu nguon" }]);
   if (incompleteXg) rep.incomplete++; else rep.finalized++;
 }

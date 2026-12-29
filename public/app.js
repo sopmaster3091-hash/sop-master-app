@@ -18,7 +18,7 @@
     var v = store.get("sm_tz", "auto");
     return S.TIMEZONES.indexOf(v) >= 0 ? v : "auto";
   }
-  var state = { lang: pickLang(), tz: pickTz(), tab: 1, matches: [], parlays: [], auditParlays: null, status: "loading", errorMsg: "", pins: [] };
+  var state = { lang: pickLang(), tz: pickTz(), tab: 1, matches: [], parlays: [], auditParlays: null, week: null, status: "loading", errorMsg: "", pins: [] };
   try { state.pins = JSON.parse(store.get("sm_pins", "[]")); } catch (e) { state.pins = []; }
   var reqId = 0;
 
@@ -86,7 +86,7 @@
     if (!shown().length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(state.tab === 4 ? G4.emptyText(auditView(), { lang: state.lang }) : t("empty")) + "</div>"; return; }
     var make = state.tab === 4 ? G4.auditCardHtml : state.tab === 3 ? G3.lockCardHtml : state.tab === 2 ? S.trackCardHtml : S.cardHtml;
     var av = state.tab === 4 ? auditView() : null;
-    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang }, dayTickets(av.day)) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
+    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang, week: state.week }, dayTickets(av.day)) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
     if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz });
@@ -111,6 +111,16 @@
     });
   }
 
+  /** Tong lai/lo tuan dang chay (06:00 thu Sau - 06:00 thu Sau, cung moc voi mail). Loi thi giu null: o tong tuan hien "- Coin". */
+  function loadWeek() {
+    var my = reqId;
+    fetch("/api/week").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (j) {
+      if (my !== reqId) return;
+      state.week = j && typeof j.net === "number" ? j : null;
+      if (state.tab === 4) render();
+    });
+  }
+
   function load(silent) {
     var my = ++reqId;
     if (!silent) { state.status = "loading"; render(); }
@@ -127,7 +137,7 @@
         if (!x.ok) { if (silent) return; state.status = "error"; state.errorMsg = x.j && x.j.error ? String(x.j.error) : ""; }
         else { state.status = "ok"; state.matches = x.j.matches || []; }
         render();
-        if (x.ok) loadParlays();
+        if (x.ok) { loadParlays(); loadWeek(); }
       })
       .catch(function () { if (my !== reqId || silent) return; state.status = "error"; state.errorMsg = t("errorNet"); render(); });
   }
@@ -142,7 +152,7 @@
     if ((G3.GATED.indexOf(kind) >= 0 || G4.GATED.indexOf(kind) >= 0) && hooks && typeof hooks.beforeReveal === "function") hooks.beforeReveal(kind, id, go); else go();
   }
   function openModal(kind, id) {
-    var ctx = { lang: state.lang, tz: state.tz, parlays: state.parlays };
+    var ctx = { lang: state.lang, tz: state.tz, parlays: state.parlays, matches: state.matches };
     if (G3.KINDS.indexOf(kind) >= 0) {
       var m = state.matches.filter(function (x) { return x.match_id === id; })[0];
       if (!m && kind !== "p3" && kind !== "p4") return;

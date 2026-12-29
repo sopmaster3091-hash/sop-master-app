@@ -103,6 +103,12 @@ export function parseBongdaMatchPage(html: string): BookOdds | null {
   }
   const x = new RegExp(String.raw`\b1x2\s+(${N})\s+(${N})\s+(${N})\s+(${N})\s+(${N})\s+(${N})`, "i").exec(text);
   if (x) { const [h, d, a] = [Number(x[4]), Number(x[5]), Number(x[6])]; if ([h, d, a].every((v) => v >= 1.01 && v <= 50) && d >= 1.5) book.x12 = { home: h, draw: d, away: a }; }
+  // Cot dau (mo keo) cua cung dong.
+  const open: NonNullable<BookOdds["open"]> = { ah: [], ou: [] };
+  if (hdp) { const l = parseAsianLine(hdp[2]), h = malayToDecimal(Number(hdp[1])), a = malayToDecimal(Number(hdp[3])); if (l !== null && h && a && margin(h, a)) open.ah.push({ line: l === 0 ? 0 : -l, home: h, away: a }); }
+  if (tx) { const l = parseAsianLine(tx[2]), o = malayToDecimal(Number(tx[1])), u = malayToDecimal(Number(tx[3])); if (l !== null && l > 0 && o && u && margin(o, u)) open.ou.push({ line: l, over: o, under: u }); }
+  if (x) { const [h, d, a] = [Number(x[1]), Number(x[2]), Number(x[3])]; if ([h, d, a].every((v) => v >= 1.01 && v <= 50) && d >= 1.5) open.x12 = { home: h, draw: d, away: a }; }
+  if (open.x12 || open.ah.length || open.ou.length) book.open = open;
   return book.ah.length || book.ou.length || book.x12 ? book : null;
 }
 

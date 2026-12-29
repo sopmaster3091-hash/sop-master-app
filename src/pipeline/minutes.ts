@@ -16,7 +16,7 @@ export function minuteRows(b: BaselineRow, det: FixtureDetail, lock: LockinRow |
     for (const p of ((lock?.[k] as { id: string; role: string }[] | null) ?? [])) roleOf.set(pkey(p.id), p.role);
   return (det.players ?? []).filter((p) => p.minutes > 0).map((p) => ({
     match_ref: b.match_id, match_date: matchDate, club_id: p.teamName === det.homeName ? cl.home : cl.away, player_id: pkey(p.id), player_name: p.name,
-    minutes_played: p.minutes, competition_kind: kindOf(b.league_code), is_starter: p.started, rating: p.rating, pos: p.position, role: roleOf.get(pkey(p.id)) ?? null,
-    fouls: p.fouls, yellow_cards: p.yellow, red_cards: p.red, source,
+    minutes_played: p.minutes, competition_kind: kindOf(b.league_code), is_starter: p.started, ...(p.rating === null ? {} : { rating: p.rating }), pos: p.position, role: roleOf.get(pkey(p.id)) ?? null,
+    ...(p.fouls === null ? {} : { fouls: p.fouls }), yellow_cards: p.yellow, red_cards: p.red, source,
   }));
 }

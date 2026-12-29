@@ -40,7 +40,7 @@ export interface H2HMatrix {
   /** Chieu 2: so tran giua hai HLV hien tai va ti le thang cua moi ben (hoa tinh 0). null khi khong xac dinh duoc (thieu ngay nham chuc). */
   mgrCurrent: { n: number; homeWinRate: number; awayWinRate: number } | null;
   impact: number;
-  home: number; away: number;      // homeH2HFactor, awayH2HFactor (da kep 0.85..1.15)
+  home: number; away: number;      // homeH2HFactor, awayH2HFactor (da kep 0.90..1.10)
   dims: { club: number; mgrCurrent: number | null; mgrCareer: number | null };
 }
 
@@ -56,6 +56,7 @@ export function h2hMatrix3D(views: H2HView[], tenureStart: string | null, career
   }
   const d2 = mgr && mgr.n >= MGR_CURRENT_MIN ? mgr.homeWinRate - mgr.awayWinRate : 0;
   const d3 = career && cn >= MGR_CAREER_MIN ? (career.homeWins - career.awayWins) / cn : 0;
-  const impact = 0.05 * (net ?? 0) + 0.05 * d2 + 0.03 * d3;
-  return { netDiff: net, mgrCurrent: mgr, impact, home: clamp(1 + impact, 0.85, 1.15), away: clamp(1 - impact, 0.85, 1.15), dims: { club: views.length, mgrCurrent: mgr ? mgr.n : null, mgrCareer: career ? cn : null } };
+  // Doi dau chi tinh khi co tu 3 lan gap (backtest 2019-2026: 1-2 lan khong co tac dung). 1 ban lech = 5%, tran 10%.
+  const impact = (views.length >= 3 ? 0.05 * (net ?? 0) : 0) + 0.05 * d2 + 0.03 * d3;
+  return { netDiff: net, mgrCurrent: mgr, impact, home: clamp(1 + impact, 0.9, 1.1), away: clamp(1 - impact, 0.9, 1.1), dims: { club: views.length, mgrCurrent: mgr ? mgr.n : null, mgrCareer: career ? cn : null } };
 }

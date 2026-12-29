@@ -5,7 +5,7 @@ import { writeFileSync } from "node:fs";
 import { SupabaseRepo } from "../src/repo.ts";
 import { ClubMatcher } from "../src/clubMatch.ts";
 import { seasonStartYearUtc } from "../src/time.ts";
-import { FOTMOB_LEAGUES, parseFotmobLeague, selectXgMatches } from "../src/pipeline/xgMatches.ts";
+import { FOTMOB_CUPS, FOTMOB_LEAGUES, fotmobLeagueName, parseFotmobLeague, selectXgMatches } from "../src/pipeline/xgMatches.ts";
 import type { FotmobMatch } from "../src/pipeline/xgMatches.ts";
 import { FOTMOB_STEALTH_HEADERS } from "./step1-fetch-raw-xg-fotmob.ts";
 
@@ -50,7 +50,19 @@ for (const [league, id] of Object.entries(FOTMOB_LEAGUES)) {
   }
   if (!got) console.log(`${league}: KHONG lay duoc danh sach tran`);
 }
-const rep = selectXgMatches(all, (n, lg) => { const id = matcher.match(n, lg); return id ? nameOf.get(id) ?? null : null; }, `${season}-07-01`, Number(e.XG_PER_TEAM) || 20);
+for (const [cup, c] of Object.entries(FOTMOB_CUPS)) {
+  try {
+    const r = await fetch(`https://www.fotmob.com/leagues/${c.id}/overview/league`, { headers: PAGE_HEADERS, signal: AbortSignal.timeout(20000) });
+    const json = r.ok ? pageProps(await r.text()) : null;
+    const name = fotmobLeagueName(json);
+    if (!c.name.test(name)) { console.log(`${cup}: BO QUA, HTTP ${r.status}, ma ${c.id} tra ve giai "${name}"`); continue; }
+    const ms = parseFotmobLeague(json);
+    console.log(`${cup}: ${ms.length} tran da xong`);
+    for (const m of ms) all.push({ league: cup, m });
+  } catch (x) { console.log(`${cup}: LOI ${x instanceof Error ? x.message : x}`); }
+  await new Promise((r) => setTimeout(r, 400));
+}
+const rep = selectXgMatches(all, (n, lg) => { const id = matcher.match(n, FOTMOB_CUPS[lg]?.nation ?? lg); return id ? nameOf.get(id) ?? null : null; }, `${season}-07-01`, Number(e.XG_PER_TEAM) || 20);
 console.log(`Chon ${rep.matches.length} tran. Ten doi khong ghep duoc (them vao team_aliases neu la CLB trong 166 CLB):`);
 console.log(JSON.stringify(Object.entries(rep.unmatched).sort((a, b) => b[1] - a[1]).slice(0, 40)));
 if (rep.matches.length === 0) { console.error("Khong co tran nao: xem log HTTP o tren."); process.exit(1); }

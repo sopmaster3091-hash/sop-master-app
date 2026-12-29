@@ -11,7 +11,7 @@ const rest = async <T>(path: string): Promise<T> => {
   if (!r.ok) throw new Error(`Supabase ${path.split("?")[0]} HTTP ${r.status}`);
   return (await r.json()) as T;
 };
-const COLS = "match_id,ft_score_actual,tier1_result_pnl,tier2_result_pnl,tier3_result_pnl,tier4_result_pnl,net_pnl_coin";
+const COLS = "match_id,ft_score_actual,tier1_result_pnl,tier2_result_pnl,tier3_result_pnl,tier4_result_pnl,tier4_score_result_pnl,net_pnl_coin";
 
 const w = weekWindow(new Date());
 const games = await rest<{ match_id: string }[]>(`baseline_scans?select=match_id&kickoff_time_gmt7=gte.${encodeURIComponent(w.fromUtc)}&kickoff_time_gmt7=lt.${encodeURIComponent(w.toUtc)}&limit=1000`);

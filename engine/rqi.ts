@@ -38,14 +38,14 @@ export function rqiMatch(starters: StarterRating[], deltaValues: number[]): numb
 }
 
 export type AbsentPosition = "GK" | "CB" | "CM" | "ST" | "FB" | "OTHER";
-/** Ma tran suy giam khi vang chu luc (muc 6.2): GK -12.5%, CB -15%, CM -18%, ST -20%, Fullback -8%. */
+/** Ma tran suy giam khi vang chu luc: GK -9.5%, CB -11%, CM -13.5%, ST -15%, Fullback -6% (ma tran muc 6.2 thu theo ti le, tran 20% -> 15%; chu he thong chot). */
 export const ABSENCE_DEGRADATION: Record<AbsentPosition, number> = {
-  GK: 0.125, CB: 0.15, CM: 0.18, ST: 0.2, FB: 0.08, OTHER: 0.05,
+  GK: 0.095, CB: 0.11, CM: 0.135, ST: 0.15, FB: 0.06, OTHER: 0.05,
 };
 
-/** Impact_RQI_Penalty moi cau thu vang: am, gioi han -0.05 den -0.20 (theo schema JSON). */
+/** Impact_RQI_Penalty moi cau thu vang: am, gioi han -0.05 den -0.15. */
 export function impactPenalty(position: AbsentPosition): number {
-  return -Math.min(0.2, Math.max(0.05, ABSENCE_DEGRADATION[position]));
+  return -Math.min(0.15, Math.max(0.05, ABSENCE_DEGRADATION[position]));
 }
 
 /** Tong penalty cua cac cau thu vang (khong gioi han tong; noi goi quyet dinh). */

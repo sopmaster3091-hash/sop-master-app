@@ -17,7 +17,7 @@ test("CT3: chia nhom thoi gian 5 -> 2/2/1; NetDiff trong so 50/30/20, thieu nhom
   assert.equal(netDiffWeighted([]), null);
 });
 
-test("CT3: Impact = 0.05*NetDiff + 0.05*(ti le thang HLV nha - khach); he so kep 0.85..1.15; chieu HLV chi tinh tu ngay ca hai HLV cung nham chuc", () => {
+test("CT3: Impact = 0.05*NetDiff + 0.05*(ti le thang HLV nha - khach); he so kep 0.90..1.10, can tu 3 lan gap; chieu HLV chi tinh tu ngay ca hai HLV cung nham chuc", () => {
   const v = (date: string, h: number, a: number) => ({ date, homeGoals: h, awayGoals: a });
   const views = [v("2026-05-01", 2, 0), v("2025-10-01", 1, 0), v("2025-03-01", 0, 1), v("2024-10-01", 1, 1), v("2024-03-01", 3, 0)];
   const none = h2hMatrix3D(views, null)!;                            // khong biet ngay nham chuc: bo chieu HLV
@@ -28,8 +28,8 @@ test("CT3: Impact = 0.05*NetDiff + 0.05*(ti le thang HLV nha - khach); he so kep
   near(t.mgrCurrent!.homeWinRate, 2 / 3); near(t.mgrCurrent!.awayWinRate, 1 / 3);
   near(t.impact, 0.05 * t.netDiff! + 0.05 * (1 / 3));
   near(t.home, 1 + t.impact); near(t.away, 1 - t.impact);
-  const big = h2hMatrix3D([v("2026-01-01", 9, 0), v("2025-01-01", 9, 0)], "2020-01-01")!;
-  assert.deepEqual([big.home, big.away], [1.15, 0.85]);              // kep
+  const big = h2hMatrix3D([v("2026-01-01", 9, 0), v("2025-06-01", 9, 0), v("2025-01-01", 9, 0)], "2020-01-01")!;
+  assert.deepEqual([big.home, big.away], [1.1, 0.9]);                // kep
   assert.equal(h2hMatrix3D([], null), null);
 });
 
@@ -77,7 +77,7 @@ test("GD1: CT3 dung H2H (da dien truoc khi tinh) de chinh lambda; khong co H2H t
   assert.ok(Number(withH2h.row.xg_away_baseline) < Number(base.row.xg_away_baseline), "lambda khach giam");
   assert.ok(Number(withH2h.row.poisson_home_win_prob) > Number(base.row.poisson_home_win_prob));
   const p = (withH2h.row.baseline_payload as { h2h3d: { homeFactor: number; awayFactor: number; mgrCurrent: { n: number; homeWinRate: number }; dims: { mgrCareer: null } } }).h2h3d;
-  assert.deepEqual([p.homeFactor, p.awayFactor, p.mgrCurrent.n, p.mgrCurrent.homeWinRate, p.dims.mgrCareer], [1.15, 0.85, 5, 1, null]);
+  assert.deepEqual([p.homeFactor, p.awayFactor, p.mgrCurrent.n, p.mgrCurrent.homeWinRate, p.dims.mgrCareer], [1.1, 0.9, 5, 1, null]);
 });
 
 test("GD1: CT5 cong SP_Edge thang vao xG baseline (kep +-0.25); CT10 ghi CCRI, >= 7.5 thi bat nhan canh bao; khong co nguon thi de trong", async () => {

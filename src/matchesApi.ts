@@ -1,4 +1,5 @@
 // Doc VIEW cong khai v_public_matches tu Supabase (chi doc, khong bao gio ghi).
+import { currentWeekWindow } from "./weeklyReport.ts";
 import { isYyyymmdd, todayUtc, windowDayUtc } from "./time.ts";
 import { supabaseAuthHeaders } from "./keys.ts";
 
@@ -33,7 +34,7 @@ const SIDE_COLUMNS = [
   "form_home", "form_away", "form_home_gf", "form_home_ga", "form_away_gf", "form_away_ga", "odds_movement",
 ];
 // Phat goc / the phat that sau tran (migration 20261220000200): thieu thi API tu bo nhom cot nay, khong loi.
-const G4A_COLUMNS = ["corners_actual", "cards_actual", "g4a_players"];
+const G4A_COLUMNS = ["corners_actual", "cards_actual", "g4a_players", "tier4_score_code_odds_stakes", "tier4_score_result_pnl"];   // 2 cot cuoi: ky so Tang 4 (migration 20261227000200)
 const COLUMNS = [...BASE_COLUMNS, ...SIDE_COLUMNS, ...G4A_COLUMNS].join(",");
 const COLUMNS_NO_G4A = [...BASE_COLUMNS, ...SIDE_COLUMNS].join(",");
 const COLUMNS_BASE_ONLY = BASE_COLUMNS.join(",");
@@ -46,6 +47,13 @@ export function buildParlaysUrl(supabaseUrl: string, date: string): string {
   if (!isYyyymmdd(date)) throw new Error("date phai la YYYYMMDD");
   const q = new URLSearchParams({ select: PARLAY_COLUMNS, ticket_date: `eq.${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`, order: "ticket_id.asc", limit: "100" });
   return `${supabaseUrl.replace(/\/$/, "")}/rest/v1/v_public_parlays?${q.toString()}`;
+}
+
+/** Tong lai/lo tuan dang chay (06:00 thu Sau den 06:00 thu Sau, GMT+7, cung moc voi mail) tu cac tran da kiem toan. */
+export function buildWeekUrl(supabaseUrl: string, fromUtc: string, toUtc: string, withScore = true): string {
+  const q = new URLSearchParams({ select: ["match_id", "net_pnl_coin", ...(withScore ? ["tier4_score_result_pnl"] : [])].join(","), limit: "1000" });
+  q.append("kickoff_time_gmt7", `gte.${fromUtc}`); q.append("kickoff_time_gmt7", `lt.${toUtc}`); q.append("ft_score_actual", "not.is.null");
+  return `${supabaseUrl.replace(/\/$/, "")}/rest/v1/v_public_matches?${q.toString()}`;
 }
 
 export function buildMatchesUrl(supabaseUrl: string, date: string, withSide = true, withG4a = withSide): string {
@@ -93,6 +101,20 @@ export async function handleApi(req: Request, env: Env, fetchImpl: typeof fetch 
     if (!r.ok) return new Response(JSON.stringify({ error: "supabase tra loi loi", status: r.status }), { status: 502, headers: JSON_HEADERS });
     const rows = await r.json();
     return new Response(JSON.stringify({ date, count: Array.isArray(rows) ? rows.length : 0, tickets: rows }), { headers: JSON_HEADERS });
+  }
+
+  if (url.pathname === "/api/week") {
+    if (!env.SUPABASE_URL || !env.SUPABASE_ANON_KEY)
+      return new Response(JSON.stringify({ error: "chua cau hinh SUPABASE_URL / SUPABASE_ANON_KEY" }), { status: 500, headers: JSON_HEADERS });
+    const w = currentWeekWindow(new Date());
+    let r = await fetchImpl(buildWeekUrl(env.SUPABASE_URL, w.fromUtc, w.toUtc), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
+    if (r.status === 400) r = await fetchImpl(buildWeekUrl(env.SUPABASE_URL, w.fromUtc, w.toUtc, false), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });   // view chua co cot ky so
+    if (!r.ok) return new Response(JSON.stringify({ error: "supabase tra loi loi", status: r.status }), { status: 502, headers: JSON_HEADERS });
+    const rows = (await r.json()) as { net_pnl_coin?: unknown; tier4_score_result_pnl?: unknown }[];
+    const n = (v: unknown) => (v === null || v === undefined || v === "" || !Number.isFinite(Number(v)) ? 0 : Number(v));
+    const net = Math.round(rows.reduce((s, x) => s + n(x.net_pnl_coin), 0) * 100) / 100;
+    const scoreNet = Math.round(rows.reduce((s, x) => s + n(x.tier4_score_result_pnl), 0) * 100) / 100;
+    return new Response(JSON.stringify({ from: w.fromUtc, to: w.toUtc, label: w.label, matches: Array.isArray(rows) ? rows.length : 0, net, score_net: scoreNet }), { headers: JSON_HEADERS });
   }
 
   return new Response(JSON.stringify({ error: "khong co duong dan nay" }), { status: 404, headers: JSON_HEADERS });

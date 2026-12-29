@@ -1,9 +1,10 @@
 // Buoc ghi xG vao team_xg_history (GD1 doc ra cho CT1-xG va CT5 SP_Edge). Ham thuan + vong lap co the thay nguon/repo de test.
 // Quy tac D1: thieu du lieu thi KHONG ghi (khong dien 0, khong dien so thay the).
 import type { XgRow } from "../repo.ts";
+import { FOTMOB_LEAGUES } from "./xgMatches.ts";
 
 /** Mot tran can lay xG: matchId cua nguon (FotMob), ngay da (UTC, YYYY-MM-DD), ten hai doi (phai ghep duoc voi CLB qua team_aliases). */
-export interface XgMatchRef { matchId: string | number; date: string; home: string; away: string; /** Duong dan trang tran tren FotMob (vd /matches/lazio-vs-frosinone/2t636u#5749794); co thi doc xG tu trang thay vi /api/matchDetails (API bi 404/403). */ pageUrl?: string; /** Ma giai noi bo (EPL, SERIE_A...), de gan the phat theo giai. */ league?: string }
+export interface XgMatchRef { matchId: string | number; date: string; home: string; away: string; /** Duong dan trang tran tren FotMob (vd /matches/lazio-vs-frosinone/2t636u#5749794); co thi doc xG tu trang thay vi /api/matchDetails (API bi 404/403). */ pageUrl?: string; /** Ma giai noi bo (EPL, SERIE_A...), de gan the phat theo giai. */ league?: string; /** Doi KHONG thuoc 166 CLB: khong ghi dong cho doi nay. */ outside?: "home" | "away" }
 /** Dang tra ve cua parseFotmobMatchXgDetails (scripts/step1-fetch-raw-xg-fotmob.ts). */
 export interface MatchXg { homeXg: number; awayXg: number; homeSpXg: number; awaySpXg: number }
 /** Dong bang team_xg_history (ten cot SQL). */
@@ -23,7 +24,22 @@ export function xgRowsFromMatch(ref: XgMatchRef, d: MatchXg): XgHistoryRow[] {
   const r = (n: number) => Math.round(n * 100) / 100;
   const row = (team: string, opp: string, xg: number, xga: number, sp: number, spa: number): XgHistoryRow =>
     ({ team, match_date: ref.date, opponent: opp, xg: r(xg), xga: r(xga), sp_xg: hasSp ? r(sp) : null, sp_xga: hasSp ? r(spa) : null });
-  return [row(home, away, d.homeXg, d.awayXg, d.homeSpXg, d.awaySpXg), row(away, home, d.awayXg, d.homeXg, d.awaySpXg, d.homeSpXg)];
+  const rows = [row(home, away, d.homeXg, d.awayXg, d.homeSpXg, d.awaySpXg), row(away, home, d.awayXg, d.homeXg, d.awaySpXg, d.homeSpXg)];
+  return rows.filter((_, i) => ref.outside !== (i === 0 ? "home" : "away"));
+}
+
+/** Tran ngoai 8 giai (cup quoc noi) hoac gap doi ngoai 166 CLB: chi lay xG, khong ghi the phat / phong cach. */
+export const xgOnly = (ref: XgMatchRef): boolean => !!ref.outside || !(ref.league! in FOTMOB_LEAGUES);
+
+/** Tran can lay. Tran giai: nhu cu (bo tran da ghi the; co du lieu roi thi chi lay tran tu cutoff). Tran chi-xG: bo tran da co trong team_xg_history;
+ *  backfill = true thi lay ca tran cu hon cutoff (nap bu lan dau). */
+export function pendingRefs(all: XgMatchRef[], doneCards: Set<string>, xgKeys: Set<string>, o: { cutoff: string; backfill: boolean }): XgMatchRef[] {
+  const warm = doneCards.size > 0;
+  return all.filter((m) => {
+    if (!xgOnly(m)) return !doneCards.has(String(m.matchId)) && (!warm || m.date >= o.cutoff);
+    const mine = m.outside === "home" ? m.away : m.home;
+    return !xgKeys.has(`${mine}|${m.date}`) && (!warm || o.backfill || m.date >= o.cutoff);
+  });
 }
 
 /** Dong da co san (file JSON) -> kiem tra; dong sai bi bo va dem lai. */

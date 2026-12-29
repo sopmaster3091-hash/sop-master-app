@@ -62,3 +62,21 @@ test("API /api/matches: loc theo ngay bong da UTC (Match_ID); mac dinh la ngay c
   await handleApi(new Request("https://a/api/matches"), env, f);
   assert.ok(seen.includes(`like.${windowDayUtc()}_`));
 });
+
+test("API /api/week: tong net_pnl_coin (da gom ky so) cua tuan dang chay 06:00 thu Sau - 06:00 thu Sau, kem rieng ky so; lui ve khi view chua co cot ky so", async () => {
+  const { buildWeekUrl } = await import("../src/matchesApi.ts");
+  const u = new URL(buildWeekUrl("https://x.supabase.co/", "2026-12-24T23:00:00.000Z", "2026-12-31T23:00:00.000Z"));
+  assert.equal(u.pathname, "/rest/v1/v_public_matches");
+  assert.deepEqual(u.searchParams.getAll("kickoff_time_gmt7"), ["gte.2026-12-24T23:00:00.000Z", "lt.2026-12-31T23:00:00.000Z"]);
+  assert.equal(u.searchParams.get("ft_score_actual"), "not.is.null"); assert.equal(u.searchParams.get("select"), "match_id,net_pnl_coin,tier4_score_result_pnl");
+  const env = { SUPABASE_URL: "https://x.supabase.co", SUPABASE_ANON_KEY: "k", ASSETS: undefined } as unknown as Env;
+  const calls: string[] = [];
+  const ok = async (url: string | URL | Request) => { calls.push(String(url)); return new Response(JSON.stringify([{ match_id: "a", net_pnl_coin: 25.5, tier4_score_result_pnl: 40 }, { match_id: "b", net_pnl_coin: "-50", tier4_score_result_pnl: -5 }, { match_id: "c", net_pnl_coin: 10, tier4_score_result_pnl: null }])); };
+  const j = await (await handleApi(new Request("https://app/api/week"), env, ok as typeof fetch)).json() as { net: number; score_net: number; matches: number; label: string };
+  assert.equal(j.net, -14.5); assert.equal(j.score_net, 35); assert.equal(j.matches, 3); assert.match(j.label, /^\d\d\/\d\d–\d\d\/\d\d$/);
+  // view chua co cot tier4_score_result_pnl (400): thu lai khong co cot do
+  let n = 0;
+  const legacy = async (url: string | URL | Request) => { n++; return String(url).includes("tier4_score_result_pnl") ? new Response("{}", { status: 400 }) : new Response(JSON.stringify([{ match_id: "a", net_pnl_coin: 5 }])); };
+  const k = await (await handleApi(new Request("https://app/api/week"), env, legacy as typeof fetch)).json() as { net: number; score_net: number };
+  assert.equal(n, 2); assert.equal(k.net, 5); assert.equal(k.score_net, 0);
+});

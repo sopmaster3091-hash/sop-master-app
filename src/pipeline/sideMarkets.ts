@@ -132,7 +132,10 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
     try {
       const minutes = (kickoffUtc.getTime() - d.now.getTime()) / 60000, g2 = pickStage(minutes), stage = g2 ? SNAPSHOT_STAGE[g2] : null;
       if (stage) { const snaps = snapshotRows(b.match_id, stage, r.lines.filter((l) => l.kind === "CORNER"), d.now); await d.db.upsertExtraSnapshots(snaps as unknown as Record<string, unknown>[]); rep.snapshots += snaps.length; }
-      const t3h = stage === "T3H" ? [] : linesFromSnapshots(await d.db.snapshotsFor(b.match_id, "T3H"));
+      // Moc goc GD1: luu lan dau thay keo goc, khong ghi de; chua co thi lui ve moc T-3h.
+      let first = linesFromSnapshots(await d.db.snapshotsFor(b.match_id, "G1"));
+      if (!first.length && !stage) await d.db.upsertExtraSnapshots(snapshotRows(b.match_id, "G1" as never, r.lines.filter((l) => l.kind === "CORNER"), d.now) as unknown as Record<string, unknown>[]);
+      const t3h = first.length ? first : stage === "T3H" ? [] : linesFromSnapshots(await d.db.snapshotsFor(b.match_id, "T3H"));
       const mv = cornerMovement(t3h, r.lines);
       if (mv.length) row.odds_movement = [...(await d.db.movementOf(b.match_id)).filter((m) => (m.group ?? "full") !== "corner"), ...mv];
       await d.db.upsertSide(row); rep.written++;

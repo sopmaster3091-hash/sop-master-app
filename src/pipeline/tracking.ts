@@ -1,3 +1,4 @@
+import { marketSignals, openMarketPoint } from "./marketFlow.ts";
 // GD2 Tracking: 2 mốc quét kèo trước giờ đá (G2A ~T-3h, G2B ~T-2h, G2A khi còn 136-180 phút, G2B khi còn 81-120 phút, đặc tả 15.5 + ghi chú 18.2).
 // Lấy kèo nhiều nhà cái từ API-Football (theo lô giải+ngày), gom thành dòng đồng thuận, tính Edge đa thị trường
 // (1X2, Chấp, Tài/Xỉu) so với Poisson GĐ1, so sánh hai mốc để ra tín hiệu biến động và bẫy odds R5.
@@ -112,6 +113,8 @@ export async function runTracking(d: TrackingDeps): Promise<TrackingReport> {
       let flow: MoneyFlow | null = null;
       try { flow = (await d.repo.moneywayFlow?.(b.match_id)) ?? null; } catch { flow = null; }
       const mv = movement(prev, cur, force.state, open, flow);
+      const money = (await d.repo.marketMoney?.(b.match_id).catch(() => null)) ?? null;
+      const signals = marketSignals(openMarketPoint(b), { handicap: c.handicap, oddsHome: c.oddsHome, oddsAway: c.oddsAway, overunder: c.overunder, oddsOver: c.oddsOver, oddsUnder: c.oddsUnder, homeProb: c.probs?.home ?? null, awayProb: c.probs?.away ?? null }, money);
 
       // Cong thuc 6: dong luc boi canh tu bang xep hang. Loi o day khong duoc chan GD2, he so mac dinh 1.0.
       let mot: MotivationReport = NO_MOTIVATION;
@@ -134,7 +137,7 @@ export async function runTracking(d: TrackingDeps): Promise<TrackingReport> {
         c, edge: best?.edge ?? null, mv, cc: crossCheck(c), payload: {
           stage, books: c.books, consensus_probs: c.probs, model_source: b.xg_source ?? null, model_weight: DEFAULT_MODEL_WEIGHT,
           best_candidate: best, candidates: cands.map((x) => ({ market: x.market, selection: x.selection, line: x.line, odds: x.odds, edge: x.edge })),
-          d_line: mv.dLine, d_home_prob: mv.dProb, towards: mv.towards, trap_upper: mv.upper, thresholds: THRESH_G2,
+          market_signals: signals, d_line: mv.dLine, d_home_prob: mv.dProb, towards: mv.towards, trap_upper: mv.upper, thresholds: THRESH_G2,
           trap_pattern: mv.pattern, trap_force_state: mv.force,
           move_confidence: mv.confidence, book_names: c.names, prev_book_names: prevNames, source_changed: sourceChanged, open_d_line: mv.openDLine, open_d_home_prob: mv.openDProb, flow_dir: mv.flowDir, flow_used: mv.flowUsed, juice_drop: mv.juiceDrop, trap_flow: mv.trapFlow, open_point: open,
           force: { state: force.state, checked: injKeys !== null, injuries: injKeys, added: force.added, removed: force.removed },

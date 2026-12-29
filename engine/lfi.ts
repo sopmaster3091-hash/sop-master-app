@@ -46,14 +46,19 @@ export const TRAVEL_PENALTY: Record<TravelContext, number> = {
 export interface PlayerFatigueInput {
   entries: MinuteEntry[];
   travel: TravelContext;
+  /** Tong phut thuc 45 ngay (cong don). */
+  minutes45d?: number;
 }
+
+/** Qua tai tich luy: tren 720 phut/45 ngay +3% tai, tren 810 +6%. Moc uoc luong, chua hieu chinh. */
+export const overloadFactor = (minutes45d: number): number => (minutes45d > 810 ? 1.06 : minutes45d > 720 ? 1.03 : 1);
 
 /** LFI = trung binh tai tung cau thu * (1 + Travel_Penalty cua cau thu do). */
 export function lfi(starters: PlayerFatigueInput[]): number {
   if (starters.length === 0) throw new Error("can it nhat 1 cau thu");
   const loads = starters.map((p) => {
     const load = playerLoad(weightedMinutes(p.entries, 7), weightedMinutes(p.entries, 14));
-    return load * (1 + TRAVEL_PENALTY[p.travel]);
+    return load * (1 + TRAVEL_PENALTY[p.travel]) * overloadFactor(p.minutes45d ?? 0);
   });
   return loads.reduce((s, x) => s + x, 0) / loads.length;
 }
@@ -72,3 +77,13 @@ export function lfiLevel(value: number): LfiLevel {
 export function e07XgMultiplier(halfShare = 0.5): number {
   return 1 - 0.15 * halfShare;
 }
+
+/** Do ton suc tung nguoi, don vi "tran/tuan": 70% phut 7 ngay (/90) + 30% phut 14 ngay (/180), phut da nhan K_comp. */
+export const fatigueUnits = (k7: number, k14: number): number => 0.7 * (k7 / 90) + 0.3 * (k14 / 180);
+/**
+ * He so xG theo chenh lech met moi hai doi (trung binh 11 nguoi), chan +-5%.
+ * Backtest mua 2025/26 (EPL, La Liga, Serie A; 2.064 luot doi): tac dong tren xG khong khac 0, nen he so = 0 (tat).
+ * Backtest lai khi co them du lieu truoc khi bat.
+ */
+export const FATIGUE_COEF = 0;
+export const fatigueXgFactor = (own: number, opp: number, coef: number = FATIGUE_COEF): number => 1 - Math.max(-0.05, Math.min(0.05, coef * (own - opp)));

@@ -1,25 +1,39 @@
-// Ngay nhan viec + quoc tich tu Wikidata (P6087 = dan dat doi nao, P580/P582 = tu/den). Khong chac thi null.
+// Ngay nhan viec tu Transfermarkt, theo HTML that cua trang tim kiem va trang ban huan luyen (27/12/2026).
+// Bi chan / doi cau truc thi tra null: khong doan, khong lach chan.
 import { sameClub } from "../providers/nameMatch.ts";
+import { samePerson } from "./coachCheck.ts";
 
-export async function wikidataCoach(name: string, club: string, fetchImpl: typeof fetch = fetch.bind(globalThis)): Promise<{ since: string | null; nationality: string | null }> {
-  const api = async (q: Record<string, string>): Promise<any> => {
-    const r = await fetchImpl(`https://www.wikidata.org/w/api.php?${new URLSearchParams({ format: "json", ...q })}`, { headers: { "user-agent": "SopMaster/1.0 (coach check)" }, signal: AbortSignal.timeout(20000) });
-    return r.ok ? r.json() : null;
+const BASE = "https://www.transfermarkt.com";
+const clean = (x: string) => x.replace(/&#039;/g, "'").replace(/&amp;/g, "&").trim();
+/** Trang tim kiem: HLV trung ten va dang o dung CLB -> duong dan trang ban huan luyen. */
+export function staffPathFrom(html: string, name: string, club: string): string | null {
+  const grid = html.slice(Math.max(0, html.indexOf('id="coach-grid"'))).split("</table>")[0];
+  for (const row of grid.split(/<tr class="(?:odd|even)">/).slice(1)) {
+    const who = /<span class="name">([^<]+)<\/span>/.exec(row), at = /href="[^"]*?\/([^/"]+)\/startseite\/verein\/(\d+)[^"]*">\s*<img[^>]*title="([^"]+)"/.exec(row);
+    if (who && at && samePerson(clean(who[1]), name) && sameClub(clean(at[3]), club)) return `/${at[1]}/mitarbeiter/verein/${at[2]}`;
+  }
+  return null;
+}
+/** Trang ban huan luyen: cac dong Manager / Caretaker Manager kem ngay Appointed. */
+export function managersFrom(html: string): { name: string; since: string }[] {
+  const out: { name: string; since: string }[] = [];
+  for (const row of html.split('class="hauptlink">').slice(1)) {
+    const m = /^\s*<a title="([^"]+)"[^>]*profil\/trainer\/\d+"[\s\S]*?<td>\s*(?:Caretaker )?Manager\s*<\/td>[\s\S]*?<td class="zentriert">\s*(\d{2})\/(\d{2})\/(\d{4})\s*<\/td>/.exec(row);
+    if (m) out.push({ name: clean(m[1]), since: `${m[4]}-${m[3]}-${m[2]}` });
+  }
+  return out;
+}
+export async function coachSince(name: string, club: string, fetchImpl: typeof fetch = fetch.bind(globalThis)): Promise<string | null> {
+  const get = async (url: string) => {
+    const r = await fetchImpl(url, { headers: { "user-agent": "Mozilla/5.0 (X11; Linux x86_64) Chrome/131.0 Safari/537.36", accept: "text/html" }, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) console.log(`Transfermarkt HTTP ${r.status}`);
+    await new Promise((ok) => setTimeout(ok, 3000));
+    return r.ok ? r.text() : "";
   };
-  const get = async (ids: string[], props: string) => ids.length ? (await api({ action: "wbgetentities", ids: ids.slice(0, 50).join("|"), props, languages: "vi|en" }))?.entities ?? {} : {};
-  const none = { since: null, nationality: null };
   try {
-    const found = (await api({ action: "wbsearchentities", search: name, language: "en", type: "item", limit: "5" }))?.search ?? [];
-    for (const p of Object.values<any>(await get(found.map((x: any) => x.id), "claims"))) {
-      const jobs = (p.claims?.P6087 ?? []).filter((s: any) => !s.qualifiers?.P582 && s.mainsnak?.datavalue);
-      const teams = await get(jobs.map((s: any) => s.mainsnak.datavalue.value.id), "labels");
-      const job = jobs.find((s: any) => { const l = teams[s.mainsnak.datavalue.value.id]?.labels?.en?.value; return l && sameClub(l, club); });
-      if (!job) continue;   // khong phai nguoi nay (trung ten) hoac Wikidata chua cap nhat
-      const t = job.qualifiers?.P580?.[0]?.datavalue?.value;
-      const cid = p.claims?.P27?.at(-1)?.mainsnak?.datavalue?.value?.id;
-      const c = cid ? (await get([cid], "labels"))[cid]?.labels : null;
-      return { since: t?.precision === 11 ? t.time.slice(1, 11) : null, nationality: c?.vi?.value ?? c?.en?.value ?? null };
-    }
-    return none;
-  } catch { return none; }
+    const one = name.split(" / ")[0];
+    const path = staffPathFrom(await get(`${BASE}/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(one)}`), one, club);
+    if (path) return managersFrom(await get(BASE + path)).find((m) => samePerson(m.name, one))?.since ?? null;
+  } catch (err) { console.log(`Transfermarkt loi: ${(err as Error).message}`); }
+  return null;
 }

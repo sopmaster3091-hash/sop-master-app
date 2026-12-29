@@ -38,9 +38,10 @@ async function resettleSides(d: { repo: Repo }, rows: Awaited<ReturnType<Repo["a
     const ft = /^(\d+)-(\d+)$/.exec(String(a.ft_score_actual));
     if (!ft) continue;
     const s = settleSingles(locks.get(a.match_id), Number(ft[1]), Number(ft[2]), actualsOf(a.audit_payload));
-    if (!s.results.length || ((s.tier1 ?? null) === (a.tier1_result_pnl ?? null) && (s.tier2 ?? null) === (a.tier2_result_pnl ?? null))) continue;
-    await d.repo.upsertAudits([{ match_id: a.match_id, tier1_result_pnl: s.tier1, tier2_result_pnl: s.tier2,
-      net_pnl_coin: (s.tier1 ?? 0) + (s.tier2 ?? 0) + Number(a.tier3_result_pnl ?? 0) + Number(a.tier4_result_pnl ?? 0) }]);
+    const prevScore = (a as { tier4_score_result_pnl?: number | null }).tier4_score_result_pnl ?? null;
+    if ((!s.results.length && !s.score) || ((s.tier1 ?? null) === (a.tier1_result_pnl ?? null) && (s.tier2 ?? null) === (a.tier2_result_pnl ?? null) && (s.tier4Score ?? null) === prevScore)) continue;
+    await d.repo.upsertAudits([{ match_id: a.match_id, tier1_result_pnl: s.tier1, tier2_result_pnl: s.tier2, tier4_score_result_pnl: s.tier4Score,
+      net_pnl_coin: (s.tier1 ?? 0) + (s.tier2 ?? 0) + (s.tier4Score ?? 0) + Number(a.tier3_result_pnl ?? 0) + Number(a.tier4_result_pnl ?? 0) }]);   // net gom ca ky so (cot rieng van giu)
   }
 }
 

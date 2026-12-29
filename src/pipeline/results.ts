@@ -277,5 +277,8 @@ export function addResults(saved: { team_id: string; position: number | null; pl
 }
 
 function pnlFields(s: ReturnType<typeof settleSingles>): Record<string, unknown> {
-  return s.results.length === 0 ? {} : { tier1_result_pnl: s.tier1, tier2_result_pnl: s.tier2, net_pnl_coin: (s.tier1 ?? 0) + (s.tier2 ?? 0) };
+  if (s.results.length === 0 && !s.score) return {};
+  // Lai/lo rong gom ca ky so Tang 4; ky so van co cot rieng (tier4_score_result_pnl) de thong ke rieng. Ty le "keo co lai" o giao dien chi dem Tang 1+2.
+  return { ...(s.results.length ? { tier1_result_pnl: s.tier1, tier2_result_pnl: s.tier2 } : {}), ...(s.score ? { tier4_score_result_pnl: s.tier4Score } : {}),
+    net_pnl_coin: (s.tier1 ?? 0) + (s.tier2 ?? 0) + (s.tier4Score ?? 0) };
 }

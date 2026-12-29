@@ -45,10 +45,11 @@ test("T-2h: snapshot T2H, bien dong goc so voi T3H, giu nguyen muc 'full' da co"
   assert.equal(mv.filter((m) => m.group === "corner").length, 2, "chi dong Tai/Xiu co o moc mo; chap khong co moc mo thi bo");
 });
 
-test("ngoai moc T-3h/T-2h: chi cap nhat cot goc, khong ghi snapshot", async () => {
+test("ngoai moc T-3h/T-2h: cap nhat cot goc, chi luu moc goc G1", async () => {
   const { db, log } = fakeDb();
   const rep = await runSideMarkets({ repo: repo([base]), db, now: new Date("2026-12-19T06:00:00Z"), fetchRows: page });
-  assert.deepEqual([rep.written, rep.snapshots, log.snaps.length], [1, 0, 0]);
+  assert.deepEqual([rep.written, rep.snapshots], [1, 0]);
+  assert.ok(log.snaps.length > 0 && JSON.stringify(log.snaps).includes("G1") && !JSON.stringify(log.snaps).includes("T3H"));
 });
 
 test("nguon loi / khong co tran / tran khong ghep duoc: khong nem loi, khong ghi, ghi ly do", async () => {

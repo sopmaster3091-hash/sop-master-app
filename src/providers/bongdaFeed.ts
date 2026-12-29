@@ -107,6 +107,12 @@ const pick3 = (r: OddsRow): [number, number, number] | null => { const c = r?.li
 /** Mot tran trong feed + kèo -> BookOdds (kèo truoc tran; uu tien cot "kèo hien tai", khong co thi "kèo dau"). null neu khong co thi truong nao. */
 export function bookFromRunOdds(o: RunOdds | undefined): BookOdds | null {
   if (!o) return null;
+  const firstOnly = (r: OddsRow): OddsRow => (r && r.first.every(Number.isFinite) ? { first: r.first, live: [NaN, NaN, NaN] } : null);
+  const cur = bookOf(o);
+  if (cur) { const op = bookOf({ ah: firstOnly(o.ah), x12: firstOnly(o.x12), ou: firstOnly(o.ou) }); if (op) cur.open = { x12: op.x12, ah: op.ah, ou: op.ou }; }
+  return cur;
+}
+function bookOf(o: RunOdds): BookOdds | null {
   const book: BookOdds = { name: "BongdaInfo", ah: [], ou: [] };
   const ah = pick3(o.ah); if (ah) { const d = pairDecimal(ah[0], ah[2]); if (d) book.ah.push({ line: ah[1] === 0 ? 0 : -ah[1], home: d[0], away: d[1] }); }
   const ou = pick3(o.ou); if (ou && ou[1] > 0) { const d = pairDecimal(ou[0], ou[2]); if (d) book.ou.push({ line: ou[1], over: d[0], under: d[1] }); }

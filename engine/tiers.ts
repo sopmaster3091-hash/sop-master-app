@@ -15,6 +15,8 @@ export interface TierContext {
   excludeBacks: Side[];              // E-03 gay truc doc, E-04 bay odds
   demoteBacks: Side[];               // E-07 LFI cao: ha 1 tang
   demoteRqiBacks?: Side[];           // E-09 RQI thap: ha 1 tang
+  /** Dong tien theo tung thi truong; co thi keo cua thi truong nao chi bi loc boi tin hieu thi truong do (thay cho smartMoney). */
+  marketMoney?: { x12?: { side: string | null }; ah?: { side: string | null }; ou?: { side: string | null } } | null;
   smartMoney: Side | null;           // huong dich chuyen keo (khong phai tien that, xem GD2)
   stakes: TierStakes;
   excludeCodes?: string[];           // ma keo khong duoc chon lai (phanh tran T-15: tim keo KHAC keo vua huy)
@@ -63,13 +65,19 @@ export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   const ok = cands
     .filter((c) => !(c.backs && ctx.excludeBacks.includes(c.backs)) && !banned.has(candidateCode(c)))
     .sort((a, b) => b.edge - a.edge || b.pFinal - a.pFinal);
+  // Dong tien loc CA Tang 1 va Tang 2; keo bi phan bac thi lui sang ung vien ke tiep.
+  const moneyOk = (c: Candidate) => {
+    if (!ctx.marketMoney) return !ctx.smartMoney || !c.backs || c.backs === ctx.smartMoney;
+    const side = c.market === "1X2" ? ctx.marketMoney.x12?.side : c.market === "AH" ? ctx.marketMoney.ah?.side : c.market === "OU" ? ctx.marketMoney.ou?.side : null;
+    return !side || side === String(c.selection).toLowerCase();
+  };
   const t1Allowed = ctx.xgSource !== "goals_based";
-  let t1 = t1Allowed ? ok.find((c) => c.edge >= THRESHOLDS.tier1Edge && c.odds >= THRESHOLDS.tier1MinOdds) ?? null : null;
-  // Tang 2: Edge >= 2% va odds >= 1.75, khac thi truong voi Tang 1, va Smart Money (dich chuyen keo) khong phan bac phia duoc chon.
+  let t1 = t1Allowed ? ok.find((c) => c.edge >= THRESHOLDS.tier1Edge && c.odds >= THRESHOLDS.tier1MinOdds && moneyOk(c)) ?? null : null;
+  // Tang 2: Edge >= 2% va odds >= 1.75, khac thi truong voi Tang 1, va dong tien khong phan bac phia duoc chon.
   // Tang 2 khong duoc trung hoac doi nghich voi Tang 1 trong nhom keo ban thang (1X2 + Chap): xem goalBetsClash. Keo bi chan thi find() lui sang ung vien ke tiep
   // (Chap goc, Tai/Xiu goc, Tai/Xiu the, ...). Khong con ai dat nguong thi Tang 2 de trong.
   const t2ok = (c: Candidate) => c.edge >= THRESHOLDS.tier2Edge && c.odds >= THRESHOLDS.tier2MinOdds && (!t1 || (c.market !== t1.market && !goalBetsClash(c, t1)))
-    && (!ctx.smartMoney || !c.backs || c.backs === ctx.smartMoney);
+    && moneyOk(c);
   // Tang 2 = keo Edge CAO NHAT con lai dat nguong Tang 2 (khong mau thuan Tang 1). Keo du Tang 1 thu 2, thu 3 cung di theo thu tu Edge nen 2 keo cao nhat la Tang 1, Tang 2.
   let t2 = ok.find(t2ok) ?? null;
 

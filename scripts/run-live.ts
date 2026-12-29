@@ -3,6 +3,7 @@
 // Biến môi trường: SUPABASE_URL, SUPABASE_SERVICE_KEY, SPORTAPI_KEY, SEASON.
 import { SupabaseRepo } from "../src/repo.ts";
 import { dailyLimitOf, liveSource } from "../src/pipeline/sources.ts";
+import { runDayRefresh, runMoneyway } from "../src/pipeline/moneyFlow.ts";
 import { runTracking } from "../src/pipeline/tracking.ts";
 import { runLockin } from "../src/pipeline/lockin.ts";
 import { CardOddsApi } from "../extra/cardOddsApi.ts";
@@ -22,6 +23,13 @@ const season = e.SEASON || seasonStartYearUtc(now);
 const dailyLimit = dailyLimitOf(e, 5000);
 
 // Hai lần tạo nguồn riêng để mỗi giai đoạn ghi đúng số lượt đã dùng của chính nó.
+// Dong tien: moneyway truoc GD2; gia trong ngay moi gio 1 lan (lan cron dau gio). Khong ton them luot chay GitHub.
+try { console.log(`Moneyway: da luu ${await runMoneyway({ repo, url: e.SUPABASE_URL, key: e.SUPABASE_SERVICE_KEY, now })} tran`); }
+catch (x) { console.log("Moneyway: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
+if (now.getUTCMinutes() < 15) {
+  try { console.log(`Cap nhat gia trong ngay: ${await runDayRefresh({ repo, odds: liveSource(e)!, now, season, dailyLimit })} tran`); }
+  catch (x) { console.log("Cap nhat gia: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
+}
 const g2 = await runTracking({ repo, odds: liveSource(e)!, now, season, dailyLimit });
 console.log("GD2", JSON.stringify(g2, null, 2)); lap("xong GD2");
 // Keo goc (kqbd.mobi) -> extra_odds_snapshots + match_side_markets. Loi o day KHONG duoc lam hong GD3.
