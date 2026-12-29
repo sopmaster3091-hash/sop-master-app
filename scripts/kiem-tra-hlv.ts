@@ -1,6 +1,6 @@
 // HLV_DRY=1: chi in, khong ghi. HLV_MAX (mac dinh 10): nhieu thay doi hon thi khong ghi gi, de nguoi kiem tra.
 import { coachFromProps, samePerson, teamOf, teamsFromLeague, type Coach } from "../src/pipeline/coachCheck.ts";
-import { writeFileSync, appendFileSync } from "node:fs";
+import { writeFileSync, appendFileSync, mkdirSync } from "node:fs";
 import { coachSince } from "../src/pipeline/coachLookup.ts";
 import { coachKey } from "../src/pipeline/h2hContext.ts";
 import { pagePropsOf } from "../src/providers/fotmobReferee.ts";
@@ -45,7 +45,14 @@ if (unread.length) console.log(`HLV: khong doc duoc: ${unread.join(", ")}`);
 if (!read) throw new Error("khong doc duoc HLV nao: nguon loi hoac doi cau truc");
 const FIELDS = ["coach_nationality", "formation_start", "formation_build", "style_note", "ppda_baseline"] as const;
 if (e.HLV_DRY === "1") {
-  for (const { club, coach } of changes) console.log(`  [thu] ${club.club_name}: ngay nhan viec ${await coachSince(coach.name, club.club_name)}`);
+  // Luu 3 trang Transfermarkt dau tien de doi chieu cau truc that voi bo doc.
+  let saved = 0;
+  const keep: typeof fetch = async (url, init) => {
+    const r = await fetch(url, init);
+    if (saved < 3) { mkdirSync("debug", { recursive: true }); writeFileSync(`debug/tm-${++saved}.html`, await r.clone().text()); }
+    return r;
+  };
+  for (const { club, coach } of changes) console.log(`  [thu] ${club.club_name}: ngay nhan viec ${await coachSince(coach.name, club.club_name, keep)}`);
   process.exit(0);
 }
 // Khong lay duoc ngay nhan viec thi CHUA ghi CLB do (tranh ghi ngay sai).
