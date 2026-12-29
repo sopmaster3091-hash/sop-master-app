@@ -1,4 +1,5 @@
 // Lop truy cap du lieu cho duong ong. Co ban Supabase (that) va ban bo nho (kiem thu).
+import { mergeXg, toBackupRow } from "./pipeline/backup.ts";
 import type { H2HItem } from "./providers/types.ts";
 import type { NormFixture } from "./providers/types.ts";
 import type { ClubRef } from "./clubMatch.ts";
@@ -206,7 +207,20 @@ export class SupabaseRepo implements Repo {
     }
   }
   upsertXgHistory(rows: Record<string, unknown>[]) { return this.upsert("team_xg_history", rows.map((r) => ({ ...r, updated_at: new Date().toISOString() })), "team,match_date"); }
+  /** Ghep nguon chinh voi du phong theo tung tran (backup.ts). Loi doc du phong thi giu nguon chinh. */
   async loadXgHistory(sinceDate: string): Promise<XgRow[]> {
+    const primary = await this.loadPrimaryXg(sinceDate);
+    try {
+      const rows: Record<string, unknown>[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        const page = await this.select<Record<string, unknown>>("backup_xg", { select: "team,match_date,opponent,xg,xga,gf,ga", match_date: `gte.${sinceDate}`, order: "match_date.desc,team.asc", limit: "1000", offset: String(offset) });
+        rows.push(...page);
+        if (page.length < 1000) break;
+      }
+      return mergeXg(primary, rows.map(toBackupRow)).rows;
+    } catch { return primary; }
+  }
+  async loadPrimaryXg(sinceDate: string): Promise<XgRow[]> {
     const out: XgRow[] = [], page = 1000;   // PostgREST tra toi da 1000 dong moi lan
     const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
     for (let offset = 0; ; offset += page) {
