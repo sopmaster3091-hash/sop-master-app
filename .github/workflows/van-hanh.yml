@@ -163,7 +163,7 @@ jobs:
           from: SOP Master
           body: file://odds-alert.txt
 
-  # Sau GD1: du keo thi thoat ngay; thieu thi doi 30 phut roi chi cao bu loai dang thieu.
+  # Sau GD1: du keo thi thoat ngay; thieu thi chi cao bu loai dang thieu (lich tu dong doi 30 phut truoc).
   cao-bu-keo:
     needs: [chay-gd1]
     if: ${{ !cancelled() && (needs.chay-gd1.result != 'skipped' || (github.event_name == 'workflow_dispatch' && inputs.task == 'cao-bu-keo')) }}
@@ -190,8 +190,9 @@ jobs:
       - name: Kiem tra keo trong database
         id: check
         run: node --experimental-strip-types --no-warnings scripts/cao-bu-keo.ts --check
+      # Chi lich tu dong moi doi 30 phut; bam tay (cao-bu-keo hoac chay-gd1) thi cao lien.
       - name: Doi 30 phut
-        if: steps.check.outputs.missing == 'true'
+        if: steps.check.outputs.missing == 'true' && github.event_name == 'schedule'
         run: sleep 1800
       - name: Cao bu keo thieu
         id: bu
@@ -614,6 +615,13 @@ jobs:
           HLV_SKIP: ${{ vars.HLV_SKIP }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Luu trang Transfermarkt de kiem tra
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tm-debug
+          path: debug/tm-*.html
+          if-no-files-found: ignore
       - name: Gui mail thieu thong tin HLV
         if: steps.hlv.outputs.coach_alert == 'true'
         uses: dawidd6/action-send-mail@v6
