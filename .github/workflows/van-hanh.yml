@@ -17,7 +17,7 @@ name: SOP Master van hanh
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
 #   kiem-tra-arbworld  : thu tai trang moneyway Arbworld, khong ghi database; tai artifact arbworld-debug.
 #   nhac-cuoi-mua      : gui mail danh sach viec cuoi mua (tu chay 09:00 GMT+7 ngay 10/6; chay tay de thu).
-#   ct7-backtest       : (tu chay ngay 2 hang thang) cao FotMob ca mua, backtest muc tru khi vang chu luc, gui ket qua qua mail. Khong ghi database.
+#   ct7-backtest       : (tu chay khi du them 100 tran kiem toan; chi doi he so khi duyet qua mail) cao FotMob ca mua, backtest muc tru khi vang chu luc, gui ket qua qua mail. Ghi bang coef_runs.
 on:
   workflow_dispatch:
     inputs:
@@ -61,7 +61,6 @@ on:
     - cron: "*/15 8-22 * * *"
     - cron: "30 22 * * *"
     - cron: "0 5 * * 1"
-    - cron: "0 4 2 * *"    # 11:00 GMT+7 ngay 2 hang thang: ct7-backtest
     - cron: "0 23 * * *"   # 06:00 GMT+7: nap-xg, xong thi chay-gd1
 
 permissions:
@@ -275,6 +274,8 @@ jobs:
     concurrency:
       group: sop-live
       cancel-in-progress: false
+    outputs:
+      du100: ${{ steps.dem.outputs.run }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -314,6 +315,13 @@ jobs:
       - name: Danh dau da bao khoa
         if: always() && steps.khoa.outputs.locked == 'true' && !failure()
         run: node --experimental-strip-types --no-warnings scripts/canh-bao-khoa.ts --da-gui
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Bo dem 100 tran kiem toan
+        id: dem
+        if: always()
+        run: node --experimental-strip-types --no-warnings scripts/dem-100.ts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
@@ -732,7 +740,10 @@ jobs:
           body: file://scripts/viec-cuoi-mua.txt
 
   ct7-backtest:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 4 2 * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'ct7-backtest')
+    needs: [chay-gd4b]
+    if: ${{ !cancelled() && (needs.chay-gd4b.outputs.du100 == 'true' || (github.event_name == 'workflow_dispatch' && inputs.task == 'ct7-backtest')) }}
+    concurrency:
+      group: ct7
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -742,6 +753,9 @@ jobs:
           node-version: "22"
       - name: Cao FotMob va backtest CT7
         run: node --experimental-strip-types --no-warnings scripts/ct7-backtest.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Luu ket qua
         if: always()
         uses: actions/upload-artifact@v4
