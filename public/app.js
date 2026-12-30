@@ -160,6 +160,11 @@
       reveal(kind, id, function () { showSheet(G3.modalHtml(kind, m || {}, ctx)); });
       return;
     }
+    if (kind === "a_xien") {
+      var k = (state.auditParlays || []).filter(function (x) { return x.ticket_id === id; })[0];
+      if (k) reveal(kind, id, function () { showSheet(G4.parlayModalHtml(k, ctx)); });
+      return;
+    }
     if (G4.KINDS.indexOf(kind) >= 0) {
       var m4 = state.matches.filter(function (x) { return x.match_id === id; })[0];
       if (m4) reveal(kind, id, function () { showSheet(G4.modalHtml(kind, m4, ctx)); });

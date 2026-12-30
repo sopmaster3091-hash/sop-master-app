@@ -32,6 +32,7 @@
     parlayTitle: L("Parlay board", "Tableau des combinés", "Tablero de combinadas", "Kombi-Tafel", "Tabella multiple", "Bảng xiên"),
     parlayNone: L("No parlay ticket yet.", "Aucun combiné pour l'instant.", "Aún no hay combinadas.", "Noch kein Kombi-Schein.", "Nessuna multipla per ora.", "Chưa có phiếu xiên."),
     scoreExact: L("Correct score", "Score exact", "Resultado exacto", "Genaues Ergebnis", "Risultato esatto", "Tỷ số chính xác"),
+    xien: L("Parlay", "Combiné", "Combinada", "Kombi", "Multipla", "Xiên"),
     legs: L("legs", "sélections", "selecciones", "Tipps", "selezioni", "chân"), deadline: L("Locks by", "Fermeture avant", "Cierra antes de", "Sperre bis", "Chiude entro", "Hạn chốt"),
     lockedAt: L("Locked at", "Verrouillé à", "Cerrado a las", "Festgelegt um", "Bloccato alle", "Chốt lúc"),
   };
@@ -172,7 +173,7 @@
     if (!list.length) return '<p class="muted">' + esc(t(lang, "parlayNone")) + "</p>";
     return list.map(function (k) {
       var dl = isBlank(k.deadline_at) ? "" : '<div class="upd">' + esc(t(lang, "deadline")) + " " + esc(S.formatKickoff(k.deadline_at, ctx.tz, lang)) + "</div>";
-      return '<div class="ticket"><div class="thead"><b>' + esc(String(k.legs)) + " " + esc(t(lang, "legs")) + "</b><span>@ " + esc(fmtOdd(k.gross_odds)) + "</span></div>" +
+      return '<div class="ticket"><div class="thead"><b>' + esc(t(lang, "xien")) + " " + esc(String(k.legs)) + "</b><span>@ " + esc(fmtOdd(k.gross_odds)) + "</span></div>" +
         asArr(k.legs_detail).map(function (l) {
           return '<div class="leg"><div class="lgt"><b>' + esc(l.match_title || l.match_id) + '</b><span class="upd">' + esc(S.formatKickoff(l.kickoff_time_gmt7, ctx.tz, lang)) + " · " + esc(marketText(l.market_code, lang)) + '</span></div><span class="to">' + esc(fmtOdd(l.odds)) + "</span></div>";
         }).join("") +
