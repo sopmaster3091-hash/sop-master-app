@@ -197,8 +197,12 @@ test("GD4: lai/lo rong GOM ky so Tang 4; ty le \"keo co lai\" chi dem Tang 1+2; 
 test("o lai tuan doi theo mui gio; bang xien cuoi GD4 ghi thang/thua tung tran", () => {
   const week = { net: 1, from: "2026-12-24T23:00:00.000Z", to: "2026-12-31T23:00:00.000Z" };
   assert.ok(A.summaryHtml([base], { ...CTX, tz: "UTC", week }, []).includes("23:00 24/12 – 23:00 31/12"));
-  const html = A.parlayHtml([{ legs: 2, gross_odds: 3.5, status: "SETTLED", result_pnl: -15, legs_detail: [
+  const k = { ticket_id: "20261229_T3_001", tier: 3, legs: 2, gross_odds: 3.5, stake_coin: 15, status: "SETTLED", result_pnl: -15, legs_detail: [
     { match_title: "Tottenham vs Brighton", market_code: "OU_OVER_2.5", odds: 1.9, ft: "3-1", result: "WIN", kickoff_time_gmt7: "2026-12-30T02:30:00+07:00" },
-    { match_title: "Hull vs Leeds", market_code: "OU_UNDER_2.5", odds: 1.85, ft: "0-5", result: "LOSE", kickoff_time_gmt7: "2026-12-30T02:30:00+07:00" }] }], CTX);
-  for (const x of ["Bảng xiên", "Thắng", "Thua", "0 - 5", "-15 Coin"]) assert.ok(html.includes(x), x);
+    { match_title: "Hull vs Leeds", market_code: "OU_UNDER_2.5", odds: 1.85, ft: "0-5", result: "LOSE", kickoff_time_gmt7: "2026-12-30T02:30:00+07:00" }] };
+  const list = A.parlayHtml([k], CTX), pop = A.parlayModalHtml(k, CTX);
+  for (const x of ["Bảng xiên", "Tầng 3 · Xiên 2", "-15 Coin", 'data-modal="a_xien"']) assert.ok(list.includes(x), x);
+  assert.ok(!list.includes("Hull vs Leeds"), "chi tiet chi nam trong popup");
+  for (const x of ["Xiên 2", "Thắng", "Thua", "0 - 5", "Hull vs Leeds"]) assert.ok(pop.includes(x), x);
+  assert.ok(!(list + pop).includes("chân"));
 });
