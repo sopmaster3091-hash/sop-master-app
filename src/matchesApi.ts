@@ -1,9 +1,11 @@
 // Doc VIEW cong khai v_public_matches tu Supabase (chi doc, khong bao gio ghi).
 import { currentWeekWindow } from "./weeklyReport.ts";
+import { actualsOf, parseCandidateCode, settlePick } from "./pipeline/settlement.ts";
 import { isYyyymmdd, todayUtc, windowDayUtc } from "./time.ts";
 import { supabaseAuthHeaders } from "./keys.ts";
 
 export interface Env {
+  SUPABASE_SERVICE_KEY?: string;
   SUPABASE_URL: string;       // vd https://abcd.supabase.co
   SUPABASE_ANON_KEY: string;  // khoa anon/publishable: chi doc duoc cac view v_public_*
   ASSETS: { fetch: (r: Request) => Promise<Response> };
@@ -69,6 +71,24 @@ export function buildMatchesUrl(supabaseUrl: string, date: string, withSide = tr
 
 const JSON_HEADERS = { "content-type": "application/json; charset=utf-8", "cache-control": "public, max-age=30" };
 
+type Leg = { match_id: string; market_code: string; ft?: string | null; result?: string | null };
+/** Gan ty so va thang/thua cho tung chan xien, cung cach tat toan voi GD4b. Doc loi thi giu nguyen phieu (chan hien "cho ket qua"). */
+async function withLegResults(tickets: { legs_detail?: Leg[] | null }[], env: Env, fetchImpl: typeof fetch): Promise<void> {
+  const legs = tickets.flatMap((t) => t.legs_detail ?? []), key = env.SUPABASE_SERVICE_KEY;
+  if (!legs.length || !env.SUPABASE_URL || !key) return;
+  try {
+    const q = new URLSearchParams({ select: "match_id,ft_score_actual,audit_payload", match_id: `in.(${[...new Set(legs.map((l) => l.match_id))].join(",")})` });
+    const r = await fetchImpl(`${env.SUPABASE_URL.replace(/\/$/, "")}/rest/v1/closed_loop_audits?${q}`, { headers: supabaseAuthHeaders(key) });
+    if (!r.ok) return;
+    const audits = new Map(((await r.json()) as { match_id: string; ft_score_actual: string | null; audit_payload: unknown }[]).map((a) => [a.match_id, a]));
+    for (const l of legs) {
+      const a = audits.get(l.match_id), sc = /^(\d+)-(\d+)$/.exec(String(a?.ft_score_actual ?? "")), c = parseCandidateCode(l.market_code);
+      l.ft = sc ? sc[0] : null;
+      l.result = sc && c ? settlePick(c.market, c.selection, c.line, Number(sc[1]), Number(sc[2]), actualsOf(a!.audit_payload)) : null;
+    }
+  } catch { /* khong co ket qua chan thi thoi */ }
+}
+
 export async function handleApi(req: Request, env: Env, fetchImpl: typeof fetch = fetch.bind(globalThis)): Promise<Response> {
   const url = new URL(req.url);
   if (req.method !== "GET") return new Response(JSON.stringify({ error: "chi ho tro GET" }), { status: 405, headers: JSON_HEADERS });
@@ -100,6 +120,7 @@ export async function handleApi(req: Request, env: Env, fetchImpl: typeof fetch 
     const r = await fetchImpl(buildParlaysUrl(env.SUPABASE_URL, date), { headers: supabaseAuthHeaders(env.SUPABASE_ANON_KEY) });
     if (!r.ok) return new Response(JSON.stringify({ error: "supabase tra loi loi", status: r.status }), { status: 502, headers: JSON_HEADERS });
     const rows = await r.json();
+    if (Array.isArray(rows)) await withLegResults(rows, env, fetchImpl);
     return new Response(JSON.stringify({ date, count: Array.isArray(rows) ? rows.length : 0, tickets: rows }), { headers: JSON_HEADERS });
   }
 

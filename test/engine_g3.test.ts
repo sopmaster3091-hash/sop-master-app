@@ -110,7 +110,7 @@ test("squad: nhat ky chua du thi tra null (khong dien thay); du nhat ky thi tinh
   const sq = analyzeSquad({ clubId: "arsenal", starters: today, subs: [], log, kickoff: ko });
   assert.equal(sq.coreAbsent!.gk, true); assert.equal(sq.coreAbsent!.cb, true);
   assert.ok(sq.rqi !== null && sq.rqi < 100, `rqi=${sq.rqi}`);
-  assert.ok(sq.impact !== null && sq.impact < 0);
+  assert.ok(sq.absent !== null && sq.absent.length > 0);
 });
 
 test("RCII (xap xi theo ban thang) va bi lat keo", () => {

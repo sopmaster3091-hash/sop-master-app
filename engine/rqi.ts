@@ -37,18 +37,20 @@ export function rqiMatch(starters: StarterRating[], deltaValues: number[]): numb
   return starters.reduce((s, p) => s + W_ROLE[p.role] * p.rating, 0) - deltaValues.reduce((s, d) => s + d, 0);
 }
 
-export type AbsentPosition = "GK" | "CB" | "CM" | "ST" | "FB" | "OTHER";
-/** Ma tran suy giam khi vang chu luc: GK -9.5%, CB -11%, CM -13.5%, ST -15%, Fullback -6% (ma tran muc 6.2 thu theo ti le, tran 20% -> 15%; chu he thong chot). */
-export const ABSENCE_DEGRADATION: Record<AbsentPosition, number> = {
-  GK: 0.095, CB: 0.11, CM: 0.135, ST: 0.15, FB: 0.06, OTHER: 0.05,
+export type AbsentPosition = "GK" | "CB" | "FB" | "CM" | "W" | "ST" | "OTHER";
+export const COEF_POSITIONS = ["GK", "CB", "FB", "CM", "W", "ST"] as const;
+export type CoefPosition = (typeof COEF_POSITIONS)[number];
+/** att = giam xG doi vang nguoi; def = tang xG doi thu. */
+export interface AbsenceCoefs { att: Record<CoefPosition, number>; def: Record<CoefPosition, number> }
+/** Diem xuat phat (chu he thong duyet 29/12/2026). La so can nhac, chua duoc chung minh; tu hoc se chinh dan. */
+export const DEFAULT_COEFS: AbsenceCoefs = {
+  att: { GK: 0, CB: 0, FB: 0, CM: 0.05, W: 0.10, ST: 0.08 },
+  def: { GK: 0.05, CB: 0.05, FB: 0.02, CM: 0.03, W: 0, ST: 0 },
 };
+export const COEF_MAX = 0.15;
 
-/** Impact_RQI_Penalty moi cau thu vang: am, gioi han -0.05 den -0.15. */
-export function impactPenalty(position: AbsentPosition): number {
-  return -Math.min(0.15, Math.max(0.05, ABSENCE_DEGRADATION[position]));
-}
-
-/** Tong penalty cua cac cau thu vang (khong gioi han tong; noi goi quyet dinh). */
-export function rqiImpact(absences: AbsentPosition[]): number {
-  return absences.reduce((s, p) => s + impactPenalty(p), 0);
+/** He so nhan xG: att ap vao doi vang nguoi (san 0.7), def ap vao doi thu (tran 1.3). */
+export function absenceImpact(absences: AbsentPosition[], coefs: AbsenceCoefs = DEFAULT_COEFS): { att: number; def: number } {
+  const sum = (t: Record<CoefPosition, number>) => absences.reduce((s, p) => s + (p === "OTHER" ? 0 : t[p]), 0);
+  return { att: Math.max(0.7, 1 - sum(coefs.att)), def: Math.min(1.3, 1 + sum(coefs.def)) };
 }

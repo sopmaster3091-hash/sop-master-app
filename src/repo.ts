@@ -1,3 +1,4 @@
+import type { AbsenceCoefs } from "../engine/rqi.ts";
 // Lop truy cap du lieu cho duong ong. Co ban Supabase (that) va ban bo nho (kiem thu).
 import { mergeXg, toBackupRow } from "./pipeline/backup.ts";
 import type { H2HItem } from "./providers/types.ts";
@@ -32,6 +33,7 @@ export interface XgRow { team: string; date: string; opponent: string; xg: numbe
 export interface CardRow { fotmob_match_id?: string; league: string; date: string; home: string; away: string; referee: string | null; hf: number | null; af: number | null; hy: number | null; ay: number | null; hr: number | null; ar: number | null }
 
 export interface Repo {
+  getAbsenceCoefs?(): Promise<AbsenceCoefs | null>;
   /** Dòng tiền moneyway (bảng moneyway_snapshots) của một trận: mốc T2H hiện tại và T3H trước đó. Tuỳ chọn: repo giả lập không cần có. */
   /** Thong ke phong cach tung tran (match_team_stats). */
   upsertMatchTeamStats?(rows: Record<string, unknown>[]): Promise<void>;
@@ -287,6 +289,10 @@ export class SupabaseRepo implements Repo {
   }
   loadCoachCareer() { return this.select<{ coach_a_key: string; coach_b_key: string; a_wins: number; draws: number; b_wins: number }>("coach_h2h_career", { select: "coach_a_key,coach_b_key,a_wins,draws,b_wins", limit: "5000" }); }
   loadCoachTenures() { return this.select<CoachTenure>("coach_tenures", { select: "club_id,coach_key,coach_name,start_date,end_date", order: "start_date.asc", limit: "5000" }); }
+  async getAbsenceCoefs(): Promise<AbsenceCoefs | null> {
+    const rows = await this.select<{ coefs: AbsenceCoefs }>("coef_runs", { select: "coefs", applied: "eq.true", order: "decided_at.desc", limit: "1" });
+    return rows[0]?.coefs ?? null;
+  }
   async getFlag(flag: string) {
     const rows = await this.select<FlagRow>("system_flags", { select: "flag,active,reason,set_at,cleared_at,cleared_by", flag: `eq.${flag}` });
     return rows[0] ?? null;

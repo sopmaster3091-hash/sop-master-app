@@ -86,9 +86,10 @@
     if (!shown().length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(state.tab === 4 ? G4.emptyText(auditView(), { lang: state.lang }) : t("empty")) + "</div>"; return; }
     var make = state.tab === 4 ? G4.auditCardHtml : state.tab === 3 ? G3.lockCardHtml : state.tab === 2 ? S.trackCardHtml : S.cardHtml;
     var av = state.tab === 4 ? auditView() : null;
-    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang, week: state.week }, dayTickets(av.day)) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
+    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang, tz: state.tz, week: state.week }, dayTickets(av.day)) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
+    if (av) html += G4.parlayHtml(dayTickets(av.day), { lang: state.lang, tz: state.tz });
     if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz });
     el.innerHTML = html;
   }

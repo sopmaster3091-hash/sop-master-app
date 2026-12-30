@@ -1,6 +1,6 @@
 // Phân tích đội hình từ nhật ký phút thi đấu (player_minutes_log): vai trò theo sơ đồ, trụ cột vắng (E-03), RQI (E-09), LFI (E-07).
 // Nhật ký chỉ có từ lúc GĐ4b bắt đầu chạy nên NHỮNG TRẬN ĐẦU TIÊN các giá trị này là null (thiếu dữ liệu), không điền thay (D1).
-import { fatigueUnits, K_COMP, overloadFactor, lfi as lfiEngine, rqiPct, rqiImpact } from "../../engine/index.ts";
+import { fatigueUnits, K_COMP, overloadFactor, lfi as lfiEngine, rqiPct } from "../../engine/index.ts";
 import type { AbsentPosition, CompetitionKind, Missing, MinuteEntry } from "../../engine/index.ts";
 import type { MinuteRow, UnavailableRow } from "../repo.ts";
 import type { PlayerLine } from "../providers/types.ts";
@@ -27,14 +27,14 @@ export function withRoles(players: PlayerLine[]): LineupPlayer[] {
 }
 
 const family = (r: RoleCode | string | null): string => (r === "GK" ? "G" : r === "CB" || r === "FB" ? "D" : r === "CM" ? "M" : r === "W" || r === "ST" ? "A" : "M");
-const toAbsent = (r: RoleCode | string | null): AbsentPosition => (r === "GK" || r === "CB" || r === "CM" || r === "ST" || r === "FB" ? r : "OTHER");
+const toAbsent = (r: RoleCode | string | null): AbsentPosition => (r === "GK" || r === "CB" || r === "CM" || r === "W" || r === "ST" || r === "FB" ? r : "OTHER");
 
 export interface SquadResult {
   usualKnown: boolean;
   coreAbsent: { gk: boolean; cb: boolean; cm: boolean; st: boolean } | null;
   absentNames: string[];
   rqi: number | null;
-  impact: number | null;            // tổng Impact_RQI_Penalty (âm), áp vào xG của đội
+  absent: AbsentPosition[] | null;  // vị trí chủ lực không có tên trong đội hình đăng ký
   lfi: number | null;
   fatigue?: number | null;          // do ton suc trung binh doi da chinh, don vi tran/tuan
   keyFoulsAvg: number | null;       // số lỗi TB/trận cao nhất trong các hậu vệ + tiền vệ trung tâm đá chính hôm nay (công thức 4)
@@ -59,7 +59,7 @@ export function returnFactor(playerId: string, club: MinuteRow[], injuries: Unav
 }
 
 export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs: PlayerLine[]; log: MinuteRow[]; kickoff: Date; injuries?: UnavailableRow[] }): SquadResult {
-  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, impact: null, lfi: null, keyFoulsAvg: null, defErrors: null, notes: [] };
+  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, absent: null, lfi: null, keyFoulsAvg: null, defErrors: null, notes: [] };
   const club = a.log.filter((r) => r.club_id === a.clubId);
   const matches = [...new Map(club.map((r) => [r.match_ref, r.match_date])).entries()].sort((x, y) => y[1].localeCompare(x[1]));
   const last5 = new Set(matches.slice(0, 5).map((m) => m[0]));
@@ -114,7 +114,7 @@ export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs
   res.absentNames = outOfSquad.map(([, v]) => v.name);
   const has = (role: string) => outOfSquad.some(([, v]) => v.role === role);
   res.coreAbsent = { gk: has("GK"), cb: has("CB"), cm: has("CM"), st: has("ST") };
-  res.impact = rqiImpact(notStarting.map(([, v]) => toAbsent(v.role)));
+  res.absent = outOfSquad.map(([, v]) => toAbsent(v.role));
 
   // ---- RQI: người thay thế = cầu thủ đá chính hôm nay không thuộc nhóm chủ lực, ghép theo vai trò rồi theo nhóm vị trí ----
   const usualIds = new Set(usual.map(([id]) => id));

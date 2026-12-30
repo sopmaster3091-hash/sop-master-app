@@ -1,3 +1,4 @@
+import type { AbsenceCoefs } from "../../engine/rqi.ts";
 // GD3 Lock-in, 3 mốc: G3A (T-60, cửa sổ 60..35 phút): xác minh đội hình, tính Edge, ra Tầng 1/2 tạm.
 // G3B (T-30, cửa sổ 30..10 phút): chốt FINAL_LOCKED. G3C (T-15, cửa sổ 15..5 phút): Circuit Breaker lớp 1, quét lại đội hình lúc khởi động;
 // nếu một trụ cột GK/CB/CM/ST của đội hình đã chốt bị thay ra thì hủy Tầng 1, hủy kèo ủng hộ đội gãy trục, dồn sang kèo an toàn khác.
@@ -12,7 +13,7 @@ import type { BaselineRow, ClubMeta, LockinRow, MinuteRow, UnavailableRow, Parla
 import {
   assignTiers, brakeLevel, goalBetsClash, buildTickets, candidateCode, capByDailyBankroll, coachChangeActive, D6_SHRINK, dateUtc, DEFAULT_MODEL_WEIGHT,
   DAILY_BANKROLL, e07XgMultiplier, lfiLevel, modelCandidates, PARLAY, rule_checkCoreAxis, rule_checkLfi, rule_checkRqi, tierStakes, weeklyBrake,
-  availableBankroll, pickScore, defensivePenalty, rqiImpact, spAdjust, SP_EDGE_G3_TRIGGER, spEdge, styleMatchup, styleTags, THRESHOLDS, wpf,
+  availableBankroll, pickScore, defensivePenalty, absenceImpact, spAdjust, SP_EDGE_G3_TRIGGER, spEdge, styleMatchup, styleTags, THRESHOLDS, wpf,
 } from "../../engine/index.ts";
 import type { AbsentPosition, Candidate, PoolLeg, Side, TierPick, TierStakes } from "../../engine/index.ts";
 import { applyMotivation, computeMotivation, NO_MOTIVATION } from "./motivationTrigger.ts";
@@ -67,6 +68,7 @@ export interface LockinReport {
 
 // ------------------------------------------------------------------ đánh giá một trận (hàm thuần)
 export interface EvalInput {
+  coefs?: AbsenceCoefs;                                  // he so vang nguoi (mac dinh neu thieu)
   b: BaselineRow; lineups: FixtureDetail["lineups"]; consensus: Consensus | null; tracking: TrackingRow | null;
   homeClub: string; awayClub: string; log: MinuteRow[]; injuries?: UnavailableRow[]; kickoff: Date; stakes: TierStakes; d6: { home: boolean; away: boolean };
   styles?: { home: string | null; away: string | null };   // clubs.style_note, cho công thức 8 (TSS)
@@ -150,8 +152,9 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   if (lh !== null && la !== null) {
     ({ h: lh, a: la } = applyMotivation({ h: lh, a: la }, mot));
     if (mot.status === "OK" && ((mot.home?.factor ?? 1) > 1 || (mot.away?.factor ?? 1) > 1)) labels.push(`CT6 dong luc: nha x${mot.home?.factor ?? 1}, khach x${mot.away?.factor ?? 1}`);
-    if (sqH.impact !== null) lh *= Math.max(0.7, 1 + sqH.impact);
-    if (sqA.impact !== null) la *= Math.max(0.7, 1 + sqA.impact);
+    const absH = absenceImpact(sqH.absent ?? [], i.coefs), absA = absenceImpact(sqA.absent ?? [], i.coefs);
+    lh *= absH.att * absA.def;
+    la *= absA.att * absH.def;
     if (sqH.fatigue != null && sqA.fatigue != null) {
       const fh = fatigueXgFactor(sqH.fatigue, sqA.fatigue), fa = fatigueXgFactor(sqA.fatigue, sqH.fatigue);
       lh *= fh; la *= fa;
@@ -273,7 +276,7 @@ export const backsOfCode = (code: string): Side | null => {
 const backsOfPick = (p: { market?: string; selection?: string } | null): Side | null =>
   p && (p.market === "1X2" || p.market === "AH") ? (p.selection === "HOME" ? "home" : p.selection === "AWAY" ? "away" : null) : null;
 
-export interface BreakerInput { lock: LockinRow; lineups: FixtureDetail["lineups"]; stakes: TierStakes; consensus?: Consensus | null }
+export interface BreakerInput { lock: LockinRow; lineups: FixtureDetail["lineups"]; stakes: TierStakes; consensus?: Consensus | null; coefs?: AbsenceCoefs }
 export interface BreakerOutcome {
   checked: boolean;                       // false = chưa có đội hình T-15, thử lại ở lượt sau
   broken: Side[]; removed: { side: Side; name: string; role: string }[];
@@ -318,8 +321,10 @@ export function evaluateBreaker(i: BreakerInput): BreakerOutcome {
   if (consensus && lam && (t1 || t2)) {
     let lh = lam.h, la = lam.a;
     for (const side of broken) {
-      const f = Math.max(0.7, 1 + rqiImpact(removed.filter((r) => r.side === side).map((r) => r.role as AbsentPosition)));
-      if (side === "home") lh *= f; else la *= f;
+      // Chi tinh he so cho nguoi bi rut han khoi danh sach (khong con ca tren ghe du bi).
+      const gone = removed.filter((r) => r.side === side && !L[side].subs.some((s) => nameKey(s.name) === nameKey(r.name)));
+      const f = absenceImpact(gone.map((r) => r.role as AbsentPosition), i.coefs);
+      if (side === "home") { lh *= f.att; la *= f.def; } else { la *= f.att; lh *= f.def; }
     }
     const cands = modelCandidates(lh, la, marketInput(consensus), DEFAULT_MODEL_WEIGHT, payload.d6 ? D6_SHRINK : 0);
     const re = assignTiers(cands, {
@@ -372,6 +377,8 @@ function lockSnapshot(stage: G3Stage, f: Record<string, unknown>, brakeLevel: nu
 export async function runLockin(d: LockinDeps): Promise<LockinReport> {
   const e17 = await d.repo.getFlag(E17_LOCK);
   const locked = e17?.active === true;   // vach do hieu chinh: khong phat tin hieu moi, ve cu van tat toan o GD4b
+  // He so vang nguoi da tu hoc; bang chua tao hoac doc loi thi dung he so mac dinh.
+  const coefs = (await d.repo.getAbsenceCoefs?.().catch(() => null)) ?? undefined;
   const rep: LockinReport = { e17Locked: locked, considered: 0, written: 0, locked: 0, ticketsCreated: 0, breakers: 0, skipped: [], stoppedEarly: null, notes: [] };
   const iso = (m: number) => new Date(d.now.getTime() + m * 60000).toISOString().replace("Z", "+00:00");
   const horizon = await d.repo.baselinesSince(iso(-30), iso(G3_WINDOW.horizonAfter));
@@ -461,7 +468,7 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
             let fresh: Consensus | null = null;
             try { const bk = await loc.oddsFor(b, fxId); fresh = bk ? buildConsensus(bk) : null; }
             catch (e) { if (!(e instanceof OutOfBudget) && !(e instanceof ProviderError)) throw e; }   // lỗi kèo không được chặn việc hủy lệnh
-            const out = evaluateBreaker({ lock: prior, lineups: details.get(fxId)?.lineups ?? null, stakes: brake.stakes, consensus: fresh });
+            const out = evaluateBreaker({ lock: prior, lineups: details.get(fxId)?.lineups ?? null, stakes: brake.stakes, consensus: fresh, coefs });
             if (!out.checked) { await d.repo.logScans([{ match_id: b.match_id, stage: st, ok: false, note: "chua co doi hinh T-15" }]); continue; }
             if (out.row) { await d.repo.upsertLockins([out.row]); locks.set(b.match_id, { ...prior, ...out.row } as LockinRow); }
             if (out.broken.length > 0) {
@@ -480,7 +487,7 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
           } catch (e) { motivation = { ...NO_MOTIVATION, status: "THIEU_DU_LIEU", note: `loi tinh dong luc: ${String(e).slice(0, 120)}` }; }
           const table = (await d.repo.correctScoreFor?.([b.match_id]).catch(() => []))?.[0]?.scores;
           const ev = evaluateMatch({
-            motivation, scores: table,
+            motivation, scores: table, coefs,
             b, lineups: details.get(fxId)?.lineups ?? null, consensus, tracking: trackings.get(b.match_id) ?? null,
             homeClub: cl.home, awayClub: cl.away, log, injuries, kickoff: new Date(b.kickoff_time_gmt7), stakes: brake.stakes,
             d6: { home: await d6Of(meta.get(cl.home), cl.home, b.league_code), away: await d6Of(meta.get(cl.away), cl.away, b.league_code) },

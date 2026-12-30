@@ -183,13 +183,22 @@ test("GD4: lai/lo rong GOM ky so Tang 4; ty le \"keo co lai\" chi dem Tang 1+2; 
   assert.ok(A.auditCardHtml(m, CTX).includes("-20"), "the tran hien lai/lo rong da gom ky so");
   // tong ket: 2 tran. Tran 1: T1 +20, T2 -35, ky so -5 => -20. Tran 2: T1 -45, ky so +40 => -5.
   const b = { ...m, match_id: "b", tier1_result_pnl: -45, tier2_result_pnl: null, tier4_score_result_pnl: 40, net_pnl_coin: -5 };
-  const sum = A.summaryHtml([m, b], { ...CTX, week: { net: 12.5, label: "25/12–01/01" } }, []);
+  const sum = A.summaryHtml([m, b], { ...CTX, tz: "Asia/Ho_Chi_Minh", week: { net: 12.5, from: "2026-12-24T23:00:00.000Z", to: "2026-12-31T23:00:00.000Z" } }, []);
   assert.ok(sum.includes("-25"), "lai/lo rong = -20 + -5 = -25 (da gom ky so): " + sum);
   assert.ok(sum.includes("1/3 (33,3%)"), "keo co lai chi dem Tang 1+2 (1 thang / 3 keo), ky so khong lam doi: " + sum);
   assert.ok(sum.includes("Lãi / lỗ tỷ số") && sum.includes("+35"), sum);
   assert.ok(sum.includes("Tỷ số có lãi") && sum.includes("1/2 (50%)"), sum);
-  assert.ok(sum.includes("Tuần T6–T6 (25/12–01/01)") && sum.includes("+12.5"), sum);
+  assert.ok(sum.includes("06:00 25/12 – 06:00 01/01") && sum.includes("+12.5"), sum);
   // khong co ky so, chua co tong tuan: 3 o van hien, o trong
   const none = A.summaryHtml([base], CTX, []);
   assert.ok(none.includes("Lãi / lỗ tỷ số") && none.includes("Tỷ số có lãi") && none.includes("Tuần T6–T6") && none.includes("- (-%)"), none);
+});
+
+test("o lai tuan doi theo mui gio; bang xien cuoi GD4 ghi thang/thua tung tran", () => {
+  const week = { net: 1, from: "2026-12-24T23:00:00.000Z", to: "2026-12-31T23:00:00.000Z" };
+  assert.ok(A.summaryHtml([base], { ...CTX, tz: "UTC", week }, []).includes("23:00 24/12 – 23:00 31/12"));
+  const html = A.parlayHtml([{ legs: 2, gross_odds: 3.5, status: "SETTLED", result_pnl: -15, legs_detail: [
+    { match_title: "Tottenham vs Brighton", market_code: "OU_OVER_2.5", odds: 1.9, ft: "3-1", result: "WIN", kickoff_time_gmt7: "2026-12-30T02:30:00+07:00" },
+    { match_title: "Hull vs Leeds", market_code: "OU_UNDER_2.5", odds: 1.85, ft: "0-5", result: "LOSE", kickoff_time_gmt7: "2026-12-30T02:30:00+07:00" }] }], CTX);
+  for (const x of ["Bảng xiên", "Thắng", "Thua", "0 - 5", "-15 Coin"]) assert.ok(html.includes(x), x);
 });

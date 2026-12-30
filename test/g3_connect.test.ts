@@ -182,7 +182,8 @@ test("phanh tran T-15: thay khong phai tru cot (canh) thi khong phanh; thieu doi
   assert.equal(w.row!.tier1_line_odds_stakes, undefined, "khong phanh thi khong dong vao Tang 1");
   assert.equal(evaluateBreaker({ lock, lineups: null, stakes: tierStakes(0) }).checked, false);
   const lock2 = mkLock(2.0, 1.0);
-  const out = evaluateBreaker({ lock: lock2, lineups: { home: swapped("102"), away: side(XI) }, stakes: tierStakes(0), consensus: (lock2.lockin_payload as { consensus: never }).consensus });
+  const out = evaluateBreaker({ lock: lock2, lineups: { home: swapped("102"), away: side(XI) }, stakes: tierStakes(0), consensus: (lock2.lockin_payload as { consensus: never }).consensus,
+    coefs: { att: { GK: 0, CB: 0.11, FB: 0, CM: 0, W: 0, ST: 0 }, def: { GK: 0, CB: 0, FB: 0, CM: 0, W: 0, ST: 0 } } });
   assert.equal(pk(out.row!.tier2_line_odds_stakes)?.stake, 35);
   assert.equal(backsOfCode("AH_HOME_-1"), "home"); assert.equal(backsOfCode("OU_OVER_2.5"), null);
 });

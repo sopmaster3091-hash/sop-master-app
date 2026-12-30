@@ -1,5 +1,6 @@
 import { handleApi } from "./matchesApi.ts";
 import type { Env as ApiEnv } from "./matchesApi.ts";
+import { handleDuyet } from "./duyet.ts";
 import { SupabaseRepo } from "./repo.ts";
 import { buildProviders } from "./pipeline/providers.ts";
 import { runBaseline } from "./pipeline/baseline.ts";
@@ -33,6 +34,7 @@ export interface Env extends ApiEnv, DispatchEnv {
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
+    if (url.pathname === "/api/duyet") return handleDuyet(req, env);
     if (url.pathname.startsWith("/api/")) return handleApi(req, env);
     return env.ASSETS.fetch(req);
   },

@@ -40,6 +40,12 @@
     auCorners: L("Corners", "Corners", "Córners", "Ecken", "Calci d'angolo", "Phạt góc"),
     auCards: L("Card points", "Points de cartons", "Puntos de tarjetas", "Kartenpunkte", "Punti cartellini", "Thẻ phạt"),
     auCardNote: L("Yellow = 1, red = 2, second yellow (red) = 3. Only players who took the pitch.", "Jaune = 1, rouge = 2, second jaune (rouge) = 3. Seulement les joueurs entrés sur le terrain.", "Amarilla = 1, roja = 2, segunda amarilla (roja) = 3. Solo jugadores que pisaron el campo.", "Gelb = 1, Rot = 2, Gelb-Rot = 3. Nur Spieler, die auf dem Platz standen.", "Giallo = 1, rosso = 2, doppio giallo (rosso) = 3. Solo giocatori scesi in campo.", "Vàng = 1, đỏ = 2, vàng thứ hai thành đỏ = 3. Chỉ tính cầu thủ đã vào sân."),
+    auLegWin: L("Won", "Gagné", "Ganada", "Gewonnen", "Vinta", "Thắng"),
+    auLegHalfWin: L("Half won", "Demi-gagné", "Media ganada", "Halb gewonnen", "Mezza vinta", "Thắng nửa"),
+    auLegPush: L("Push", "Remboursé", "Nula", "Einsatz zurück", "Rimborso", "Hòa kèo"),
+    auLegHalfLose: L("Half lost", "Demi-perdu", "Media perdida", "Halb verloren", "Mezza persa", "Thua nửa"),
+    auLegLose: L("Lost", "Perdu", "Perdida", "Verloren", "Persa", "Thua"),
+    auLegWait: L("Pending", "En attente", "Pendiente", "Offen", "In attesa", "Chờ kết quả"),
     auSumNet: L("Net result", "Résultat net", "Resultado neto", "Netto-Ergebnis", "Risultato netto", "Lãi / lỗ ròng"),
   };
   Object.keys(STR).forEach(function (k) { S.T[k] = STR[k]; });
@@ -60,6 +66,32 @@
   function singleNet(m) {
     var a = coinNum(m.tier1_result_pnl), b = coinNum(m.tier2_result_pnl), c = coinNum(m.tier4_score_result_pnl);   // lai/lo rong gom ca ky so Tang 4 (don le); ty le "keo co lai" o duoi chi dem Tang 1+2
     return a === null && b === null && c === null ? null : coinNum((a || 0) + (b || 0) + (c || 0));
+  }
+
+  /** Khoang gio cua tuan theo mui gio dang chon tren app, vd "06:00 25/12 – 06:00 01/01". */
+  function weekRange(week, ctx) {
+    if (!week || !week.from || !week.to) return "";
+    var at = function (iso) { var p = S.formatKickoff(iso, ctx.tz, ctx.lang).split(" - "); return p[1] + " " + p[0]; };
+    return at(week.from) + " – " + at(week.to);
+  }
+
+  var LEG_RESULT = { WIN: ["auLegWin", "ok"], HALF_WIN: ["auLegHalfWin", "ok"], PUSH: ["auLegPush", "muted"], HALF_LOSE: ["auLegHalfLose", "bad"], LOSE: ["auLegLose", "bad"] };
+  /** Cuoi GD4: cac phieu xien da chot o GD3, thang/thua o tran nao. */
+  function parlayHtml(tickets, ctx) {
+    var lang = ctx.lang;
+    if (!tickets) return "";
+    var body = tickets.length ? tickets.map(function (k) {
+      var done = k.status === "SETTLED" && coinNum(k.result_pnl) !== null;
+      return '<div class="ticket"><div class="thead"><b>' + esc(String(k.legs)) + " " + esc(t(lang, "legs")) + " @ " + esc(S.fmtOdd(k.gross_odds)) + "</b>" +
+        '<b class="tone-' + (done ? tone(k.result_pnl) : "muted") + '">' + esc(done ? coinText(k.result_pnl) : t(lang, "auLegWait")) + "</b></div>" +
+        (k.legs_detail || []).map(function (l) {
+          var r = LEG_RESULT[l.result] || ["auLegWait", "muted"];
+          return '<div class="leg"><div class="lgt"><b>' + esc(l.match_title || l.match_id) + (l.ft ? " (" + esc(scoreText(l.ft)) + ")" : "") + '</b><span class="upd">' +
+            esc(S.formatKickoff(l.kickoff_time_gmt7, ctx.tz, lang)) + " · " + esc(marketText(l.market_code, lang)) + " @ " + esc(S.fmtOdd(l.odds)) +
+            '</span></div><b class="to tone-' + r[1] + '">' + esc(t(lang, r[0])) + "</b></div>";
+        }).join("") + "</div>";
+    }).join("") : '<p class="muted">' + esc(t(lang, "parlayNone")) + "</p>";
+    return '<section class="board"><h2 class="boardtitle"><span>' + esc(t(lang, "parlayTitle")) + "</span></h2>" + body + "</section>";
   }
 
   /** Tong ket trong ngay: so tran da kiem toan, lai/lo rong, so tran co lai.
@@ -91,7 +123,7 @@
     return '<div class="sums">' + tile(t(lang, "auSumAudited"), audited + "/" + list.length, "muted") + tile(t(lang, "auSumNet"), total ? coinText(net) : "—", total ? tone(net) : "muted") + tile(t(lang, "auSumWins"), counted ? wins + "/" + counted : "—", "muted") +
       tile(t(lang, "auSumBets"), ratio(betWins, bets), "muted") + tile(t(lang, "auXienNet"), xienDone ? coinText(xienNet) : "- Coin", xienDone ? tone(xienNet) : "muted") + tile(t(lang, "auSumXienWins"), ratio(xienWins, xien), "muted") +
       tile(t(lang, "auSumScore"), scN ? coinText(scNet) : "- Coin", scN ? tone(scNet) : "muted") + tile(t(lang, "auSumScoreWins"), ratio(scW, scN), "muted") +
-      tile(t(lang, "auSumWeek") + (week && week.label ? " (" + week.label + ")" : ""), week ? coinText(week.net) : "- Coin", week ? tone(week.net) : "muted") + "</div>";
+      tile(weekRange(week, ctx) || t(lang, "auSumWeek"), week ? coinText(week.net) : "- Coin", week ? tone(week.net) : "muted") + "</div>";
   }
 
   /** Quy tac ngay: hien kiem toan hom truoc, den khi tran som nhat hom nay co ket qua thi doi sang hom nay.
@@ -203,7 +235,7 @@
     return "";
   }
 
-  var api = { emptyText: emptyText, bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText, cardsOf: cardsOf,
+  var api = { emptyText: emptyText, bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, parlayHtml: parlayHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText, cardsOf: cardsOf,
     KINDS: ["a_res", "a_pnl"], GATED: ["a_pnl"] };
   if (typeof module === "object" && module.exports) module.exports = api; else root.SopGd4 = api;
 })(typeof self !== "undefined" ? self : this);
