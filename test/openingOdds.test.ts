@@ -77,3 +77,15 @@ test("GD1 co kem ke mo cua: ghi 1X2 chau Au, chap, tai/xiu vao baseline; het ken
   assert.equal(rep3.openingOdds?.missing, 1);
   assert.equal(repo3.baselines.get("20261206_EPL_arsenal_everton")!.odds_1x2_home_opening, undefined);
 });
+
+test("GD1 ghi gia hien tai sau khi da tao tran (khoa ngoai tracking_snapshots)", async () => {
+  const fd: typeof fetch = async (input) => new Response(JSON.stringify({ matches: String(input).includes("/PL/") ? [...epLeagueRaw(),
+    { id: 9001, utcDate: "2026-12-06T12:30:00Z", status: "TIMED", homeTeam: { name: "Arsenal FC" }, awayTeam: { name: "Everton FC" }, score: { fullTime: { home: null, away: null } } }] : [] }), { status: 200 });
+  const api = new ApiFootball("k", fakeApiFootball({ fixtures: [{ id: 7001, home: "Arsenal", away: "Everton", date: "2026-12-06T12:30:00+00:00" }], books: { 7001: [] } }).fetch);
+  api.oddsForLeagueDate = async () => new Map([["7001", [{ name: "Saba", ah: [{ line: -0.75, home: 1.9, away: 1.95 }], ou: [], open: { ah: [{ line: -0.5, home: 1.93, away: 1.93 }], ou: [] } }]]]);
+  const repo = new MemoryRepo(CLUBS), write = repo.upsertTracking.bind(repo);
+  repo.upsertTracking = async (rows) => { for (const r of rows) assert.ok(repo.baselines.has(String(r.match_id)), "chua co tran trong baseline_scans"); await write(rows); };
+  const rep = await runBaseline({ repo, providers: [new FootballData("t", fd)], now: new Date("2026-12-05T23:00:00Z"), leagues: ["EPL"], season: "2026", odds: api });
+  assert.equal(repo.tracking.get("20261206_EPL_arsenal_everton")?.handicap_current, -0.75);
+  assert.ok(!rep.openingOdds?.reasons.some((r) => r.includes("gia hien tai")));
+});
