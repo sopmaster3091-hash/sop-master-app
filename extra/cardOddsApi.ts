@@ -14,6 +14,15 @@ const OP_SLUG: Record<string, [string, RegExp]> = { BUNDESLIGA: ["bundesliga", /
 const norm = (s: string) => s.normalize("NFD").toLowerCase().replace(/\b(fc|afc|cf|sc|ac)\b|[^a-z]/g, "");
 const hit = (names: string[], x: string) => names.some((n) => { const a = norm(n), b = norm(x); return a.length > 2 && b.length > 2 && (a.includes(b) || b.includes(a)); });
 
+const DOMESTIC = new Set(["EPL", "LALIGA", "SERIE_A", "BUNDESLIGA", "LIGUE_1"]);
+/** true = goi The Odds API truoc: 5 giai quoc noi, da tre (02:00-11:59 GMT+7) hoac khac T7/CN (T6, T2, da bu).
+ *  "Ngay bong da" tinh tu 12:00 GMT+7, nen 02:00 sang T7 van la toi T6. */
+export function useOddsApi(league: string, kickoff: string): boolean {
+  if (!DOMESTIC.has(league)) return false;
+  const t = Date.parse(kickoff), hour = new Date(t + 7 * 3600_000).getUTCHours(), day = new Date(t - 5 * 3600_000).getUTCDay();
+  return (hour >= 2 && hour < 12) || (day !== 0 && day !== 6);
+}
+
 /** Dong chinh: cung mot nha cai, bien 0.97..1.12, hai gia can nhat; uu tien Pinnacle. */
 export function pickMain(rows: Row[], type: "chap" | "tx"): (Line & { book: string }) | null {
   const out: (Line & { book: string })[] = [];
@@ -153,18 +162,27 @@ export class CardOddsApi {
     return rows;
   }
 
-  async forMatch(m: { league: string; home: string[]; away: string[] }): Promise<CardResult> {
+  async forMatch(m: { league: string; home: string[]; away: string[]; kickoff?: string; papiOnly?: boolean }): Promise<CardResult> {
     const why: string[] = [];
-    if (!this.leagues.includes(m.league)) this.prepare([...this.leagues, m.league]);
     let tx: ReturnType<typeof pickMain> = null, hc: ReturnType<typeof pickMain> = null;
-    for (const book of this.books) {
+    // Tran thuoc The Odds API: chi chuyen sang OddsPapi khi thieu khoa hoac het han muc.
+    let oddsApiOnly = false;
+    if (m.kickoff && useOddsApi(m.league, m.kickoff) && this.oaKey && !this.oaOff) {
+      try {
+        const rows = await this.fromOddsApi(m.league, m.home, m.away, ["alternate_spreads_cards", "alternate_totals_cards"]);
+        tx = pickMain(rows, "tx"); hc = pickMain(rows, "chap");
+      } catch (e) { why.push((e as Error).message); }
+      oddsApiOnly = !this.oaOff;
+    }
+    if (!oddsApiOnly && !this.leagues.includes(m.league)) this.prepare([...this.leagues, m.league]);
+    for (const book of oddsApiOnly ? [] : this.books) {
       if (tx && hc) break;
       try {
         const rows = await this.fromOddsPapi(book, m.home, m.away);
         tx ??= pickMain(rows, "tx"); hc ??= pickMain(rows, "chap");
       } catch (e) { why.push((e as Error).message); }
     }
-    if (!tx || !hc) {
+    if (!oddsApiOnly && !m.papiOnly && (!tx || !hc)) {
       try {
         const need = [...(hc ? [] : ["alternate_spreads_cards"]), ...(tx ? [] : ["alternate_totals_cards"])];
         const rows = await this.fromOddsApi(m.league, m.home, m.away, need);
