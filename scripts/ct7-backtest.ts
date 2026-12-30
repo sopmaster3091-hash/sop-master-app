@@ -20,10 +20,11 @@ async function learn(rows: Row[]): Promise<string> {
     const link = (id: number, t: string) => `BAM DE DUYET HOAC TU CHOI: ${DUYET_URL}?id=${id}&t=${t}`;
     if (!due) return [`Bo dem: ${n} tran kiem toan, chua toi moc moi.`, last?.status === "cho_duyet" && last.token ? `${last.report}\n\n${link(last.id, last.token)}` : ""].join("\n");
     const current = (await new SupabaseRepo(url, key).getAbsenceCoefs()) ?? DEFAULT_COEFS;
-    const r = learnCoefs(rows, current), token = r.changed ? randomUUID() : null, report = r.lines.join("\n");
+    const r = learnCoefs(rows, current), mark = randomUUID(), report = r.lines.join("\n");
     const cutoff = rows.map((x) => x.date).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? new Date().toISOString();
-    await store.add({ id: due, cutoff, audited: n, applied: false, status: r.changed ? "cho_duyet" : "khong_doi", token, coefs: r.coefs, report });
-    return [`Bo dem: ${n} tran kiem toan (moc ${due * 100}).`, report, "", token ? link(due, token) : "Khong co gi de duyet."].join("\n");
+    await store.add({ id: due, cutoff, audited: n, applied: false, status: r.changed ? "cho_duyet" : "khong_doi", token: mark, coefs: r.coefs, report });
+    const ai = await fetch(`${DUYET_URL.replace("duyet", "tom-tat")}?id=${due}&t=${mark}`).then((x) => (x.ok ? x.text() : "")).catch(() => "");
+    return [`Bo dem: ${n} tran kiem toan (moc ${due * 100}).`, report, "", ai, "", r.changed ? link(due, mark) : "Khong co gi de duyet."].join("\n");
   } catch (e) { process.exitCode = 1; return `TU HOC LOI: ${e instanceof Error ? e.message : e}`; }
 }
 
