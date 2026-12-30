@@ -3,7 +3,7 @@
 import { fetchKqbdRows, kqbdCornersFor } from "../../extra/kqbdCorners.ts";
 import type { KqbdPage } from "../../extra/kqbdCorners.ts";
 import { snapshotRows, linesFromSnapshots, evaluateExtraTracking } from "../../extra/tracking.ts";
-import type { ExtraSnapshotRow, MuPair } from "../../extra/tracking.ts";
+import type { ExtraSnapshotRow, ExtraStage, MuPair } from "../../extra/tracking.ts";
 import { extraLockinInfo } from "../../extra/lockin.ts";
 import { buildCornerStats } from "../../extra/history.ts";
 import type { CornerRow } from "../../extra/history.ts";
@@ -14,15 +14,15 @@ import { candidateCode } from "../../engine/market.ts";
 import type { ExtraLine } from "../../extra/extraOdds.ts";
 import type { BaselineRow, Repo } from "../repo.ts";
 import { supabaseAuthHeaders } from "../keys.ts";
-import { pickStage, SNAPSHOT_STAGE, clubIdsFromMatchId } from "./tracking.ts";
+import { clubIdsFromMatchId } from "./tracking.ts";
 
 export interface SideDb {
   upsertSide(row: Record<string, unknown>): Promise<void>;
   upsertExtraSnapshots(rows: Record<string, unknown>[]): Promise<void>;
-  snapshotsFor(matchId: string, stage: string): Promise<ExtraSnapshotRow[]>;
+  snapshotsFor(matchId: string, stage: string, kind?: "CORNER" | "CARD"): Promise<ExtraSnapshotRow[]>;
   movementOf(matchId: string): Promise<Record<string, unknown>[]>;
   upsertCornerHistory?(rows: Record<string, unknown>[]): Promise<void>;
-  /** GD3: gia goc moi nhat da luu (uu tien T2H, khong co thi T3H). */
+  /** GD3: gia goc moi nhat da luu (moc gan gio da nhat). */
   latestCornerLines?(matchId: string): Promise<ExtraLine[]>;
   /** GD3: lich su goc cua cac CLB (team = club_id), moi nhat truoc. */
   cornerHistory?(teams: string[]): Promise<CornerRow[]>;
@@ -47,8 +47,8 @@ export class SupabaseSideDb implements SideDb {
   }
   upsertSide(row: Record<string, unknown>) { return this.upsert("match_side_markets", [{ ...row, updated_at: new Date().toISOString() }], "match_id"); }
   upsertExtraSnapshots(rows: Record<string, unknown>[]) { return this.upsert("extra_odds_snapshots", rows, "match_id,stage,kind,market,line,bookmaker"); }
-  async snapshotsFor(matchId: string, stage: string) {
-    return this.select<ExtraSnapshotRow>("extra_odds_snapshots", { select: "match_id,stage,captured_at,kind,market,line,price_a,price_b,bookmaker", match_id: `eq.${matchId}`, stage: `eq.${stage}`, kind: "eq.CORNER", limit: "50" })
+  async snapshotsFor(matchId: string, stage: string, kind: "CORNER" | "CARD" = "CORNER") {
+    return this.select<ExtraSnapshotRow>("extra_odds_snapshots", { select: "match_id,stage,captured_at,kind,market,line,price_a,price_b,bookmaker", match_id: `eq.${matchId}`, stage: `eq.${stage}`, kind: `eq.${kind}`, limit: "50" })
       .then((rows) => rows.map((r) => ({ ...r, line: Number(r.line), price_a: Number(r.price_a), price_b: Number(r.price_b) })));
   }
   async movementOf(matchId: string) {
@@ -56,9 +56,9 @@ export class SupabaseSideDb implements SideDb {
     return Array.isArray(rows[0]?.odds_movement) ? rows[0].odds_movement! : [];
   }
   async latestCornerLines(matchId: string): Promise<ExtraLine[]> {
-    const rows = (await this.select<ExtraSnapshotRow>("extra_odds_snapshots", { select: "match_id,stage,captured_at,kind,market,line,price_a,price_b,bookmaker", match_id: `eq.${matchId}`, stage: "in.(T2H,T3H)", kind: "eq.CORNER", limit: "100" }))
+    const rows = (await this.select<ExtraSnapshotRow>("extra_odds_snapshots", { select: "match_id,stage,captured_at,kind,market,line,price_a,price_b,bookmaker", match_id: `eq.${matchId}`, stage: "in.(CLOSING,T30M,T1H,T2H,T3H)", kind: "eq.CORNER", limit: "100" }))
       .map((r) => ({ ...r, line: Number(r.line), price_a: Number(r.price_a), price_b: Number(r.price_b) }));
-    const pick = rows.some((r) => r.stage === "T2H") ? "T2H" : "T3H";
+    const pick = (["CLOSING", "T30M", "T1H", "T2H", "T3H"] as const).find((s) => rows.some((r) => r.stage === s));
     return linesFromSnapshots(rows.filter((r) => r.stage === pick));
   }
   async cornerHistory(teams: string[]): Promise<CornerRow[]> {
@@ -91,18 +91,35 @@ export function sideRowFromLines(matchId: string, lines: ExtraLine[]): Record<st
   return row;
 }
 
-/** Bien dong goc: gia luc T3H (mo) so voi hien tai, chi khi CUNG dong. Nhom `corner` de giao dien xep muc Phat goc. */
-export function cornerMovement(open: ExtraLine[], now: ExtraLine[]): Record<string, unknown>[] {
+/** Moc luu gia goc/the theo so phut con lai, cung cua so voi keo chinh. Ngoai cua so -> null. */
+export function extraStage(minutes: number): ExtraStage | null {
+  const windows: [ExtraStage, number, number][] = [["T3H", 180, 135], ["T2H", 120, 80], ["T1H", 60, 30], ["T30M", 30, 15], ["CLOSING", 15, 0]];
+  return windows.find(([, max, min]) => minutes <= max && minutes > min)?.[0] ?? null;
+}
+
+/** Gia mo (moc G1): da luu thi giu nguyen; loai keo nao chua co thi lay tu `seed` va luu lai. */
+async function openLines(db: SideDb, matchId: string, kind: "CORNER" | "CARD", seed: ExtraLine[], now: Date): Promise<ExtraLine[]> {
+  const saved = linesFromSnapshots(await db.snapshotsFor(matchId, "G1", kind));
+  const add = seed.filter((l) => l.kind === kind && !saved.some((s) => s.market === l.market));
+  if (add.length) await db.upsertExtraSnapshots(snapshotRows(matchId, "G1", add, now) as unknown as Record<string, unknown>[]);
+  return [...saved, ...add];
+}
+
+/** Gia mo so voi gia hien tai. Dong da doi van so, ghi kem dong luc mo (openLine, am = nha chap) de giao dien hien ro. */
+function extraMoves(group: "corner" | "card", open: ExtraLine[], now: ExtraLine[]): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   for (const c of now) {
-    if (c.kind !== "CORNER") continue;
-    const o = open.find((x) => x.kind === "CORNER" && x.market === c.market && x.line === c.line);
+    if (c.kind !== (group === "corner" ? "CORNER" : "CARD")) continue;
+    const o = open.find((x) => x.kind === c.kind && x.market === c.market);
     if (!o) continue;
+    const moved = o.line === c.line ? {} : { openLine: o.line };
     const [la, lb] = c.market === "AH" ? ["AH home", "AH away"] : ["Over", "Under"];
-    out.push({ group: "corner", label: la, open: o.a, now: c.a }, { group: "corner", label: lb, open: o.b, now: c.b });
+    out.push({ group, label: la, open: o.a, now: c.a, ...moved }, { group, label: lb, open: o.b, now: c.b, ...moved });
   }
   return out;
 }
+export const cornerMovement = (open: ExtraLine[], now: ExtraLine[]) => extraMoves("corner", open, now);
+export const cardMovement = (open: ExtraLine[], now: ExtraLine[]) => extraMoves("card", open, now);
 
 export interface SideDeps { repo: Repo; db: SideDb; now: Date; fetchRows?: () => Promise<KqbdPage>; horizonHours?: number }
 export interface SideReport { considered: number; matched: number; written: number; snapshots: number; skipped: { match: string; reason: string }[]; error: string | null }
@@ -130,13 +147,11 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
     if (!row) { rep.skipped.push({ match: b.match_id, reason: r.why.join("; ") || "khong co keo goc" }); continue; }
     rep.matched++;
     try {
-      const minutes = (kickoffUtc.getTime() - d.now.getTime()) / 60000, g2 = pickStage(minutes), stage = g2 ? SNAPSHOT_STAGE[g2] : null;
+      const stage = extraStage((kickoffUtc.getTime() - d.now.getTime()) / 60000);
       if (stage) { const snaps = snapshotRows(b.match_id, stage, r.lines.filter((l) => l.kind === "CORNER"), d.now); await d.db.upsertExtraSnapshots(snaps as unknown as Record<string, unknown>[]); rep.snapshots += snaps.length; }
-      // Moc goc GD1: luu lan dau thay keo goc, khong ghi de; chua co thi lui ve moc T-3h.
-      let first = linesFromSnapshots(await d.db.snapshotsFor(b.match_id, "G1"));
-      if (!first.length && !stage) await d.db.upsertExtraSnapshots(snapshotRows(b.match_id, "G1" as never, r.lines.filter((l) => l.kind === "CORNER"), d.now) as unknown as Record<string, unknown>[]);
-      const t3h = first.length ? first : stage === "T3H" ? [] : linesFromSnapshots(await d.db.snapshotsFor(b.match_id, "T3H"));
-      const mv = cornerMovement(t3h, r.lines);
+      const t3h = linesFromSnapshots(await d.db.snapshotsFor(b.match_id, "T3H"));
+      const open = await openLines(d.db, b.match_id, "CORNER", t3h.length ? t3h : r.lines, d.now);
+      const mv = cornerMovement(open, r.lines);
       if (mv.length) row.odds_movement = [...(await d.db.movementOf(b.match_id)).filter((m) => (m.group ?? "full") !== "corner"), ...mv];
       await d.db.upsertSide(row); rep.written++;
     } catch (x) { rep.skipped.push({ match: b.match_id, reason: `ghi loi: ${x instanceof Error ? x.message : x}` }); }
@@ -144,45 +159,45 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
   return rep;
 }
 
-// ------------------------------------------------------------------ Bien dong keo THE
-/** Mo = keo the GD1 da luu (match_side_markets.card_*), hien tai = gia vua lay lai. Chi so khi CUNG dong. */
-export function cardMovement(open: ExtraLine[], now: ExtraLine[]): Record<string, unknown>[] {
-  const out: Record<string, unknown>[] = [];
-  for (const c of now) {
-    // Dong da doi thi van so sanh, ghi kem dong hien tai (nowLine) de giao dien hien ro.
-    const o = open.find((x) => x.market === c.market && x.line === c.line) ?? open.find((x) => x.market === c.market);
-    if (!o) continue;
-    const moved = o.line === c.line ? {} : { nowLine: c.line };
-    const [la, lb] = c.market === "AH" ? ["AH home", "AH away"] : ["Over", "Under"];
-    out.push({ group: "card", label: la, open: o.a, now: c.a, ...moved }, { group: "card", label: lb, open: o.b, now: c.b, ...moved });
-  }
-  return out;
-}
-
+// ------------------------------------------------------------------ Keo THE
 type CardQuote = { line: number; a: number; b: number } | null | undefined;
-/** Lay lai keo the MOT lan moi tran, trong cua so quet GD2 (T-3h/T-2h), de tiet kiem luot API. Khong ghi de gia mo. */
-export async function runCardMovement(d: { repo: Repo; db: SideDb; now: Date; fetchCards: (m: { league: string; home: string[]; away: string[] }) => Promise<{ main: CardQuote; hcp?: CardQuote }> }): Promise<{ written: number; skipped: string[] }> {
+/** Lay keo the o GD2 (T-2h) va T-30p; GD1 lay o baseline. Moi moc chi THU mot lan (ca khi loi/chua co keo) de giu han muc API free.
+ *  Cot card_* giu gia MOI NHAT (giong goc); gia mo nam o moc G1 va trong odds_movement. */
+export async function runCardMovement(d: { repo: Repo; db: SideDb; now: Date; prepare?: (leagues: string[]) => void; fetchCards: (m: { league: string; home: string[]; away: string[] }) => Promise<{ main: CardQuote; hcp?: CardQuote }> }): Promise<{ written: number; skipped: string[] }> {
   const rep = { written: 0, skipped: [] as string[] };
   const iso = (ms: number) => new Date(d.now.getTime() + ms).toISOString().replace("Z", "+00:00");
-  const baselines = (await d.repo.baselinesSince(iso(0), iso(4 * 3600000))).filter((b) => pickStage((new Date(b.kickoff_time_gmt7).getTime() - d.now.getTime()) / 60000));
-  if (!baselines.length) return rep;
+  const due = (await d.repo.baselinesSince(iso(0), iso(3 * 3600000))).flatMap((b) => {
+    const stage = extraStage((new Date(b.kickoff_time_gmt7).getTime() - d.now.getTime()) / 60000);
+    return stage === "T2H" || stage === "T30M" ? [{ b, stage }] : [];
+  });
+  if (!due.length) return rep;
+  d.prepare?.(due.map(({ b }) => String(b.league_code)));
   const clubs = new Map((await d.repo.loadClubs()).map((c) => [c.club_id, c.club_name]));
   const aliases = Object.entries(await d.repo.loadAliases());
   const namesOf = (id: string, own: string): string[] => [...new Set([own, clubs.get(id), ...aliases.filter(([, cid]) => cid === id).map(([a]) => a)].filter((x): x is string => !!x))];
-  for (const b of baselines) {
+  for (const { b, stage } of due) {
     try {
-      const old = await d.db.movementOf(b.match_id);
-      if (old.some((m) => m.group === "card")) continue;
-      const open = (await d.db.cardLines?.(b.match_id)) ?? [];
+      if ((await d.db.movementOf(b.match_id)).some((m) => m.group === "card_try" && m.label === stage)) continue;
       const ids = clubIdsFromMatchId(b.match_id, b.league_code);
-      if (!open.length || !ids) { rep.skipped.push(`${b.match_id}: chua co keo the GD1`); continue; }
+      if (!ids) { rep.skipped.push(`${b.match_id}: ma tran khong tach duoc CLB`); continue; }
+      // Danh dau TRUOC khi goi API (giao dien bo qua nhom card_try).
+      await d.db.upsertSide({ match_id: b.match_id, odds_movement: [...(await d.db.movementOf(b.match_id)), { group: "card_try", label: stage }] });
       const q = await d.fetchCards({ league: b.league_code, home: namesOf(ids.home, b.home_team), away: namesOf(ids.away, b.away_team) });
       const now: ExtraLine[] = [];
       if (q.hcp) now.push({ kind: "CARD", market: "AH", ...q.hcp, bookmaker: "CARD" });
       if (q.main) now.push({ kind: "CARD", market: "OU", ...q.main, bookmaker: "CARD" });
+      if (!now.length) { rep.skipped.push(`${b.match_id}: khong co keo the`); continue; }
+      // Luu gia mo TRUOC khi ghi de cot card_*.
+      const before = (await d.db.cardLines?.(b.match_id)) ?? [];
+      const open = await openLines(d.db, b.match_id, "CARD", [...before, ...now.filter((n) => !before.some((x) => x.market === n.market))], d.now);
       const mv = cardMovement(open, now);
-      if (!mv.length) { rep.skipped.push(`${b.match_id}: khong co keo the cung dong`); continue; }
-      await d.db.upsertSide({ match_id: b.match_id, odds_movement: [...old, ...mv] });
+      const old = await d.db.movementOf(b.match_id);
+      const row: Record<string, unknown> = { match_id: b.match_id,
+        odds_movement: [...old.filter((m) => !(m.group === "card" && mv.some((x) => x.label === m.label))), ...mv] };
+      if (q.hcp) Object.assign(row, { card_handicap_line: q.hcp.line, card_odds_home: q.hcp.a, card_odds_away: q.hcp.b });
+      if (q.main) Object.assign(row, { card_ou_line: q.main.line, card_odds_over: q.main.a, card_odds_under: q.main.b });
+      await d.db.upsertSide(row);
+      await d.db.upsertExtraSnapshots(snapshotRows(b.match_id, stage, now, d.now) as unknown as Record<string, unknown>[]);
       rep.written++;
     } catch (x) { rep.skipped.push(`${b.match_id}: ${x instanceof Error ? x.message : x}`); }
   }

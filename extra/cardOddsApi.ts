@@ -1,5 +1,6 @@
 // Keo the qua API: OddsPapi truoc, lay GOP ca giai (odds-by-tournaments, toi da 5 giai/request, 1 lan moi dot GD1);
 // tran nao con thieu chap hoac Tai/Xiu thi The Odds API bu (1 credit/loai keo/tran).
+import { supabaseAuthHeaders } from "../src/keys.ts";
 type Line = { line: number; a: number; b: number };
 type Row = { book: string; type: "chap" | "tx"; side: "a" | "b"; line: number; price: number };
 export interface CardResult { lines: Line[]; main: Line | null; hcp: Line | null; bookmaker: string | null; url: string | null; why: string[] }
@@ -26,7 +27,31 @@ export function pickMain(rows: Row[], type: "chap" | "tx"): (Line & { book: stri
   return (pin.length ? pin : out).sort((x, y) => Math.abs(x.a - x.b) - Math.abs(y.a - y.b))[0] ?? null;
 }
 
+/** Kho luu cac danh sach it doi (doi, loai keo, giai) giua cac luot chay. */
+export interface ListCache { get(key: string): Promise<unknown>; set(key: string, value: unknown): Promise<void> }
+export function supabaseListCache(url: string, key: string, f: typeof fetch = fetch.bind(globalThis)): ListCache {
+  const base = `${url.replace(/\/$/, "")}/rest/v1/api_cache`, h = { ...supabaseAuthHeaders(key), "content-type": "application/json" };
+  return {
+    async get(k) {
+      const since = new Date(Date.now() - 7 * 86400000).toISOString();
+      const r = await f(`${base}?${new URLSearchParams({ select: "value", key: `eq.${k}`, updated_at: `gte.${since}` })}`, { headers: h });
+      return r.ok ? ((await r.json()) as { value: unknown }[])[0]?.value ?? null : null;
+    },
+    async set(k, value) {
+      await f(`${base}?on_conflict=key`, { method: "POST", headers: { ...h, prefer: "resolution=merge-duplicates,return=minimal" }, body: JSON.stringify([{ key: k, value, updated_at: new Date().toISOString() }]) });
+    },
+  };
+}
+
 export class CardOddsApi {
+  cache: ListCache | null = null;
+  private async list(path: string): Promise<any> {
+    const hitc = await this.cache?.get(path).catch(() => null);
+    if (hitc) return hitc;
+    const v = await this.op(path);
+    await this.cache?.set(path, v).catch(() => {});
+    return v;
+  }
   private oaKey: string; private opKey: string; private f: typeof fetch; private gap: number; private books: string[];
   private events = new Map<string, any[]>();
   private defs: Map<string, any> | null = null; private tours: any[] | null = null; private names: Record<string, string> | null = null;
@@ -60,7 +85,7 @@ export class CardOddsApi {
   private async tournamentId(league: string): Promise<number | undefined> {
     if (OP_ID[league]) return OP_ID[league];
     if (!OP_SLUG[league]) return undefined;
-    this.tours ??= await this.op("tournaments?sportId=10") as any[];
+    this.tours ??= await this.list("tournaments?sportId=10") as any[];
     const [slug, cat] = OP_SLUG[league];
     return this.tours.find((t) => new RegExp(`^(${slug})$`).test(t.tournamentSlug) && cat.test(t.categorySlug))?.tournamentId;
   }
@@ -83,11 +108,11 @@ export class CardOddsApi {
     if (!this.opKey) throw new Error("thieu ODDSPAPI_KEY");
     const list = await this.board(book);
     if (!list.length) throw new Error(this.opOff || `OddsPapi ${book}: khong co du lieu`);
-    this.names ??= await this.op("participants?sportId=10") as Record<string, string>;
+    this.names ??= await this.list("participants?sportId=10") as Record<string, string>;
     const now = Date.now(), name = (id: unknown) => this.names![String(id)] ?? "";
     const fx = list.find((x) => { const t = Date.parse(x.startTime); return t > now && t - now < 36 * 3600_000 && hit(home, name(x.participant1Id)) && hit(away, name(x.participant2Id)); });
     if (!fx) throw new Error(`OddsPapi ${book}: khong thay tran`);
-    this.defs ??= new Map((await this.op("markets?sportId=10") as any[])
+    this.defs ??= new Map((await this.list("markets?sportId=10") as any[])
       .filter((m) => /card|booking/i.test(m.marketName) && !/half|1st|2nd|player|team|corner/i.test(m.marketName)).map((m) => [String(m.marketId), m]));
     const rows: Row[] = [];
     for (const [bk, b] of Object.entries<any>(fx.bookmakerOdds ?? {})) {

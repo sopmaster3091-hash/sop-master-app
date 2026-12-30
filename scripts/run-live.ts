@@ -6,7 +6,7 @@ import { dailyLimitOf, liveSource } from "../src/pipeline/sources.ts";
 import { runDayRefresh, runMoneyway } from "../src/pipeline/moneyFlow.ts";
 import { runTracking } from "../src/pipeline/tracking.ts";
 import { runLockin } from "../src/pipeline/lockin.ts";
-import { CardOddsApi } from "../extra/cardOddsApi.ts";
+import { CardOddsApi, supabaseListCache } from "../extra/cardOddsApi.ts";
 import { loadExtraInputs, runCardMovement, runFullMovement, runSideMarkets, SupabaseSideDb } from "../src/pipeline/sideMarkets.ts";
 import { applyDcRho } from "../src/pipeline/rho.ts";
 import { fillWeather } from "../src/pipeline/weather.ts";
@@ -39,8 +39,9 @@ lap("xong keo goc");
 const sideDb = new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 // Bien dong keo the: can ODDS_API_KEY hoac ODDSPAPI_KEY; thieu khoa thi bo qua.
 if (e.ODDS_API_KEY || e.ODDSPAPI_KEY) {
-  const cards = new CardOddsApi(e.ODDS_API_KEY ?? "", e.ODDSPAPI_KEY ?? "", undefined, undefined, (e.ODDSPAPI_BOOKMAKERS || "pinnacle,bet365").split(",").map((x) => x.trim()).filter(Boolean));
-  try { console.log("Bien dong the", JSON.stringify(await runCardMovement({ repo, db: sideDb, now, fetchCards: (m) => cards.forMatch(m as Parameters<CardOddsApi["forMatch"]>[0]) }))); }
+  const cards = new CardOddsApi(e.ODDS_API_KEY ?? "", e.ODDSPAPI_KEY ?? "", undefined, undefined, (e.ODDSPAPI_BOOKMAKERS || "pinnacle").split(",").map((x) => x.trim()).filter(Boolean));
+  cards.cache = supabaseListCache(e.SUPABASE_URL!, e.SUPABASE_SERVICE_KEY!);
+  try { console.log("Bien dong the", JSON.stringify(await runCardMovement({ repo, db: sideDb, now, prepare: (l) => cards.prepare(l), fetchCards: (m) => cards.forMatch(m as Parameters<CardOddsApi["forMatch"]>[0]) }))); }
   catch (x) { console.log("Bien dong the: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
 }
 // CT9: dien thoi tiet truoc GD3. Loi o day khong duoc lam hong GD3.

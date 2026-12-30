@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { parseKqbdText } from "../extra/kqbdCorners.ts";
-import { cornerMovement, runSideMarkets, sideRowFromLines } from "../src/pipeline/sideMarkets.ts";
+import { cornerMovement, runCardMovement, runSideMarkets, sideRowFromLines } from "../src/pipeline/sideMarkets.ts";
 import type { SideDb } from "../src/pipeline/sideMarkets.ts";
 
 const FIX = "Ngoại Hạng Anh 19/12 19:30 Brentford Newcastle United 0.5 0.96 0.94 3 0.91 u 0.94 1.95 3.55 3.60 0/0.5 1.01 0.87 1/1.5 0.98 u 0.83 2.41 2.38 3.8 Kèo góc Kèo góc Tài xỉu góc 1 0.86 0.96 10 0.88 u 0.92 La Liga 20/12 00:30 Osasuna Villarreal 0.98 0/0.5 0.92 2.5/3 0.93 u 0.93 3.15 3.65 2.19 0 1.17 0.73 1 0.72 u 1.19 3.75 2.2 2.78 Kèo góc Kèo góc Tài xỉu góc 0.88 0.5 0.94 10 0.93 u 0.87 Cập nhật: 19/12/2026 07:15:06";
@@ -26,12 +26,12 @@ test("cot goc: chap doi dau cho giao dien (engine am = nha chap -> giao dien duo
   assert.equal(sideRowFromLines("m", []), null);
 });
 
-test("T-3h: ghi snapshot T3H + cot goc; khong co bien dong vi chua co moc mo", async () => {
+test("T-3h: ghi snapshot T3H + cot goc; lan dau lay lam gia mo", async () => {
   const { db, log } = fakeDb();
   const rep = await runSideMarkets({ repo: repo([base]), db, now: new Date("2026-12-19T09:30:00Z"), fetchRows: page });
   assert.deepEqual([rep.matched, rep.written, rep.snapshots, rep.error], [1, 1, 2, null]);
-  assert.ok(log.snaps.every((s) => s.stage === "T3H" && s.kind === "CORNER" && s.match_id === MID));
-  assert.equal(log.side[0].corner_handicap_line, 1); assert.ok(!("odds_movement" in log.side[0]));
+  assert.ok(log.snaps.every((s) => (s.stage === "T3H" || s.stage === "G1") && s.kind === "CORNER" && s.match_id === MID));
+  assert.equal(log.side[0].corner_handicap_line, 1); assert.ok((log.side[0].odds_movement as { open: number; now: number }[]).every((m) => m.open === m.now), "lan dau: gia mo = gia hien tai");
 });
 
 test("T-2h: snapshot T2H, bien dong goc so voi T3H, giu nguyen muc 'full' da co", async () => {
@@ -63,8 +63,23 @@ test("nguon loi / khong co tran / tran khong ghep duoc: khong nem loi, khong ghi
   assert.equal(r3.written, 0); assert.match(r3.skipped[0].reason, /khong tim thay tran/);
 });
 
-test("bien dong: chi so cung dong", () => {
+test("bien dong: doi dong van so, ghi kem dong mo", () => {
   const o = [{ kind: "CORNER", market: "OU", line: 9.5, a: 1.9, b: 1.9, bookmaker: "k" }] as never;
-  const n = [{ kind: "CORNER", market: "OU", line: 10, a: 1.9, b: 1.9, bookmaker: "k" }] as never;
-  assert.deepEqual(cornerMovement(o, n), []);
+  const n = [{ kind: "CORNER", market: "OU", line: 10, a: 1.8, b: 2, bookmaker: "k" }] as never;
+  assert.deepEqual(cornerMovement(o, n)[0], { group: "corner", label: "Over", open: 1.9, now: 1.8, openLine: 9.5 });
+});
+
+test("the: T-30p lay gia moi, giu gia GD1 lam gia mo, moi moc goi API mot lan", async () => {
+  const snaps: Record<string, unknown>[] = [], side: Record<string, unknown>[] = [];
+  const db: SideDb = { upsertSide: async (r) => { side.push(r); }, upsertExtraSnapshots: async (r) => { snaps.push(...r); },
+    snapshotsFor: async (_m, st) => snaps.filter((x) => x.stage === st) as never, movementOf: async () => (side.at(-1)?.odds_movement ?? []) as never,
+    cardLines: async () => [{ kind: "CARD", market: "OU", line: 4.5, a: 1.9, b: 1.9, bookmaker: "CARD" }] };
+  let calls = 0;
+  const d = { repo: repo([base]), db, now: new Date("2026-12-19T12:05:00Z"), fetchCards: async () => { calls++; return { main: { line: 5, a: 1.8, b: 2 } }; } };
+  assert.equal((await runCardMovement(d)).written, 1);
+  await runCardMovement(d);
+  assert.equal(calls, 1);
+  assert.deepEqual(snaps.map((s) => [s.stage, s.line]), [["G1", 4.5], ["T30M", 5]]);
+  assert.equal(side.at(-1)!.card_ou_line, 5);
+  assert.deepEqual((side.at(-1)!.odds_movement as { group: string }[]).find((m) => m.group === "card"), { group: "card", label: "Over", open: 1.9, now: 1.8, openLine: 4.5 });
 });

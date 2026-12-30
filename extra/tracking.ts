@@ -5,7 +5,7 @@ import { extraCandidates } from "./cornersCards.ts";
 import type { ExtraCandidate, ExtraMarketInput } from "./cornersCards.ts";
 import type { ExtraLine, Kind } from "./extraOdds.ts";
 
-export type ExtraStage = "T3H" | "T2H";
+export type ExtraStage = "G1" | "T3H" | "T2H" | "T1H" | "T30M" | "CLOSING";
 export interface ExtraSnapshotRow { match_id: string; stage: ExtraStage; captured_at: string; kind: Kind; market: "AH" | "OU"; line: number; price_a: number; price_b: number; bookmaker: string }
 
 /** Dong de upsert vao extra_odds_snapshots (unique: match_id, stage, kind, market, line, bookmaker). */

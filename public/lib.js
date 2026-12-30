@@ -474,12 +474,13 @@
       var hc = t(lang, "hcShort"), home = t(lang, "home"), away = t(lang, "away"), over = t(lang, "sideOver"), under = t(lang, "sideUnder");
       // Goc: gia hien tai nam o cot keo, gia mo nam trong odds_movement.
       var four = function (g, hl, k, ou, now) {
-        return row(hc + " (" + home + ")" + sign(hl, k), moved(g, "AH home").open, now[0], fmtOdd) + row(hc + " (" + away + ")" + sign(hl, -k), moved(g, "AH away").open, now[1], fmtOdd) +
-          row(over + total(ou), moved(g, "Over").open, now[2], fmtOdd) + row(under + total(ou), moved(g, "Under").open, now[3], fmtOdd);
+        var one = function (label, key, n, side) { var r = moved(g, key), ol = num(r.openLine); return row(label, r.open, n, fmtOdd, ol === null ? "" : side ? sign(ol, side) : total(ol)); };
+        return one(hc + " (" + home + ")" + sign(hl, k), "AH home", now[0], 1) + one(hc + " (" + away + ")" + sign(hl, -k), "AH away", now[1], -1) +
+          one(over + total(ou), "Over", now[2], 0) + one(under + total(ou), "Under", now[3], 0);
       };
-      // The: nguoc lai, cot card_* la gia MO do GD1 luu; gia hien tai nam trong odds_movement.
+      // The: gia mo va gia hien tai lay tu odds_movement; chua co bien dong thi cot card_* la gia mo.
       var cards = function (hl, ou) {
-        var one = function (label, key, open, k) { var r = moved("card", key), nl = num(r.nowLine); return row(label, open, r.now, fmtOdd, "", nl === null ? "" : k ? sign(nl, k) : total(nl)); };
+        var one = function (label, key, open, k) { var r = moved("card", key), nl = num(r.nowLine); var ol = num(r.openLine); return row(label, r.open === undefined ? open : r.open, r.now, fmtOdd, ol === null ? "" : k ? sign(ol, k) : total(ol), nl === null ? "" : k ? sign(nl, k) : total(nl)); };
         return one(hc + " (" + home + ")" + sign(hl, 1), "AH home", m.card_odds_home, 1) + one(hc + " (" + away + ")" + sign(hl, -1), "AH away", m.card_odds_away, -1) +
           one(over + total(ou), "Over", m.card_odds_over, 0) + one(under + total(ou), "Under", m.card_odds_under, 0);
       };
