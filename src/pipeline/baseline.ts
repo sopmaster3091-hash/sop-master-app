@@ -343,6 +343,8 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     if (Object.keys(payload).length) base.baseline_payload = payload;
   }
   report.formulas = fm;
+  // Gia hien tai phai ghi SAU baseline_scans: tracking_snapshots co khoa ngoai toi match_id.
+  const current: { title: string; row: Record<string, unknown> }[] = [];
   if (d.odds && baselineRows.length) {
     const rep = { filled: 0, missing: 0, stoppedEarly: null as string | null, missingMatches: [] as string[], reasons: [] as string[] };
     const source = d.odds as { whyNoOdds?: (home: string, away: string, kickoffUtc: string) => Promise<string> };
@@ -355,7 +357,7 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
         const books = fx ? await loc.oddsFor(row as unknown as BaselineRow, fx.provider_fixture_id) : null;
         const o = books ? pickOpeningOdds(books) : null;
         if (o) { Object.assign(row, openingColumns(o, d.now.toISOString())); rep.filled++;
-          if (o.now) await d.repo.upsertTracking([{ match_id: row.match_id, kickoff_time_gmt7: row.kickoff_time_gmt7, league_name: row.league_name, match_title: row.match_title, ...currentColumns(o.now), tracking_updated_at: d.now.toISOString() }]).catch((x) => rep.reasons.push(`${String(row.match_title)}: khong ghi duoc gia hien tai: ${String(x)}`));
+          if (o.now) current.push({ title: String(row.match_title), row: { match_id: row.match_id, kickoff_time_gmt7: row.kickoff_time_gmt7, league_name: row.league_name, match_title: row.match_title, ...currentColumns(o.now), tracking_updated_at: d.now.toISOString() } });
         } else {
           rep.missing++; rep.missingMatches.push(String(row.match_title ?? row.match_id));
           let why = "khong tim thay tran trong lich cua nguon kèo";
@@ -371,6 +373,8 @@ export async function runBaseline(d: BaselineDeps): Promise<BaselineReport> {
     await flushUsage(d.repo, [d.odds], d.now);
   }
   await d.repo.upsertBaseline(baselineRows);
+  for (const c of current)
+    await d.repo.upsertTracking([c.row]).catch((x) => report.openingOdds?.reasons.push(`${c.title}: khong ghi duoc gia hien tai: ${String(x)}`));
   // Phong do 5 tran (T/H/B + ban thang/thua TB) cho o "Phong do 5 tran gan nhat" cua giao dien. Dung chinh du lieu LiveScore da tai o tren, khong goi them nguon.
   if (d.repo.upsertSideForm) {
     const sideRows: Record<string, unknown>[] = [];
