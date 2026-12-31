@@ -3,7 +3,63 @@ const MATCH = process.env.MATCH || "leeds-vs-everton";
 const BASE = "https://www.sportspunter.com";
 const L = "/sports-betting/soccer/england/premier-league";
 const PATHS = { total: `${L}/over-under-betting/${MATCH}/total-cards/`, most: `${L}/match-betting/${MATCH}/most-cards/` };
-const get = (p) => fetch(BASE + p, { headers: { "user-agent": "sop-master-app (ca nhan, tan suat thap)" }, signal: AbortSignal.timeout(30000) });
+// Stealth Playwright Browser cho phep lach Cloudflare / WAF 403 HTTP
+let pw;
+try {
+  const extra = await import("playwright-extra");
+  const stealthModule = await import("puppeteer-extra-plugin-stealth");
+  const stealth = typeof stealthModule === "function" ? stealthModule : (stealthModule.default || stealthModule);
+  extra.chromium.use(stealth());
+  pw = extra;
+} catch {
+  pw = await import("playwright");
+}
+
+const browser = await pw.chromium.launch({
+  headless: true,
+  args: [
+    "--disable-blink-features=AutomationControlled",
+    "--no-sandbox",
+    "--disable-setuid-sandbox",
+    "--window-size=1920,1080",
+    "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  ],
+});
+
+const context = await browser.newContext({
+  viewport: { width: 1920, height: 1080 },
+  locale: "en-GB",
+  timezoneId: "Europe/London",
+  extraHTTPHeaders: {
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
+    "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8",
+  },
+});
+
+await context.addInitScript(() => {
+  Object.defineProperty(navigator, "webdriver", { get: () => undefined });
+  window.chrome = { runtime: {}, loadTimes: () => {}, csi: () => {}, app: {} };
+  Object.defineProperty(navigator, "languages", { get: () => ["en-GB", "en-US", "en"] });
+});
+
+async function get(p) {
+  const page = await context.newPage();
+  try {
+    const res = await page.goto(BASE + p, { waitUntil: "domcontentloaded", timeout: 30000 });
+    const status = res ? res.status() : 0;
+    const ok = status >= 200 && status < 300;
+    const text = res ? await res.text() : await page.content();
+    await page.close();
+    return {
+      status,
+      ok,
+      text: async () => text,
+    };
+  } catch (err) {
+    await page.close().catch(() => {});
+    throw err;
+  }
+}
 const fail = (m) => { console.log("KHONG LAY DUOC:", m); process.exit(1); };
 
 const table = (html) => {
@@ -116,4 +172,5 @@ if (diff.length) {
   const avg = (a) => (a.reduce((s, x) => s + x, 0) / a.length).toFixed(1);
   console.log(`TONG KET ${diff.length} tran: cong thuc lech trung binh ${avg(diff)} diem % (tuyet doi ${avg(diff.map(Math.abs))})`);
 } else console.log("TONG KET: chua co tran nao du ca cao va API");
+await browser.close().catch(() => {});
 console.log("LAY DUOC");
