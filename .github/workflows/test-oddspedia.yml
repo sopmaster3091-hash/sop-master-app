@@ -18,6 +18,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
+      - name: Cai trinh duyet
+        run: npm i --no-save playwright playwright-extra puppeteer-extra-plugin-stealth && npx playwright install --with-deps chromium
       - name: Chay script cao keo the tu dong Oddspedia
         run: node test-oddspedia.mjs
         env:
@@ -28,4 +30,4 @@ jobs:
           git config user.email github-actions@github.com
           git add data/oddspedia_cards.csv
           git diff --cached --quiet || git commit -m "Luu ket qua cao keo the Oddspedia"
-          git pull --rebase && git push
+          git pull --rebase && git push\n
