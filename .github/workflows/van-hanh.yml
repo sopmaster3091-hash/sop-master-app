@@ -3,15 +3,15 @@ name: SOP Master van hanh
 #   cap-nhat-elo       : tai Elo moi tu clubelo.com vao data/clubelo.json. Tu chay thu Hai hang tuan 12:00 GMT+7.
 #   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo, xoa ban cu va xoa file zip sau khi xong
 #   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
-#   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:00 GMT+7.
+#   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:45 GMT+7.
 #   chay-gd2-gd3       : chay GD2 (quet keo: 2 lan, T-3h va T-2h) roi GD3 (doi hinh: 2 lan, T-1h va T-30p, roi len keo, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
-#   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 22:30 UTC = 05:30 GMT+7, TRUOC GD1 (23:00 UTC = 06:00 GMT+7).
+#   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 23:15 UTC = 06:15 GMT+7, TRUOC GD1 (23:45 UTC = 06:45 GMT+7).
 #   xem-ten-cho        : liet ke ten doi chua ghep duoc + san lenh SQL them vao team_aliases (chi doc database).
 #   mo-khoa-e17        : mo khoa vach do hieu chinh E-17 (GD3 ngung phat tin hieu cho den khi chay tac vu nay).
 #   chay-backtest      : do Brier, log-loss, ti le dung 1X2 tren 100 tran da kiem toan gan nhat (chi doc database).
 #   backtest-rho       : chon he so Dixon-Coles rho tren CSV football-data 2022-2025 (chi doc, can mang).
 #   nap-goc            : nap lich su goc tung doi (HC/AC) tu football-data.co.uk vao team_corner_history (GD1 goc).
-#   nap-xg             : tu lap danh sach tran da da (FotMob) roi ghi xG tung tran vao team_xg_history cho CT1-xG va CT5. Tu chay moi ngay 22:00 UTC = 05:00 GMT+7, TRUOC GD4b va GD1.
+#   nap-xg             : tu lap danh sach tran da da (FotMob) roi ghi xG tung tran vao team_xg_history cho CT1-xG va CT5. Tu chay moi ngay 23:45 UTC = 06:45 GMT+7, ngay truoc GD1.
 #   kiem-tra-xg        : soi 1 tran FotMob (bien repo FOTMOB_MATCH_ID): tap `situation` that + xG, khong ghi.
 #   kiem-tra-trong-tai : soi 1 trang LiveScore (bien repo LIVESCORE_PAGE_URL): tim ten trong tai trong JSON/trang, khong ghi.
 #   kiem-tra-nguon     : thu nguon free (LiveScore, ESPN, SportAPI) tren may chu that, khong ghi database.
@@ -56,12 +56,11 @@ on:
     - cron: "0 2 10 6 *"
     - cron: "0 2 * * 5"
     - cron: "0 3 1 * *"
-    - cron: "0 21 * * *"
-    - cron: "0 23 * * 4"
+    - cron: "0 0 * * 5"
     - cron: "*/15 8-22 * * *"
-    - cron: "30 22 * * *"
+    - cron: "15 23 * * *"
     - cron: "0 5 * * 1"
-    - cron: "0 23 * * *"   # 06:00 GMT+7: nap-xg, xong thi chay-gd1
+    - cron: "45 23 * * *"   # 06:45 GMT+7: nap-xg, xong thi chay-gd1
 
 permissions:
   contents: write
@@ -122,7 +121,7 @@ jobs:
   chay-gd1:
     # Cho nap-xg xong roi moi chay de GD1 doc du xG. nap-xg loi hoac qua gio thi GD1 van chay (keo mo cua chi cao 1 lan/ngay).
     needs: [nap-xg]
-    if: ${{ !cancelled() && ((github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')) }}
+    if: ${{ !cancelled() && ((github.event_name == 'schedule' && github.event.schedule == '45 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd1')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -268,7 +267,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
   chay-gd4b:
-    if: (github.event_name == 'schedule' && github.event.schedule == '30 22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
+    if: (github.event_name == 'schedule' && github.event.schedule == '15 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd4b')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -318,6 +317,26 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Bao cao hoc lieu ngay
+        id: hoclieu
+        if: always()
+        run: node --experimental-strip-types --no-warnings scripts/bao-cao-hoc-lieu.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Gui mail hoc lieu ngay
+        if: always() && steps.hoclieu.outputs.send == 'true'
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Hoc lieu: keo du chuan trong ngay"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://hoc-lieu.txt
       - name: Bo dem 100 tran kiem toan
         id: dem
         if: always()
@@ -414,7 +433,7 @@ jobs:
         run: node --experimental-strip-types --no-warnings scripts/backtest-rho.ts 2022,2023,2024,2025
 
   nap-xg:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'nap-xg')
+    if: (github.event_name == 'schedule' && github.event.schedule == '45 23 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'nap-xg')
     runs-on: ubuntu-latest
     timeout-minutes: ${{ github.event_name == 'workflow_dispatch' && 120 || 45 }}
     steps:
@@ -524,7 +543,8 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
   tu-hoc:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 21 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'tu-hoc')
+    needs: [chay-gd4b]   # tu hoc ngay sau khi kiem toan xong
+    if: ${{ !cancelled() && (needs.chay-gd4b.result != 'skipped' || (github.event_name == 'workflow_dispatch' && inputs.task == 'tu-hoc')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -545,7 +565,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
 
   bao-cao-tuan:
-    if: (github.event_name == 'schedule' && github.event.schedule == '0 23 * * 4') || (github.event_name == 'workflow_dispatch' && inputs.task == 'bao-cao-tuan')
+    if: (github.event_name == 'schedule' && github.event.schedule == '0 0 * * 5') || (github.event_name == 'workflow_dispatch' && inputs.task == 'bao-cao-tuan')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
