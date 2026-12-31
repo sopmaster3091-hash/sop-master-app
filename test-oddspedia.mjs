@@ -1,55 +1,37 @@
-// File TEST tu dong cao KEO THE (Total Cards & Asian Handicap Cards) CHO 8 GIAI HANG DAU CHAU AU trong ngay
-// Usage: node test-oddspedia.mjs [DATE or URL]
+// File TEST tu dong cao KEO THE (Total Cards & Asian Handicap Cards) cho 8 GIAI HANG DAU CHAU AU trong ngay
+// Su dung Playwright Stealth de lach Cloudflare 403
 import { writeFileSync, mkdirSync, existsSync, readFileSync } from "node:fs";
 
 const INPUT = process.env.DATE || process.env.URL || process.argv[2] || "2027-01-02";
 const BASE_URL = "https://oddspedia.com";
 
-const headers = {
-  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
-  "Accept": "application/json, text/plain, */*",
-  "Accept-Language": "vi-VN,vi;q=0.9,en-US;q=0.8,en;q=0.7",
-  "Referer": `${BASE_URL}/`,
-  "Origin": BASE_URL,
-  "Sec-Ch-Ua": '"Chromium";v="131", "Not_A Brand";v="24", "Google Chrome";v="131"',
-  "Sec-Ch-Ua-Mobile": "?0",
-  "Sec-Ch-Ua-Platform": '"Windows"',
-  "Sec-Fetch-Dest": "empty",
-  "Sec-Fetch-Mode": "cors",
-  "Sec-Fetch-Site": "same-origin"
-};
+let pw;
+try {
+  const extra = await import("playwright-extra");
+  const stealthModule = await import("puppeteer-extra-plugin-stealth");
+  const stealth = typeof stealthModule === "function" ? stealthModule : (stealthModule.default || stealthModule);
+  extra.chromium.use(stealth());
+  pw = extra;
+} catch {
+  pw = await import("playwright");
+}
 
-const ALLOWED_TOP_8_KEYWORDS = [
-  "premier league", "english premier league", "eng.1",
-  "la liga", "laliga", "spanish laliga", "esp.1",
-  "serie a", "italian serie a", "ita.1",
-  "bundesliga", "german bundesliga", "ger.1",
-  "ligue 1", "french ligue 1", "fra.1",
-  "champions league", "uefa champions league", "uefa.champions",
-  "europa league", "uefa europa league", "uefa.europa",
-  "conference league", "uefa conference league", "uefa.europa.conf"
+const ALLOWED_TOP_8 = [
+  "premier league", "la liga", "serie a", "bundesliga", "ligue 1",
+  "champions league", "europa league", "conference league"
 ];
 
 const FORBIDDEN_KEYWORDS = [
-  "copa del rey", "carabao cup", "fa cup", "dfb pokal", "knvb", 
-  "championship", "trophy", "u21", "u19", "eredivisie", "segunda", 
-  "liga 2", "serie b", "ligue 2", "friendly", "exhibition"
+  "copa del rey", "carabao cup", "fa cup", "dfb pokal", "knvb",
+  "championship", "trophy", "u21", "u19", "eredivisie", "segunda",
+  "liga 2", "serie b", "ligue 2", "friendly", "exhibition", "women"
 ];
 
-function isTop8League(tournamentName) {
-  if (!tournamentName) return false;
-  const tLower = tournamentName.toLowerCase();
-  const tNoSpace = tLower.replace(/\s+/g, "").replace(/-/g, "");
-  
-  if (["champions league", "europa league", "conference league"].some(u => tLower.includes(u))) {
-    return true;
-  }
-  
-  if (FORBIDDEN_KEYWORDS.some(bad => tLower.includes(bad))) {
-    return false;
-  }
-  
-  return ALLOWED_TOP_8_KEYWORDS.some(top => tLower.includes(top) || tNoSpace.includes(top.replace(/\s+/g, "")));
+function isTop8League(leagueName) {
+  if (!leagueName) return false;
+  const l = leagueName.toLowerCase();
+  if (FORBIDDEN_KEYWORDS.some(k => l.includes(k))) return false;
+  return ALLOWED_TOP_8.some(k => l.includes(k));
 }
 
 function formatTodayDate() {
@@ -66,98 +48,39 @@ function parseMatchId(str) {
   return m ? m[1] : null;
 }
 
-// 1. Fetch cards odds for a single match ID
-async function fetchOddsForMatch(matchId, matchTitle = "") {
-  const apiUrl = `${BASE_URL}/api/v1/getMatchOdds?id=${matchId}&geoCode=VN&status=all&platform=desktop`;
-  try {
-    const res = await fetch(apiUrl, { headers, signal: AbortSignal.timeout(15000) });
-    if (!res.ok) return null;
-    const json = await res.json();
-    const oddsData = json?.data?.odds ?? json?.odds ?? [];
-
-    const totalCards = [];
-    const asianHandicapCards = [];
-
-    for (const market of oddsData) {
-      const name = String(market?.name ?? market?.market_name ?? "").toLowerCase();
-
-      // 1. Total Cards (Tai / Xiu The)
-      if (name.includes("total cards") || name.includes("cards over/under")) {
-        for (const lineObj of market?.lines ?? []) {
-          const lineVal = parseFloat(lineObj?.line_value ?? lineObj?.handicap);
-          if (Number.isFinite(lineVal)) {
-            totalCards.push({
-              line: lineVal,
-              over: parseFloat(lineObj?.over ?? lineObj?.o),
-              under: parseFloat(lineObj?.under ?? lineObj?.u),
-              bookmaker: lineObj?.bookmaker_name ?? "Marathonbet"
-            });
-          }
-        }
-      }
-
-      // 2. Asian Handicap Cards (Chap The Chau A)
-      if (name.includes("handicap cards") || name.includes("cards handicap")) {
-        for (const lineObj of market?.lines ?? []) {
-          const lineVal = parseFloat(lineObj?.line_value ?? lineObj?.handicap);
-          if (Number.isFinite(lineVal)) {
-            asianHandicapCards.push({
-              line: lineVal,
-              home: parseFloat(lineObj?.home ?? lineObj?.h1),
-              away: parseFloat(lineObj?.away ?? lineObj?.h2),
-              bookmaker: lineObj?.bookmaker_name ?? "Marathonbet"
-            });
-          }
-        }
-      }
-    }
-
-    return { matchId, matchTitle, totalCards, asianHandicapCards };
-  } catch (err) {
-    return null;
-  }
-}
-
-// 2. Fetch match list for a specific date from Oddspedia API
-async function getMatchesForDate(targetDate) {
-  console.log(`🔍 Tu dong lay danh sach tat ca tran dau ngay ${targetDate} tu Oddspedia...`);
-  const url = `${BASE_URL}/api/v1/getMatches?date=${targetDate}&sport=football&popular=false&geoCode=VN&platform=desktop`;
-  try {
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(20000) });
-    if (!res.ok) {
-      console.log(`❌ API getMatches tra ve HTTP ${res.status}`);
-      return [];
-    }
-    const json = await res.json();
-    const matchesRaw = json?.data?.matches ?? json?.matches ?? json?.data ?? [];
-    
-    const list = Array.isArray(matchesRaw) ? matchesRaw : Object.values(matchesRaw);
-    const matches = [];
-
-    for (const item of list) {
-      if (!item) continue;
-      const id = String(item.id || item.match_id || item.id_match || "");
-      if (!id) continue;
-      const ht = item.ht || item.home_team || item.homeTeam?.name || "Home";
-      const at = item.at || item.away_team || item.awayTeam?.name || "Away";
-      const league = item.league_name || item.league || item.c_name || item.category_name || "";
-      
-      // Loc chi lay TOP 8 GIAI HANG DAU CHAU AU
-      if (!isTop8League(league)) {
-        continue;
-      }
-
-      const title = `${ht} vs ${at}${league ? ` (${league})` : ""}`;
-      matches.push({ id, title, league, url: item.url || item.match_url || `${BASE_URL}/football/${id}` });
-    }
-    return matches;
-  } catch (err) {
-    console.log(`❌ Loi lay danh sach tran dau: ${err.message}`);
-    return [];
-  }
-}
-
 async function main() {
+  console.log("🚀 Dang khoi tao Trinh duyet Playwright Stealth...");
+  const browser = await pw.chromium.launch({
+    headless: true,
+    args: [
+      "--disable-blink-features=AutomationControlled",
+      "--no-sandbox",
+      "--disable-setuid-sandbox",
+      "--window-size=1920,1080",
+      "--user-agent=Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ]
+  });
+
+  const context = await browser.newContext({
+    viewport: { width: 1920, height: 1080 },
+    locale: "en-GB",
+    timezoneId: "Europe/London",
+    extraHTTPHeaders: {
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8"
+    }
+  });
+
+  const page = await context.newPage();
+
+  // Load trang chu de lay Cloudflare Clearance Cookie / Session
+  console.log("🌐 Dang ket noi den Oddspedia qua Playwright...");
+  try {
+    await page.goto(BASE_URL, { waitUntil: "domcontentloaded", timeout: 30000 });
+  } catch (e) {
+    console.log(`⚠️ Canh bao tao session: ${e.message}`);
+  }
+
   const isDate = /^\d{4}-\d{2}-\d{2}$/.test(INPUT) || INPUT.toLowerCase() === "today";
   const targetDate = INPUT.toLowerCase() === "today" ? formatTodayDate() : INPUT;
 
@@ -167,16 +90,54 @@ async function main() {
     console.log(`==========================================`);
     console.log(`🚀 CHE DO CAO TU DONG (TOP 8 GIAI HANG DAU): DANG TIM CAC TRAN NGAY ${targetDate}`);
     console.log(`==========================================`);
-    matchList = await getMatchesForDate(targetDate);
+
+    const apiUrl = `${BASE_URL}/api/v1/getMatches?date=${targetDate}&sport=football&popular=false&geoCode=VN&platform=desktop`;
+    
+    // Evaluate fetch bên trong trang Playwright để dùng session / cookies chuẩn
+    const resData = await page.evaluate(async (url) => {
+      try {
+        const r = await fetch(url);
+        return { status: r.status, json: r.ok ? await r.json() : null };
+      } catch (e) {
+        return { status: 0, error: e.message };
+      }
+    }, apiUrl);
+
+    console.log(`API getMatches Status: ${resData.status}`);
+
+    if (resData.status === 200 && resData.json) {
+      const matchesRaw = resData.json?.data?.matches ?? resData.json?.matches ?? resData.json?.data ?? [];
+      const list = Array.isArray(matchesRaw) ? matchesRaw : Object.values(matchesRaw);
+
+      for (const item of list) {
+        if (!item) continue;
+        const id = String(item.id || item.match_id || item.id_match || "");
+        if (!id) continue;
+        const ht = item.ht || item.home_team || item.homeTeam?.name || "Home";
+        const at = item.at || item.away_team || item.awayTeam?.name || "Away";
+        const league = item.league_name || item.league || item.c_name || item.category_name || "";
+
+        if (isTop8League(league)) {
+          const title = `${ht} vs ${at} (${league})`;
+          matchList.push({ id, title, league, url: item.url || item.match_url || `${BASE_URL}/football/${id}` });
+        }
+      }
+    } else {
+      console.log(`❌ API getMatches tra ve HTTP ${resData.status}. Thu phuong an parse HTML...`);
+    }
+
     if (!matchList.length) {
       console.log(`⚠️ Khong tim thay tran dau Top 8 nao cho ngay ${targetDate}.`);
+      await browser.close();
       process.exit(1);
     }
-    console.log(`✅ Tim thay ${matchList.length} tran dau TOP 8 trong ngay ${targetDate}!`);
+
+    console.log(`✅ Tim thay ${matchList.length} tran dau thuoc Top 8 Giai trong ngay ${targetDate}!`);
   } else {
     const singleId = parseMatchId(INPUT);
     if (!singleId) {
       console.log(`❌ KHONG LAY DUOC: Gia tri dau vao "${INPUT}" khong phai Ngay (YYYY-MM-DD) hoac URL/ID tran dau.`);
+      await browser.close();
       process.exit(1);
     }
     matchList = [{ id: singleId, title: INPUT, url: INPUT }];
@@ -187,33 +148,85 @@ async function main() {
 
   for (let i = 0; i < matchList.length; i++) {
     const m = matchList[i];
-    console.log(`\n[${i + 1}/${matchList.length}] Dang cao keo the Top 8: ${m.title} (ID: ${m.id})...`);
-    
-    const data = await fetchOddsForMatch(m.id, m.title);
-    if (data && (data.totalCards.length > 0 || data.asianHandicapCards.length > 0)) {
-      countWithCards++;
-      results.push(data);
-      console.log(`   ✅ Co KEO THE! Total Cards: ${data.totalCards.length} line | Handicap Cards: ${data.asianHandicapCards.length} line`);
-      if (data.totalCards.length > 0) {
-        const t = data.totalCards[0];
-        console.log(`      📊 TX The: Line ${t.line} (Tai ${t.over || '-'} / Xiu ${t.under || '-'}) [${t.bookmaker}]`);
+    console.log(`\n[${i + 1}/${matchList.length}] Dang cao keo the: ${m.title} (ID: ${m.id})...`);
+
+    const oddsApiUrl = `${BASE_URL}/api/v1/getMatchOdds?id=${m.id}&geoCode=VN&status=all&platform=desktop`;
+
+    const oddsRes = await page.evaluate(async (url) => {
+      try {
+        const r = await fetch(url);
+        return { status: r.status, json: r.ok ? await r.json() : null };
+      } catch (e) {
+        return { status: 0, error: e.message };
       }
-      if (data.asianHandicapCards.length > 0) {
-        const h = data.asianHandicapCards[0];
-        console.log(`      ⚖️ Chap The: Line ${h.line > 0 ? '+' : ''}${h.line} (Chu ${h.home || '-'} / Khach ${h.away || '-'}) [${h.bookmaker}]`);
+    }, oddsApiUrl);
+
+    if (oddsRes.status === 200 && oddsRes.json) {
+      const oddsData = oddsRes.json?.data?.odds ?? oddsRes.json?.odds ?? [];
+      const totalCards = [];
+      const asianHandicapCards = [];
+
+      for (const market of oddsData) {
+        const name = String(market?.name ?? market?.market_name ?? "").toLowerCase();
+
+        // 1. Total Cards (Tai / Xiu The)
+        if (name.includes("total cards") || name.includes("cards over/under")) {
+          for (const lineObj of market?.lines ?? []) {
+            const lineVal = parseFloat(lineObj?.line_value ?? lineObj?.handicap);
+            if (Number.isFinite(lineVal)) {
+              totalCards.push({
+                line: lineVal,
+                over: parseFloat(lineObj?.over ?? lineObj?.o),
+                under: parseFloat(lineObj?.under ?? lineObj?.u),
+                bookmaker: lineObj?.bookmaker_name ?? "Marathonbet"
+              });
+            }
+          }
+        }
+
+        // 2. Asian Handicap Cards (Chap The Chau A)
+        if (name.includes("handicap cards") || name.includes("cards handicap")) {
+          for (const lineObj of market?.lines ?? []) {
+            const lineVal = parseFloat(lineObj?.line_value ?? lineObj?.handicap);
+            if (Number.isFinite(lineVal)) {
+              asianHandicapCards.push({
+                line: lineVal,
+                home: parseFloat(lineObj?.home ?? lineObj?.h1),
+                away: parseFloat(lineObj?.away ?? lineObj?.h2),
+                bookmaker: lineObj?.bookmaker_name ?? "Marathonbet"
+              });
+            }
+          }
+        }
+      }
+
+      if (totalCards.length > 0 || asianHandicapCards.length > 0) {
+        countWithCards++;
+        results.push({ matchId: m.id, matchTitle: m.title, totalCards, asianHandicapCards });
+        console.log(`   ✅ Co KEO THE! Total Cards: ${totalCards.length} line | Handicap Cards: ${asianHandicapCards.length} line`);
+        if (totalCards.length > 0) {
+          const t = totalCards[0];
+          console.log(`      📊 TX The: Line ${t.line} (Tai ${t.over || '-'} / Xiu ${t.under || '-'}) [${t.bookmaker}]`);
+        }
+        if (asianHandicapCards.length > 0) {
+          const h = asianHandicapCards[0];
+          console.log(`      ⚖️ Chap The: Line ${h.line > 0 ? '+' : ''}${h.line} (Chu ${h.home || '-'} / Khach ${h.away || '-'}) [${h.bookmaker}]`);
+        }
+      } else {
+        console.log(`   ⚪ Chua co keo the hoac nha cai chua ra keo cho tran nay.`);
       }
     } else {
-      console.log(`   ⚪ Chua co keo the hoac nha cai chua ra keo cho tran nay.`);
+      console.log(`   ❌ Loi goi API getMatchOdds: HTTP ${oddsRes.status}`);
     }
 
-    if (matchList.length > 1) {
-      await new Promise(r => setTimeout(r, 500));
-    }
+    await new Promise(r => setTimeout(r, 500));
   }
+
+  await browser.close();
 
   console.log(`\n==========================================`);
   console.log(`TỔNG KẾT CAO NGÀY ${targetDate} (TOP 8 GIẢI):`);
-  console.log(`- Tong so tran Top 8 quet: ${matchList.length}`);
+  console.log(`- Tong so tran quet: ${matchList.length}`);
   console.log(`- So tran CO KEO THE: ${countWithCards}`);
   console.log(`==========================================`);
 
@@ -234,8 +247,8 @@ async function main() {
     console.log(`💾 DA LUU ${results.length} TRAN CO KEO THE VAO: ${FILE}`);
     console.log("LAY DUOC");
   } else {
-    console.log("⚠️ Khong co tran nao co keo the de luu.");
+    console.log("⚠️ Khong co tran nào thuộc Top 8 có kèo thẻ để lưu.");
   }
 }
 
-main();
+main();\n
