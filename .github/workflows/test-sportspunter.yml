@@ -1,0 +1,29 @@
+name: Test SportsPunter
+on:
+  workflow_dispatch:
+    inputs:
+      match: { description: "Tran (vd leeds-vs-everton)", default: "leeds-vs-everton" }
+      use_api: { description: "Goi API de so sanh (ton han muc)", type: boolean, default: true }
+permissions:
+  contents: write
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node --experimental-strip-types test-sportspunter.mjs
+        env:
+          MATCH: ${{ inputs.match }}
+          USE_API: ${{ inputs.use_api }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+      - name: Luu file so sanh
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add data/so_sanh_the.csv
+          git diff --cached --quiet || git commit -m "Luu so sanh keo the"
+          git pull --rebase && git push
