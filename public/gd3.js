@@ -31,8 +31,9 @@
     btnTop3: L("Top 3", "Top 3", "Top 3", "Top 3", "Top 3", "3 dự đoán"), top3Title: L("Top 3 model picks", "Top 3 du modèle", "Top 3 del modelo", "Top 3 des Modells", "Top 3 del modello", "3 dự đoán hàng đầu của mô hình"),
     parlayTitle: L("Parlay board", "Tableau des combinés", "Tablero de combinadas", "Kombi-Tafel", "Tabella multiple", "Bảng xiên"),
     parlayNone: L("No parlay ticket yet.", "Aucun combiné pour l'instant.", "Aún no hay combinadas.", "Noch kein Kombi-Schein.", "Nessuna multipla per ora.", "Chưa có phiếu xiên."),
+    scoreShort: L("Score", "Score", "Resultado", "Ergebnis", "Risultato", "Tỷ số"),
+    scoreNone: L("No score pick yet.", "Aucun score pour l'instant.", "Aún no hay resultado.", "Noch kein Ergebnistipp.", "Nessun risultato per ora.", "Chưa có kèo tỷ số."),
     scoreExact: L("Correct score", "Score exact", "Resultado exacto", "Genaues Ergebnis", "Risultato esatto", "Tỷ số chính xác"),
-    xien: L("Parlay", "Combiné", "Combinada", "Kombi", "Multipla", "Xiên"),
     legs: L("legs", "sélections", "selecciones", "Tipps", "selezioni", "chân"), deadline: L("Locks by", "Fermeture avant", "Cierra antes de", "Sperre bis", "Chiude entro", "Hạn chốt"),
     lockedAt: L("Locked at", "Verrouillé à", "Cerrado a las", "Festgelegt um", "Bloccato alle", "Chốt lúc"),
   };
@@ -76,7 +77,7 @@
   }
   function tierName(n, lang) {
     var k = { 1: "tierMain", 2: "tierBackup", 3: "tierParlay", 4: "tierLong" }[n];
-    return t(lang, "tierWord") + " " + n + " · " + t(lang, k);
+    return t(lang, "tierWord") + " " + n + " · " + (n === 4 ? t(lang, "scoreShort") + " & " : "") + t(lang, k);
   }
   function pickOf(m, n) { var p = asObj(n === 1 ? m.tier1_line_odds_stakes : m.tier2_line_odds_stakes); return p && !isBlank(p.market_code) ? p : null; }
 
@@ -109,7 +110,7 @@
     var lang = ctx.lang, list = tickets || [];
     var n = function (tier) { return list.filter(function (k) { return Number(k.tier) === tier; }).length; };
     var b = function (tier) {
-      return '<button type="button" class="act green pred" data-modal="p' + tier + '" data-id=""><span class="ptitle">' + esc(tierName(tier, lang)) + '</span><span class="cnt">' + n(tier) + "</span></button>";
+      return '<button type="button" class="act green pred" data-modal="p' + tier + '" data-id=""><span class="ptitle">' + esc(tierName(tier, lang)) + '</span><span class="cnt">' + (n(tier) + (tier === 4 ? scoreRows(ctx).length : 0)) + "</span></button>";
     };
     return '<section class="board"><h2 class="boardtitle">' + svg("shield", 18) + "<span>" + esc(t(lang, "parlayTitle")) + '</span></h2><div class="gbtns two">' + b(3) + b(4) + "</div></section>";
   }
@@ -173,7 +174,7 @@
     if (!list.length) return '<p class="muted">' + esc(t(lang, "parlayNone")) + "</p>";
     return list.map(function (k) {
       var dl = isBlank(k.deadline_at) ? "" : '<div class="upd">' + esc(t(lang, "deadline")) + " " + esc(S.formatKickoff(k.deadline_at, ctx.tz, lang)) + "</div>";
-      return '<div class="ticket"><div class="thead"><b>' + esc(t(lang, "xien")) + " " + esc(String(k.legs)) + "</b><span>@ " + esc(fmtOdd(k.gross_odds)) + "</span></div>" +
+      return '<div class="ticket"><div class="thead"><b>' + esc(String(k.legs)) + " " + esc(t(lang, "legs")) + "</b><span>@ " + esc(fmtOdd(k.gross_odds)) + "</span></div>" +
         asArr(k.legs_detail).map(function (l) {
           return '<div class="leg"><div class="lgt"><b>' + esc(l.match_title || l.match_id) + '</b><span class="upd">' + esc(S.formatKickoff(l.kickoff_time_gmt7, ctx.tz, lang)) + " · " + esc(marketText(l.market_code, lang)) + '</span></div><span class="to">' + esc(fmtOdd(l.odds)) + "</span></div>";
         }).join("") +
@@ -181,20 +182,24 @@
     }).join("");
   }
   /** Keo ty so chinh xac (Tang 4) cua cac tran chua co ket qua. */
-  function scoreList(ctx) {
-    var lang = ctx.lang, rows = (ctx.matches || []).map(function (m) {
+  function scoreRows(ctx) {
+    var lang = ctx.lang;
+    return (ctx.matches || []).map(function (m) {
       var p = asObj(m.tier4_score_code_odds_stakes);
       if (!p || isBlank(p.market_code) || !isBlank(m.ft_score_actual) || m.execution_status === "CIRCUIT_BREAKER_CANCELLED") return "";
       return '<div class="pk"><span>' + esc((m.home_team || "") + " – " + (m.away_team || "")) + " · " + esc(marketText(p.market_code, lang)) + " @ " + esc(fmtOdd(p.odds)) + "</span><b>" + esc(coinText(p.stake)) + " " + esc(t(lang, "coin")) + "</b></div>";
-    }).join("");
-    return rows ? '<div class="picks">' + rows + "</div>" : "";
+    }).filter(Boolean);
+  }
+  function scoreSections(ctx) {
+    var lang = ctx.lang, rows = scoreRows(ctx);
+    return "<h3>" + esc(t(lang, "scoreShort")) + "</h3>" + (rows.length ? '<div class="picks">' + rows.join("") + "</div>" : '<p class="muted">' + esc(t(lang, "scoreNone")) + "</p>") + "<h3>" + esc(t(lang, "tierLong")) + "</h3>";
   }
   /** Noi dung cua so cho cac nut GD3. kind: lineup | top3 | t1 | t2 | p3 | p4. Tang 3/4 dung ctx.parlays. */
   function modalHtml(kind, m, ctx) {
     var lang = ctx.lang, title = "", body = "", sub = "";
     if (kind === "p3" || kind === "p4") {
       var tier = kind === "p3" ? 3 : 4;
-      return "<h2>" + esc(tierName(tier, lang)) + "</h2>" + (tier === 4 ? scoreList(ctx) : "") + ticketsBody(ctx.parlays, tier, ctx);
+      return "<h2>" + esc(tierName(tier, lang)) + "</h2>" + (tier === 4 ? scoreSections(ctx) : "") + ticketsBody(ctx.parlays, tier, ctx);
     }
     sub = '<div class="muted">' + esc((m.home_team || "") + " – " + (m.away_team || "")) + "</div>";
     if (kind === "lineup") { title = t(lang, "lineupTitle"); body = lineupHtml(m, ctx); }

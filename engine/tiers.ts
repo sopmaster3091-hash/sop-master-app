@@ -21,7 +21,7 @@ export interface TierContext {
   stakes: TierStakes;
   excludeCodes?: string[];           // ma keo khong duoc chon lai (phanh tran T-15: tim keo KHAC keo vua huy)
 }
-export interface TierResult { tier1: TierPick | null; tier2: TierPick | null; codes: string[]; labels: string[] }
+export interface TierResult { tier1: TierPick | null; tier2: TierPick | null; codes: string[]; labels: string[]; qualified: Candidate[] }
 
 export const toPick = (tier: 1 | 2, c: Candidate, stake: number, note?: string): TierPick => ({
   tier, market_code: candidateCode(c), market: c.market, selection: c.selection, line: c.line, odds: c.odds, stake,
@@ -50,12 +50,16 @@ export function goalBetsClash(a: Candidate, b: Candidate): boolean {
   return same || !bothWin;
 }
 
+/** EV = xac suat x gia - 1 (keo chau A chi la xap xi). Diem = EV / (gia - 1) (ti le Kelly): can ca co hoi thang lan gia. */
+export const evOf = (c: Pick<Candidate, "pFinal" | "odds">): number => c.pFinal * c.odds - 1;
+export const scoreOf = (c: Pick<Candidate, "pFinal" | "odds">): number => evOf(c) / (c.odds - 1);
+
 export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   const codes: string[] = [], labels: string[] = [];
   if (!ctx.lineupVerified) {
-    return { tier1: null, tier2: null, codes: ["E-02"], labels: ["[CANH BAO: CHUA CO DOI HINH - KHONG CO DU DOAN CUOC]"] };
+    return { tier1: null, tier2: null, codes: ["E-02"], labels: ["[CANH BAO: CHUA CO DOI HINH - KHONG CO DU DOAN CUOC]"], qualified: [] };
   }
-  if (ctx.stakes.halted) return { tier1: null, tier2: null, codes: ["E-12"], labels: ["PHANH VON: DUNG DEN HET NGAY"] };
+  if (ctx.stakes.halted) return { tier1: null, tier2: null, codes: ["E-12"], labels: ["PHANH VON: DUNG DEN HET NGAY"], qualified: [] };
   if (ctx.stakes.quickReport) { codes.push("E-12"); labels.push("PHANH VON MUC 3: cuoc lai o muc 2, can bao cao nhanh"); }
   if (ctx.xgSource === "goals_based") labels.push("[XG THAY BANG BAN THANG] khong dung Tang 1");
 
@@ -64,7 +68,8 @@ export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   const banned = new Set(ctx.excludeCodes ?? []);
   const ok = cands
     .filter((c) => !(c.backs && ctx.excludeBacks.includes(c.backs)) && !banned.has(candidateCode(c)))
-    .sort((a, b) => b.edge - a.edge || b.pFinal - a.pFinal);
+    .filter((c) => evOf(c) > 0)
+    .sort((a, b) => scoreOf(b) - scoreOf(a) || b.pFinal - a.pFinal);
   // Dong tien loc CA Tang 1 va Tang 2; keo bi phan bac thi lui sang ung vien ke tiep.
   const moneyOk = (c: Candidate) => {
     if (!ctx.marketMoney) return !ctx.smartMoney || !c.backs || c.backs === ctx.smartMoney;
@@ -90,5 +95,7 @@ export function assignTiers(cands: Candidate[], ctx: TierContext): TierResult {
   }
   const tier1 = t1 ? toPick(1, t1, ctx.stakes.t1) : null;
   const tier2 = t2 ? toPick(2, t2, ctx.stakes.t2, demoted ? `ha tu Tang 1 (${why})` : undefined) : null;
-  return { tier1, tier2, codes, labels };
+  // Moi keo du chuan (Edge + gia + dong tien + EV > 0), ke ca keo khong duoc vao tang: luu lai de kiem toan lam hoc lieu.
+  const qualified = ok.filter((c) => moneyOk(c) && ((c.edge >= THRESHOLDS.tier2Edge && c.odds >= THRESHOLDS.tier2MinOdds) || (c.edge >= THRESHOLDS.tier1Edge && c.odds >= THRESHOLDS.tier1MinOdds)));
+  return { tier1, tier2, codes, labels, qualified };
 }

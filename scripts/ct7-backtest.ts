@@ -7,6 +7,7 @@ import { FOTMOB_LEAGUES } from "../src/pipeline/xgMatches.ts";
 import { buildRows, parseMatch, report } from "../src/pipeline/ct7.ts";
 import type { M, Row } from "../src/pipeline/ct7.ts";
 import { learnCoefs } from "../src/pipeline/learnCoefs.ts";
+import { hocLieuText, loadHocLieu } from "../src/pipeline/hocLieu.ts";
 import { DEFAULT_COEFS } from "../engine/rqi.ts";
 import { SupabaseRepo } from "../src/repo.ts";
 
@@ -20,11 +21,10 @@ async function learn(rows: Row[]): Promise<string> {
     const link = (id: number, t: string) => `BAM DE DUYET HOAC TU CHOI: ${DUYET_URL}?id=${id}&t=${t}`;
     if (!due) return [`Bo dem: ${n} tran kiem toan, chua toi moc moi.`, last?.status === "cho_duyet" && last.token ? `${last.report}\n\n${link(last.id, last.token)}` : ""].join("\n");
     const current = (await new SupabaseRepo(url, key).getAbsenceCoefs()) ?? DEFAULT_COEFS;
-    const r = learnCoefs(rows, current), mark = randomUUID(), report = r.lines.join("\n");
+    const r = learnCoefs(rows, current), token = r.changed ? randomUUID() : null, report = r.lines.join("\n");
     const cutoff = rows.map((x) => x.date).sort((a, b) => Date.parse(a) - Date.parse(b)).at(-1) ?? new Date().toISOString();
-    await store.add({ id: due, cutoff, audited: n, applied: false, status: r.changed ? "cho_duyet" : "khong_doi", token: mark, coefs: r.coefs, report });
-    const ai = await fetch(`${DUYET_URL.replace("duyet", "tom-tat")}?id=${due}&t=${mark}`).then((x) => (x.ok ? x.text() : "")).catch(() => "");
-    return [`Bo dem: ${n} tran kiem toan (moc ${due * 100}).`, report, "", ai, "", r.changed ? link(due, mark) : "Khong co gi de duyet."].join("\n");
+    await store.add({ id: due, cutoff, audited: n, applied: false, status: r.changed ? "cho_duyet" : "khong_doi", token, coefs: r.coefs, report });
+    return [`Bo dem: ${n} tran kiem toan (moc ${due * 100}).`, report, "", token ? link(due, token) : "Khong co gi de duyet."].join("\n");
   } catch (e) { process.exitCode = 1; return `TU HOC LOI: ${e instanceof Error ? e.message : e}`; }
 }
 
@@ -69,6 +69,8 @@ async function main() {
   if (lack.length || matches.length < tried * 0.8) return finish(`CT7 THAT BAI: doc duoc ${matches.length}/${tried} tran, thieu chi so: ${lack.join(", ") || "khong"}.\n${[...keys].join("\n")}`, 1);
   const rows = buildRows(matches);
   const learned = await learn(rows);
-  finish([`KET QUA BACKTEST CT7 - doc duoc ${matches.length}/${tried} tran`, ...notes, "", learned, "", report(rows)].join("\n"), process.exitCode ? 1 : 0);
+  const su = process.env.SUPABASE_URL, sk = process.env.SUPABASE_SERVICE_KEY;
+  const lessons = su && sk ? await loadHocLieu(su, sk).then(hocLieuText).catch(() => "Hoc lieu: khong doc duoc.") : "";
+  finish([`KET QUA BACKTEST CT7 - doc duoc ${matches.length}/${tried} tran`, ...notes, "", learned, "", lessons, "", report(rows)].join("\n"), process.exitCode ? 1 : 0);
 }
 await main().catch((x) => finish(`CT7 THAT BAI: ${x instanceof Error ? x.stack : x}`, 1));

@@ -259,6 +259,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
         defensive_penalty: { home: penH, away: penA }, key_fouls_avg: { home: sqH.keyFoulsAvg, away: sqA.keyFoulsAvg },
         inputs_missing: missing, unavailable: ["CCRI the", "Travel_Penalty LFI (chua co du lieu di chuyen, tinh 0)"],
         cands: cands.map((c) => ({ ...c })),
+        qualified: tiers.qualified.map((c) => ({ code: candidateCode(c), market: c.market, selection: c.selection, line: c.line, odds: c.odds, pModel: c.pModel, pMarket: c.pMarket, pFinal: c.pFinal, edge: c.edge })),
         // Đầu vào để phanh trận T-15p tính lại kèo mà không phải gọi lại nguồn kèo
         consensus: i.consensus ?? null, exclude_backs: excludeBacks, demote_backs: demoteBacks, demote_rqi_backs: demoteRqiBacks, smart_money: tp.towards ?? null, market_money: tp.market_signals ?? null, d6,
       },

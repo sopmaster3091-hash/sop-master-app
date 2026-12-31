@@ -2,12 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { formatReport, summarize, weekWindow } from "../src/weeklyReport.ts";
 
-test("tuan: tu 06:00 thu Sau truoc den 06:00 thu Sau nay (GMT+7)", () => {
-  const w = weekWindow(new Date("2026-12-24T23:00:00Z"));   // 06:00 thu Sau 25/12 GMT+7
-  assert.equal(w.fromUtc, "2026-12-17T23:00:00.000Z"); assert.equal(w.toUtc, "2026-12-24T23:00:00.000Z");
-  assert.equal(w.label, "06:00 18/12 – 06:00 25/12/2026");
-  assert.equal(weekWindow(new Date("2026-12-30T05:00:00Z")).toUtc, "2026-12-24T23:00:00.000Z", "chay tay giua tuan: lay tuan tron gan nhat");
-  assert.equal(weekWindow(new Date("2026-12-24T22:59:00Z")).toUtc, "2026-12-17T23:00:00.000Z", "chua toi 06:00 thu Sau");
+test("tuan: tu 07:00 thu Sau truoc den 07:00 thu Sau nay (GMT+7)", () => {
+  const w = weekWindow(new Date("2026-12-25T00:00:00Z"));   // 07:00 thu Sau 25/12 GMT+7
+  assert.equal(w.fromUtc, "2026-12-18T00:00:00.000Z"); assert.equal(w.toUtc, "2026-12-25T00:00:00.000Z");
+  assert.equal(w.label, "07:00 18/12 – 07:00 25/12/2026");
+  assert.equal(weekWindow(new Date("2026-12-30T05:00:00Z")).toUtc, "2026-12-25T00:00:00.000Z", "chay tay giua tuan: lay tuan tron gan nhat");
+  assert.equal(weekWindow(new Date("2026-12-24T23:59:00Z")).toUtc, "2026-12-18T00:00:00.000Z", "chua toi 07:00 thu Sau");
 });
 
 test("tong ket: dem thang/thua/hoa tung tang, bo qua tang khong co ke", () => {
@@ -28,7 +28,7 @@ test("tong ket: dem thang/thua/hoa tung tang, bo qua tang khong co ke", () => {
 });
 
 
-test("tuan: ky so Tang 4 co dong rieng trong mail va nam trong tong; tuan dang chay cung moc 06:00 thu Sau", async () => {
+test("tuan: ky so Tang 4 co dong rieng trong mail va nam trong tong; tuan dang chay cung moc 07:00 thu Sau", async () => {
   const { currentWeekWindow, weekWindow } = await import("../src/weeklyReport.ts");
   const rows = [
     { tier1_result_pnl: 20, tier2_result_pnl: -35, tier3_result_pnl: null, tier4_result_pnl: null, tier4_score_result_pnl: 40, net_pnl_coin: 25 },
@@ -39,12 +39,12 @@ test("tuan: ky so Tang 4 co dong rieng trong mail va nam trong tong; tuan dang c
   assert.deepEqual(s.score, { n: 2, win: 1, loss: 1, push: 0, pnl: 35 }); assert.equal(s.net, -15);
   const t = formatReport(s, s, "x");
   assert.ok(t.includes("Tỷ số (Tầng 4, đơn lẻ): 2 kèo (1 trúng, 1 trượt) +35.00") && t.includes("Tổng: -15.00 coin"), t);
-  // thu Bay 27/12/2026 (GMT+7): tuan dang chay bat dau 06:00 thu Sau 25/12 (= 23:00 UTC thu Nam 24/12), ket thuc 06:00 thu Sau 01/01
+  // thu Bay 27/12/2026 (GMT+7): tuan dang chay bat dau 07:00 thu Sau 25/12 (= 00:00 UTC thu Sau 25/12), ket thuc 07:00 thu Sau 01/01
   const now = new Date("2026-12-27T09:00:00Z");
   const cur = currentWeekWindow(now);
-  assert.equal(cur.fromUtc, "2026-12-24T23:00:00.000Z"); assert.equal(cur.toUtc, "2026-12-31T23:00:00.000Z"); assert.equal(cur.label, "25/12–01/01");
+  assert.equal(cur.fromUtc, "2026-12-25T00:00:00.000Z"); assert.equal(cur.toUtc, "2027-01-01T00:00:00.000Z"); assert.equal(cur.label, "25/12–01/01");
   assert.equal(weekWindow(now).toUtc, cur.fromUtc, "tuan tron gan nhat (mail) ket thuc dung luc tuan dang chay bat dau");
-  // ngay giua hai tuan: dung 06:00 thu Sau thi tuan moi bat dau
-  assert.equal(currentWeekWindow(new Date("2026-12-24T23:00:00Z")).fromUtc, "2026-12-24T23:00:00.000Z");
-  assert.equal(currentWeekWindow(new Date("2026-12-24T22:59:59Z")).toUtc, "2026-12-24T23:00:00.000Z");
+  // ngay giua hai tuan: dung 07:00 thu Sau thi tuan moi bat dau
+  assert.equal(currentWeekWindow(new Date("2026-12-25T00:00:00Z")).fromUtc, "2026-12-25T00:00:00.000Z");
+  assert.equal(currentWeekWindow(new Date("2026-12-24T23:59:59Z")).toUtc, "2026-12-25T00:00:00.000Z");
 });

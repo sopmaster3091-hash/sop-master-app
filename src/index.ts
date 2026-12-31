@@ -1,8 +1,6 @@
 import { handleApi } from "./matchesApi.ts";
 import type { Env as ApiEnv } from "./matchesApi.ts";
 import { handleDuyet } from "./duyet.ts";
-import { notesFor, runAiJob, summarize } from "./ai/notes.ts";
-import type { AiBinding } from "./ai/notes.ts";
 import { SupabaseRepo } from "./repo.ts";
 import { buildProviders } from "./pipeline/providers.ts";
 import { runBaseline } from "./pipeline/baseline.ts";
@@ -25,7 +23,6 @@ export interface Env extends ApiEnv, DispatchEnv {
   SUPABASE_SERVICE_KEY?: string;     // SECRET. Chi dung o Worker.
   FOOTBALL_DATA_TOKEN?: string;      // SECRET
   DC_RHO?: string;                   // Dixon-Coles rho (-0.3..0.1); de trong = mac dinh cua engine
-  AI?: AiBinding;                    // Workers AI ([ai] trong wrangler.toml)
   SPORTAPI_KEY?: string;             // SECRET. Du phong ty so + chi tiet tran (phut thi dau, the, goc) cho GD4a
   SOURCE_DAILY_LIMIT?: string;       // han muc luot goi/ngay cua nguon chi tiet tran (mac dinh 1000)
   BASELINE_IN_WORKER?: string;       // "1" de GD1 chay trong Worker (can goi tra phi hoac chay thu). Mac dinh: GD1 chay o GitHub Actions
@@ -38,11 +35,6 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/api/duyet") return handleDuyet(req, env);
-    if (url.pathname === "/api/ai") return Response.json({ notes: await notesFor(env, url.searchParams.get("id") ?? "").catch(() => []) });
-    if (url.pathname === "/api/tom-tat") {
-      const text = await summarize(env, url.searchParams.get("id") ?? "", url.searchParams.get("t") ?? "").catch(() => null);
-      return new Response(text ?? "", { status: text ? 200 : 404, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" } });
-    }
     if (url.pathname.startsWith("/api/")) return handleApi(req, env);
     return env.ASSETS.fetch(req);
   },
@@ -50,10 +42,6 @@ export default {
   async scheduled(event: { cron: string }, env: Env): Promise<void> {
     const now = new Date();
     applyDcRho({ DC_RHO: env.DC_RHO });
-    // AI: moi 5 phut mot viec, tranh khung GD1. Loi AI khong anh huong cac viec khac.
-    if (now.getUTCMinutes() % 5 === 4 && !(now.getUTCHours() === 23 && now.getUTCMinutes() < 10)) {
-      try { const done = await runAiJob(env, now); if (done) console.log(`ai ${done}`); } catch (e) { console.log(`loi ai: ${String(e)}`); }
-    }
     const leagues = (env.LEAGUES || DEFAULT_LEAGUES).split(",").map((x) => x.trim()).filter(Boolean) as LeagueCode[];
     const jobs: Job[] = dueJobs(event.cron, now, leagues.length).filter((j) => j.kind !== "baseline" || env.BASELINE_IN_WORKER === "1");
     if (jobs.length === 0) return;

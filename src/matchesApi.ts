@@ -51,7 +51,7 @@ export function buildParlaysUrl(supabaseUrl: string, date: string): string {
   return `${supabaseUrl.replace(/\/$/, "")}/rest/v1/v_public_parlays?${q.toString()}`;
 }
 
-/** Tong lai/lo tuan dang chay (06:00 thu Sau den 06:00 thu Sau, GMT+7, cung moc voi mail) tu cac tran da kiem toan. */
+/** Tong lai/lo tuan dang chay (07:00 thu Sau den 07:00 thu Sau, GMT+7, cung moc voi mail) tu cac tran da kiem toan. */
 export function buildWeekUrl(supabaseUrl: string, fromUtc: string, toUtc: string, withScore = true): string {
   const q = new URLSearchParams({ select: ["match_id", "net_pnl_coin", ...(withScore ? ["tier4_score_result_pnl"] : [])].join(","), limit: "1000" });
   q.append("kickoff_time_gmt7", `gte.${fromUtc}`); q.append("kickoff_time_gmt7", `lt.${toUtc}`); q.append("ft_score_actual", "not.is.null");

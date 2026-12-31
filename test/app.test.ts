@@ -63,7 +63,7 @@ test("API /api/matches: loc theo ngay bong da UTC (Match_ID); mac dinh la ngay c
   assert.ok(seen.includes(`like.${windowDayUtc()}_`));
 });
 
-test("API /api/week: tong net_pnl_coin (da gom ky so) cua tuan dang chay 06:00 thu Sau - 06:00 thu Sau, kem rieng ky so; lui ve khi view chua co cot ky so", async () => {
+test("API /api/week: tong net_pnl_coin (da gom ky so) cua tuan dang chay 07:00 thu Sau - 07:00 thu Sau, kem rieng ky so; lui ve khi view chua co cot ky so", async () => {
   const { buildWeekUrl } = await import("../src/matchesApi.ts");
   const u = new URL(buildWeekUrl("https://x.supabase.co/", "2026-12-24T23:00:00.000Z", "2026-12-31T23:00:00.000Z"));
   assert.equal(u.pathname, "/rest/v1/v_public_matches");

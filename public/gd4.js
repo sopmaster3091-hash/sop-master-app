@@ -46,7 +46,6 @@
     auLegHalfLose: L("Half lost", "Demi-perdu", "Media perdida", "Halb verloren", "Mezza persa", "Thua nửa"),
     auLegLose: L("Lost", "Perdu", "Perdida", "Verloren", "Persa", "Thua"),
     auLegWait: L("Pending", "En attente", "Pendiente", "Offen", "In attesa", "Chờ kết quả"),
-    tierWord: L("Tier", "Niveau", "Nivel", "Stufe", "Livello", "Tầng"),
     auSumNet: L("Net result", "Résultat net", "Resultado neto", "Netto-Ergebnis", "Risultato netto", "Lãi / lỗ ròng"),
   };
   Object.keys(STR).forEach(function (k) { S.T[k] = STR[k]; });
@@ -69,7 +68,7 @@
     return a === null && b === null && c === null ? null : coinNum((a || 0) + (b || 0) + (c || 0));
   }
 
-  /** Khoang gio cua tuan theo mui gio dang chon tren app, vd "06:00 25/12 – 06:00 01/01". */
+  /** Khoang gio cua tuan theo mui gio dang chon tren app, vd "07:00 25/12 – 07:00 01/01". */
   function weekRange(week, ctx) {
     if (!week || !week.from || !week.to) return "";
     var at = function (iso) { var p = S.formatKickoff(iso, ctx.tz, ctx.lang).split(" - "); return p[1] + " " + p[0]; };
@@ -77,33 +76,22 @@
   }
 
   var LEG_RESULT = { WIN: ["auLegWin", "ok"], HALF_WIN: ["auLegHalfWin", "ok"], PUSH: ["auLegPush", "muted"], HALF_LOSE: ["auLegHalfLose", "bad"], LOSE: ["auLegLose", "bad"] };
-  function xienName(k, lang) { return t(lang, "tierWord") + " " + k.tier + " · " + t(lang, "xien") + " " + k.legs; }
-  function settled(k) { return k.status === "SETTLED" && coinNum(k.result_pnl) !== null; }
-  function xienHead(k, lang) {
-    var done = settled(k);
-    return '<div class="thead"><b>' + esc(xienName(k, lang)) + " @ " + esc(S.fmtOdd(k.gross_odds)) + "</b>" +
-      '<b class="tone-' + (done ? tone(k.result_pnl) : "muted") + '">' + esc(done ? coinText(k.result_pnl) : t(lang, "auLegWait")) + "</b></div>";
-  }
-  /** Cuoi GD4: moi phieu xien mot the gon, chi tiet tung tran mo trong popup (nhu lai/lo tung tran). */
+  /** Cuoi GD4: cac phieu xien da chot o GD3, thang/thua o tran nao. */
   function parlayHtml(tickets, ctx) {
     var lang = ctx.lang;
     if (!tickets) return "";
     var body = tickets.length ? tickets.map(function (k) {
-      return '<div class="ticket">' + xienHead(k, lang) + '<div class="gbtns" style="grid-template-columns:1fr">' +
-        btn("a_xien", esc(k.ticket_id), "coins", t(lang, "auBtnPnl"), "green pred") + "</div></div>";
+      var done = k.status === "SETTLED" && coinNum(k.result_pnl) !== null;
+      return '<div class="ticket"><div class="thead"><b>' + esc(String(k.legs)) + " " + esc(t(lang, "legs")) + " @ " + esc(S.fmtOdd(k.gross_odds)) + "</b>" +
+        '<b class="tone-' + (done ? tone(k.result_pnl) : "muted") + '">' + esc(done ? coinText(k.result_pnl) : t(lang, "auLegWait")) + "</b></div>" +
+        (k.legs_detail || []).map(function (l) {
+          var r = LEG_RESULT[l.result] || ["auLegWait", "muted"];
+          return '<div class="leg"><div class="lgt"><b>' + esc(l.match_title || l.match_id) + (l.ft ? " (" + esc(scoreText(l.ft)) + ")" : "") + '</b><span class="upd">' +
+            esc(S.formatKickoff(l.kickoff_time_gmt7, ctx.tz, lang)) + " · " + esc(marketText(l.market_code, lang)) + " @ " + esc(S.fmtOdd(l.odds)) +
+            '</span></div><b class="to tone-' + r[1] + '">' + esc(t(lang, r[0])) + "</b></div>";
+        }).join("") + "</div>";
     }).join("") : '<p class="muted">' + esc(t(lang, "parlayNone")) + "</p>";
     return '<section class="board"><h2 class="boardtitle"><span>' + esc(t(lang, "parlayTitle")) + "</span></h2>" + body + "</section>";
-  }
-  function parlayModalHtml(k, ctx) {
-    var lang = ctx.lang;
-    return "<h2>" + esc(xienName(k, lang)) + '</h2><div class="ticket">' + xienHead(k, lang) +
-      (k.legs_detail || []).map(function (l) {
-        var r = LEG_RESULT[l.result] || ["auLegWait", "muted"];
-        return '<div class="leg"><div class="lgt"><b>' + esc(l.match_title || l.match_id) + (l.ft ? " (" + esc(scoreText(l.ft)) + ")" : "") + '</b><span class="upd">' +
-          esc(S.formatKickoff(l.kickoff_time_gmt7, ctx.tz, lang)) + " · " + esc(marketText(l.market_code, lang)) + " @ " + esc(S.fmtOdd(l.odds)) +
-          '</span></div><b class="to tone-' + r[1] + '">' + esc(t(lang, r[0])) + "</b></div>";
-      }).join("") +
-      '<div class="tsum"><span>' + esc(t(lang, "stakeLabel")) + "</span><b>" + esc(coinNum(k.stake_coin) === null ? "—" : coinNum(k.stake_coin) + " Coin") + "</b></div></div>";
   }
 
   /** Tong ket trong ngay: so tran da kiem toan, lai/lo rong, so tran co lai.
@@ -247,7 +235,7 @@
     return "";
   }
 
-  var api = { emptyText: emptyText, bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, parlayHtml: parlayHtml, parlayModalHtml: parlayModalHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText, cardsOf: cardsOf,
-    KINDS: ["a_res", "a_pnl"], GATED: ["a_pnl", "a_xien"] };
+  var api = { emptyText: emptyText, bannerHtml: bannerHtml, auditCardHtml: auditCardHtml, summaryHtml: summaryHtml, parlayHtml: parlayHtml, modalHtml: modalHtml, statusView: statusView, scoreText: scoreText, cardsOf: cardsOf,
+    KINDS: ["a_res", "a_pnl"], GATED: ["a_pnl"] };
   if (typeof module === "object" && module.exports) module.exports = api; else root.SopGd4 = api;
 })(typeof self !== "undefined" ? self : this);

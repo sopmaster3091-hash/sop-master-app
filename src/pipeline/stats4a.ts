@@ -16,6 +16,15 @@ export const STATS_STAGE = "G4A_STATS";
 export const STATS_MAX_ATTEMPTS = 4;   // g4a chua co phut thi dau (nguon chua dong bo xong) thi lay lai toi da 4 lan, moi lan cach >= STATS_RETRY_MIN
 export const STATS_RETRY_MIN = 60;   // tran nguon chua co the/goc: hoi lai sau 60 phut, khong moi 15 phut
 
+const lastName = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ø/g, "o").replace(/ł/g, "l").trim().split(/\s+/).pop()!;
+/** Chi giu the cua nguoi co ra san. Thieu danh sach ra san (< 22 nguoi) thi giu nguyen. */
+function playersOnly<T>(cards: T[], minutes: unknown[]): T[] {
+  const list = minutes as { player?: string }[];
+  if (list.length < 22) return cards;
+  const names = new Set(list.flatMap((p) => String(p.player ?? "").split(/\s+/).map(lastName)));
+  return cards.filter((c) => names.has(lastName(String((c as { player?: string }).player ?? ""))));
+}
+
 export function statsOf(d: FixtureDetail, corners: { home: number; away: number } | null) {
   const ev = d.events ?? [];
   return {
@@ -91,6 +100,7 @@ export async function runStats4a(d: { repo: Repo; source: StatsSource; now: Date
       if (ls?.length && ls.length >= g4a.cards.length)
         Object.assign(g4a, { cards: ls.map((c) => ({ ...c, team: c.side === "home" ? det.homeName : det.awayName })), cardsSource: "livescore" });
       else if ((old as { cardsSource?: string } | undefined)?.cardsSource) Object.assign(g4a, { cardsSource: "livescore" });
+      g4a.cards = playersOnly(g4a.cards, g4a.minutes);   // bo the cua HLV
       await d.repo.upsertAudits([{ match_id: b.match_id, audit_payload: { ...(prev ?? {}), g4a } }]);
       if (fresh.minutes.length === 0 && g4a.attempts < STATS_MAX_ATTEMPTS) await d.repo.logScans([{ match_id: b.match_id, stage: STATS_STAGE, ok: false, note: "chua co phut thi dau: se lay lai the/goc" }]);   // dat moc 60 phut cho lan sau
       rep.filled++;

@@ -90,7 +90,7 @@
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
     if (av) html += G4.parlayHtml(dayTickets(av.day), { lang: state.lang, tz: state.tz });
-    if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz });
+    if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz, matches: state.matches });
     el.innerHTML = html;
   }
 
@@ -112,7 +112,7 @@
     });
   }
 
-  /** Tong lai/lo tuan dang chay (06:00 thu Sau - 06:00 thu Sau, cung moc voi mail). Loi thi giu null: o tong tuan hien "- Coin". */
+  /** Tong lai/lo tuan dang chay (07:00 thu Sau - 07:00 thu Sau, cung moc voi mail). Loi thi giu null: o tong tuan hien "- Coin". */
   function loadWeek() {
     var my = reqId;
     fetch("/api/week").then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (j) {
@@ -152,42 +152,12 @@
     var hooks = window.SopHooks;
     if ((G3.GATED.indexOf(kind) >= 0 || G4.GATED.indexOf(kind) >= 0) && hooks && typeof hooks.beforeReveal === "function") hooks.beforeReveal(kind, id, go); else go();
   }
-  /** Ghi chu AI them vao popup (6 ngon ngu): giai thich keo o T1/T2 (sau cong quang cao), tin vang nguoi o doi hinh/top 3. */
-  var AI_STR = {
-    en: ["Team news", "Explanation", "AI, may be wrong", "out", "doubtful", "injury", "suspended", "illness", "personal", "", "Source"],
-    fr: ["Nouvelles des équipes", "Explication", "IA, peut se tromper", "absent", "incertain", "blessure", "suspendu", "malade", "raison personnelle", "", "Source"],
-    es: ["Noticias de los equipos", "Explicación", "IA, puede equivocarse", "baja", "duda", "lesión", "sancionado", "enfermedad", "motivo personal", "", "Fuente"],
-    de: ["Teamnews", "Erklärung", "KI, kann falsch liegen", "fehlt", "fraglich", "verletzt", "gesperrt", "krank", "persönlich", "", "Quelle"],
-    it: ["Notizie squadre", "Spiegazione", "IA, può sbagliare", "assente", "in dubbio", "infortunio", "squalificato", "malattia", "motivi personali", "", "Fonte"],
-    vi: ["Tin đội bóng", "Giải thích", "AI, có thể sai", "vắng", "còn ngỏ", "chấn thương", "treo giò", "ốm", "việc riêng", "", "Nguồn"]
-  };
-  var AI_REASON = { chan_thuong: 5, treo_gio: 6, om: 7, ca_nhan: 8, khac: 9 };
-  function addAiNote(kind, id) {
-    var want = kind === "t1" || kind === "t2" ? "giai_thich" : kind === "lineup" || kind === "top3" ? "tin" : null;
-    if (!want) return;
-    var opened = $("sheet").firstChild, lang = state.lang, L = AI_STR[lang] || AI_STR.en;
-    fetch("/api/ai?id=" + encodeURIComponent(id)).then(function (r) { return r.json(); }).then(function (d) {
-      var n = (d.notes || []).filter(function (x) { return x.kind === want; })[0];
-      if (!n || $("sheet").firstChild !== opened) return;
-      var c = n.content || {}, e = S.escapeHtml, body = want === "giai_thich" ? e(c[lang] || c.en || "") : (c.vang || []).map(function (p) {
-        var why = L[AI_REASON[p.ly_do]];
-        return e(p.ten) + " (" + e(p.doi) + "): " + L[p.trang_thai === "vang" ? 3 : 4] + (why ? " · " + why : "");
-      }).join("<br>") + (c.nguon || []).map(function (u) { return /^https:\/\/www\.livescore\.com\//.test(u) ? '<br><a href="' + e(u) + '" target="_blank" rel="noopener">' + L[10] + " LiveScore</a>" : ""; }).join("");
-      if (!body) return;
-      $("closebtn").insertAdjacentHTML("beforebegin", '<div class="ticket"><b>' + L[want === "tin" ? 0 : 1] + " (" + L[2] + ")</b><p>" + body + "</p></div>");
-    }).catch(function () {});
-  }
   function openModal(kind, id) {
     var ctx = { lang: state.lang, tz: state.tz, parlays: state.parlays, matches: state.matches };
     if (G3.KINDS.indexOf(kind) >= 0) {
       var m = state.matches.filter(function (x) { return x.match_id === id; })[0];
       if (!m && kind !== "p3" && kind !== "p4") return;
-      reveal(kind, id, function () { showSheet(G3.modalHtml(kind, m || {}, ctx)); addAiNote(kind, id); });
-      return;
-    }
-    if (kind === "a_xien") {
-      var k = (state.auditParlays || []).filter(function (x) { return x.ticket_id === id; })[0];
-      if (k) reveal(kind, id, function () { showSheet(G4.parlayModalHtml(k, ctx)); });
+      reveal(kind, id, function () { showSheet(G3.modalHtml(kind, m || {}, ctx)); });
       return;
     }
     if (G4.KINDS.indexOf(kind) >= 0) {

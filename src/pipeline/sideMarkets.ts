@@ -9,7 +9,6 @@ import { buildCornerStats } from "../../extra/history.ts";
 import type { CornerRow } from "../../extra/history.ts";
 import { expectedCards } from "../../engine/ccri.ts";
 import type { StyleTag } from "../../engine/context.ts";
-import { useOddsApi } from "../../extra/cardOddsApi.ts";
 import { expectedCorners, tiltCornersByGoals } from "../../extra/cornersCards.ts";
 import { candidateCode } from "../../engine/market.ts";
 import type { ExtraLine } from "../../extra/extraOdds.ts";
@@ -164,39 +163,30 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
 type CardQuote = { line: number; a: number; b: number } | null | undefined;
 /** Lay keo the o GD2 (T-2h) va T-30p; GD1 lay o baseline. Moi moc chi THU mot lan (ca khi loi/chua co keo) de giu han muc API free.
  *  Cot card_* giu gia MOI NHAT (giong goc); gia mo nam o moc G1 va trong odds_movement. */
-export async function runCardMovement(d: { repo: Repo; db: SideDb; now: Date; prepare?: (leagues: string[]) => void; fetchCards: (m: { league: string; home: string[]; away: string[]; kickoff: string; papiOnly?: boolean }) => Promise<{ main: CardQuote; hcp?: CardQuote }> }): Promise<{ written: number; skipped: string[] }> {
+export async function runCardMovement(d: { repo: Repo; db: SideDb; now: Date; prepare?: (leagues: string[]) => void; fetchCards: (m: { league: string; home: string[]; away: string[] }) => Promise<{ main: CardQuote; hcp?: CardQuote }> }): Promise<{ written: number; skipped: string[] }> {
   const rep = { written: 0, skipped: [] as string[] };
   const iso = (ms: number) => new Date(d.now.getTime() + ms).toISOString().replace("Z", "+00:00");
-  const rows = await d.repo.baselinesSince(iso(0), iso(3 * 3600000));
-  const minutes = (k: string) => (new Date(k).getTime() - d.now.getTime()) / 60000;
-  const due: { b: (typeof rows)[number]; stage: "T2H" | "T30M"; extra?: boolean }[] = rows.flatMap((b) => {
-    const stage = extraStage(minutes(b.kickoff_time_gmt7));
+  const due = (await d.repo.baselinesSince(iso(0), iso(3 * 3600000))).flatMap((b) => {
+    const stage = extraStage((new Date(b.kickoff_time_gmt7).getTime() - d.now.getTime()) / 60000);
     return stage === "T2H" || stage === "T30M" ? [{ b, stage }] : [];
   });
   if (!due.length) return rep;
-  const papi = (b: (typeof rows)[number]) => !useOddsApi(String(b.league_code), b.kickoff_time_gmt7);
-  // Luot T-30p da goi OddsPapi: lay kem GD2 (ghi nhan T2H) cho cac tran OddsPapi con lai trong 3 gio, khong ton them request.
-  let callsPapi = false;
-  for (const x of due) if (x.stage === "T30M" && papi(x.b) && !(await d.db.movementOf(x.b.match_id)).some((m) => m.group === "card_try" && m.label === "T30M")) callsPapi = true;
-  if (callsPapi) for (const b of rows) if (papi(b) && minutes(b.kickoff_time_gmt7) > 30 && !due.some((x) => x.b.match_id === b.match_id && x.stage === "T2H")) due.push({ b, stage: "T2H", extra: true });
-  d.prepare?.(due.filter(({ b }) => papi(b)).map(({ b }) => String(b.league_code)));
+  d.prepare?.(due.map(({ b }) => String(b.league_code)));
   const clubs = new Map((await d.repo.loadClubs()).map((c) => [c.club_id, c.club_name]));
   const aliases = Object.entries(await d.repo.loadAliases());
   const namesOf = (id: string, own: string): string[] => [...new Set([own, clubs.get(id), ...aliases.filter(([, cid]) => cid === id).map(([a]) => a)].filter((x): x is string => !!x))];
-  for (const { b, stage, extra } of due) {
+  for (const { b, stage } of due) {
     try {
       if ((await d.db.movementOf(b.match_id)).some((m) => m.group === "card_try" && m.label === stage)) continue;
       const ids = clubIdsFromMatchId(b.match_id, b.league_code);
       if (!ids) { rep.skipped.push(`${b.match_id}: ma tran khong tach duoc CLB`); continue; }
-      // Danh dau TRUOC khi goi API (giao dien bo qua nhom card_try). Luot lay kem chi danh dau khi co keo.
-      const mark = async () => d.db.upsertSide({ match_id: b.match_id, odds_movement: [...(await d.db.movementOf(b.match_id)), { group: "card_try", label: stage }] });
-      if (!extra) await mark();
-      const q = await d.fetchCards({ league: b.league_code, home: namesOf(ids.home, b.home_team), away: namesOf(ids.away, b.away_team), kickoff: b.kickoff_time_gmt7, papiOnly: extra });
+      // Danh dau TRUOC khi goi API (giao dien bo qua nhom card_try).
+      await d.db.upsertSide({ match_id: b.match_id, odds_movement: [...(await d.db.movementOf(b.match_id)), { group: "card_try", label: stage }] });
+      const q = await d.fetchCards({ league: b.league_code, home: namesOf(ids.home, b.home_team), away: namesOf(ids.away, b.away_team) });
       const now: ExtraLine[] = [];
       if (q.hcp) now.push({ kind: "CARD", market: "AH", ...q.hcp, bookmaker: "CARD" });
       if (q.main) now.push({ kind: "CARD", market: "OU", ...q.main, bookmaker: "CARD" });
       if (!now.length) { rep.skipped.push(`${b.match_id}: khong co keo the`); continue; }
-      if (extra) await mark();
       // Luu gia mo TRUOC khi ghi de cot card_*.
       const before = (await d.db.cardLines?.(b.match_id)) ?? [];
       const open = await openLines(d.db, b.match_id, "CARD", [...before, ...now.filter((n) => !before.some((x) => x.market === n.market))], d.now);

@@ -22,9 +22,5 @@ GH_REPO = "sopmaster3091-hash/sop-master-app"
 GH_WORKFLOW = "van-hanh.yml"
 GH_REF = "main"
 # SEASON = "2026"   # de trong thi tu tinh theo thang
-# Workers AI: goi mien phi, vuot han muc ngay thi AI bao loi, app van chay.
-[ai]
-binding = "AI"
-
 [observability]
 enabled = true

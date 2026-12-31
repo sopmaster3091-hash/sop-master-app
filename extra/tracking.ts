@@ -46,8 +46,9 @@ export interface MuPair { home: number; away: number }
 /** Chi xet cac dong gan dong chinh: |dong - dong chinh| <= maxLineGap. Dong xa dong chinh (vd Tai the 2 gia 1.04/6.80 khi dong chinh la 4) co gia lech nang,
  *  bo bien theo ty le se meo va ky vong dem de sai o duoi, nen khong dua vao ung vien. Mac dinh 1; Infinity = xet moi dong. */
 export const MAX_LINE_GAP = 1;
+
 /** Ung vien tu cac dong gia (bac thang dong trong khoang gan dong chinh). Moi dong cho 2 ung vien (2 cua). */
-export function candidatesFromLines(mu: { corners?: MuPair | null; cards?: MuPair | null }, lines: ExtraLine[], w = DEFAULT_MODEL_WEIGHT, shrink = 0, maxLineGap = MAX_LINE_GAP): ExtraCandidate[] {
+export function candidatesFromLines(mu: { corners?: MuPair | null; cards?: MuPair | null }, lines: ExtraLine[], w?: number, shrink = 0, maxLineGap = MAX_LINE_GAP): ExtraCandidate[] {
   const out: ExtraCandidate[] = [];
   for (const kind of ["CORNER", "CARD"] as const) {
     const m = kind === "CORNER" ? mu.corners : mu.cards;
@@ -59,7 +60,7 @@ export function candidatesFromLines(mu: { corners?: MuPair | null; cards?: MuPai
       for (const l of group) {
         if (Math.abs(l.line - main.line) > maxLineGap + 1e-9) continue;
         const inp: ExtraMarketInput = { mu: m, ...(market === "AH" ? { ah: { line: l.line, home: l.a, away: l.b } } : { ou: { line: l.line, over: l.a, under: l.b } }) };
-        out.push(...extraCandidates(kind, inp, w, shrink));
+        out.push(...extraCandidates(kind, inp, w ?? DEFAULT_MODEL_WEIGHT, shrink));
       }
     }
   }

@@ -118,10 +118,10 @@ test("assignTiers: da thi truong, moi tang chon keo Edge cao nhat trong cac keo 
   const ctx = { lineupVerified: true, xgSource: "xg_real", excludeBacks: [], demoteBacks: [], smartMoney: null, stakes: tierStakes(0) } as const;
   const pool = [c("1X2", "HOME", 0.50, 0.09, "home"), c("AH", "HOME", 0.62, 0.035, "home"), c("OU", "OVER", 0.58, 0.025), c("OU", "UNDER", 0.70, 0.01)];
   const r = assignTiers(pool, ctx);
-  assert.equal(r.tier1?.market_code, "1X2_HOME", "T1: Edge cao nhat trong cac keo Edge >= 3% va odds >= 1.85");
-  assert.equal(r.tier2?.market_code, "AH_HOME_2.5", "T2: Edge cao nhat trong cac keo Edge >= 2%, odds >= 1.75, khac thi truong Tang 1 (1X2)");
-  const ex = assignTiers(pool, { ...ctx, excludeCodes: ["1X2_HOME"] });
-  assert.equal(ex.tier1?.market_code, "AH_HOME_2.5", "excludeCodes: tim keo KHAC");
+  assert.equal(r.tier1?.market_code, "AH_HOME_2.5", "1X2 Edge 9% nhung EV am (0.50 x 1.9) nen bi loai");
+  assert.equal(r.tier2?.market_code, "OU_OVER_2.5", "T2: Diem cao nhat con lai, khac thi truong Tang 1");
+  const ex = assignTiers(pool, { ...ctx, excludeCodes: ["AH_HOME_2.5"] });
+  assert.equal(ex.tier1, null); assert.equal(ex.tier2?.market_code, "OU_OVER_2.5", "excludeCodes: tim keo KHAC");
 });
 
 test("assignTiers: san odds. Cua tren gia 1.29 (Edge dep, win cao) bi loai; T1 can >= 1.85, T2 can >= 1.75", () => {

@@ -84,13 +84,16 @@ test("bang xien: hai nut Tang 3/4 co so phieu; noi dung chi hien trong cua so", 
   const k = (tier: number, legs: number) => ({ ticket_id: "T" + tier, tier, legs, gross_odds: 2.71, total_edge: 0.052, stake_coin: 15, deadline_at: "2026-12-07T17:25:00Z",
     legs_detail: [{ match_id: "a", match_title: "Venezia vs Sassuolo", kickoff_time_gmt7: "2026-12-07T17:30:00Z", market_code: "1X2_HOME", odds: 1.59 }, { match_id: "b", match_title: "Fiorentina vs Cagliari", kickoff_time_gmt7: "2026-12-07T19:45:00Z", market_code: "OU_OVER_2.75", odds: 1.7 }] });
   const board = G.boardHtml([k(3, 2), k(3, 3), k(4, 5)], CTX);
-  assert.ok(board.includes("Bảng xiên") && board.includes('data-modal="p3"') && board.includes('data-modal="p4"') && board.includes("Tầng 3 · Xiên") && board.includes("Tầng 4 · Xiên dài"));
+  assert.ok(board.includes("Bảng xiên") && board.includes('data-modal="p3"') && board.includes('data-modal="p4"') && board.includes("Tầng 3 · Xiên") && board.includes("Tầng 4 · Tỷ số &amp; Xiên dài"));
   assert.ok(/<span class="cnt">2<\/span>/.test(board) && /<span class="cnt">1<\/span>/.test(board));
   assert.ok(!board.includes("Venezia") && !board.includes("2.71"), "chua bam thi khong thay phieu");
   const m3 = G.modalHtml("p3", {}, { ...CTX, parlays: [k(3, 2), k(4, 5)] });
   assert.ok(m3.includes("Tầng 3 · Xiên") && m3.includes("Venezia vs Sassuolo") && m3.includes("2.71") && m3.includes("15 Coin") && m3.includes("Hạn chốt 08/12 - 00:25") && !m3.includes("5 chân"));
   assert.ok(G.modalHtml("p4", {}, { ...CTX, parlays: [] }).includes("Chưa có phiếu xiên"));
   assert.ok(G.boardHtml([], CTX).includes('<span class="cnt">0</span>'));
+  const sc = { ...CTX, matches: [{ home_team: "Hull", away_team: "Leeds", tier4_score_code_odds_stakes: { market_code: "CS_0-0", odds: 12, stake: 5 } }] };
+  assert.ok(G.boardHtml([k(4, 5)], sc).includes('<span class="cnt">2</span>'));
+  assert.ok(G.modalHtml("p4", {}, { ...sc, parlays: [] }).includes("Hull"));
   clean(m3); clean(board);
 });
 

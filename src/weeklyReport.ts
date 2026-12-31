@@ -1,5 +1,5 @@
 // Bao cao lai/lo hang tuan gui mail (buoc "Gui mail" trong van-hanh.yml).
-// Gui thu Sau 06:00 GMT+7, tong ket tu 06:00 thu Sau truoc. Coin mo phong, khong phai cuoc that.
+// Gui thu Sau 07:00 GMT+7, tong ket tu 07:00 thu Sau truoc. Coin mo phong, khong phai cuoc that.
 
 export interface AuditRow {
   tier1_result_pnl: number | null; tier2_result_pnl: number | null; tier3_result_pnl: number | null; tier4_result_pnl: number | null;
@@ -13,18 +13,18 @@ const DAY = 86400000, GMT7 = 7 * 3600000;
 const ymd = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const dm = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
-/** Tuan bao cao: tu 06:00 thu Sau tuan truoc den truoc 06:00 thu Sau gan nhat (GMT+7), tinh theo gio bong lan.
- *  06:00 GMT+7 thu Sau = 23:00 UTC thu Nam. Chay tay giua tuan thi lay tuan tron gan nhat. to khong tinh. */
+/** Tuan bao cao: tu 07:00 thu Sau tuan truoc den truoc 07:00 thu Sau gan nhat (GMT+7), tinh theo gio bong lan.
+ *  07:00 GMT+7 thu Sau = 00:00 UTC thu Sau. Chay tay giua tuan thi lay tuan tron gan nhat. to khong tinh. */
 export function weekWindow(now: Date): { fromUtc: string; toUtc: string; fromDay: string; toDay: string; label: string } {
-  const anchor = Date.parse("2026-01-01T23:00:00Z");   // mot thu Nam 23:00 UTC
+  const anchor = Date.parse("2026-01-02T00:00:00Z");   // mot thu Sau 00:00 UTC
   const to = anchor + Math.floor((now.getTime() - anchor) / (7 * DAY)) * 7 * DAY, from = to - 7 * DAY;
   const fromDay = ymd(from + GMT7), toDay = ymd(to + GMT7);
-  return { fromUtc: new Date(from).toISOString(), toUtc: new Date(to).toISOString(), fromDay, toDay, label: `06:00 ${dm(fromDay)} – 06:00 ${dm(toDay)}/${toDay.slice(0, 4)}` };
+  return { fromUtc: new Date(from).toISOString(), toUtc: new Date(to).toISOString(), fromDay, toDay, label: `07:00 ${dm(fromDay)} – 07:00 ${dm(toDay)}/${toDay.slice(0, 4)}` };
 }
 
-/** Tuan DANG CHAY (cho o tong ket tren giao dien): tu 06:00 thu Sau gan nhat den 06:00 thu Sau ke tiep, cung moc gio voi mail. Khi tuan ket thuc, con so nay bang con so trong mail. */
+/** Tuan DANG CHAY (cho o tong ket tren giao dien): tu 07:00 thu Sau gan nhat den 07:00 thu Sau ke tiep, cung moc gio voi mail. Khi tuan ket thuc, con so nay bang con so trong mail. */
 export function currentWeekWindow(now: Date): { fromUtc: string; toUtc: string; label: string } {
-  const anchor = Date.parse("2026-01-01T23:00:00Z");
+  const anchor = Date.parse("2026-01-02T00:00:00Z");
   const from = anchor + Math.floor((now.getTime() - anchor) / (7 * DAY)) * 7 * DAY, to = from + 7 * DAY;
   const f = ymd(from + GMT7), t = ymd(to + GMT7);
   return { fromUtc: new Date(from).toISOString(), toUtc: new Date(to).toISOString(), label: `${dm(f)}–${dm(t)}` };

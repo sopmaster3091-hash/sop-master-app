@@ -99,7 +99,7 @@ test("GD2: snapshot di qua lai khong mat thong tin; bien dong theo dong va theo 
 });
 
 // ---------------------------------------------------------------- GD3 + tat toan
-test("GD3: ghep voi keo thuong, sàn odds loai 1X2 1.29, Tang 1/2 la keo goc/the Edge cao nhat; tat toan khop", () => {
+test("GD3: ghep voi keo thuong, sàn odds loai 1X2 1.29, Tang 1/2 la keo goc/the Diem cao nhat; tat toan khop", () => {
   const mu = { corners: { home: 7, away: 6 }, cards: { home: 3.2, away: 3.0 } };
   const cur = parseExtraOddsText("goc tx 9.5 0.95 0.91\nthe tx 4.5 0.90 0.94").lines;
   const t = evaluateExtraTracking({ mu, cur });

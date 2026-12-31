@@ -77,7 +77,7 @@ test("hoi quy Rayo-Malaga: sau khi nghieng, chap goc khach +2.5 @1.85 KHONG con 
   const { tiltCornersByGoals } = await import("./cornersCards.ts");
   const { candidatesFromLines } = await import("./tracking.ts");
   const lines = [{ kind: "CORNER", market: "AH", line: -2.5, a: 1.95, b: 1.85, bookmaker: "kqbd.mobi" }] as never;
-  const before = candidatesFromLines({ corners: { home: 5.4, away: 5.25 } }, lines);
+  const before = candidatesFromLines({ corners: { home: 5.4, away: 5.25 } }, lines, 0.3);
   const after = candidatesFromLines({ corners: tiltCornersByGoals({ home: 5.4, away: 5.25 }, { home: 2.1, away: 0.73 }) }, lines);
   const awayBefore = before.find((c) => c.selection === "AWAY"), awayAfter = after.find((c) => c.selection === "AWAY");
   assert.ok(awayBefore && awayBefore.edge > 0.06, `truoc khi sua edge ao ${awayBefore?.edge}`);

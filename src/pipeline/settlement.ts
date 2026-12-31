@@ -20,14 +20,15 @@ export function actualsOf(auditPayload: unknown): Actuals {
   const g = (auditPayload as { g4a?: { cardsSource?: string; corners?: { home?: unknown; away?: unknown } | null; cards?: { player?: string | null; card?: string | null; side?: string | null }[]; minutes?: { player?: string }[] } } | null | undefined)?.g4a;
   const c = g?.corners;
   const corners = c && Number.isFinite(c.home) && Number.isFinite(c.away) ? { home: Number(c.home), away: Number(c.away) } : null;
-  const key = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().split(/\s+/).pop()!;
-  // The tu LiveScore Summary da la the tren san, khong can danh sach ra san.
+  const key = (x: string) => x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/ø/g, "o").replace(/ł/g, "l").trim().split(/\s+/).pop()!;
+  // The LiveScore co ca the cua HLV: co du danh sach ra san thi chi tinh cau thu; thieu danh sach thi giu nguyen LiveScore.
   const ls = g?.cardsSource === "livescore";
   if (!g?.cards?.length || (!ls && (g.minutes?.length ?? 0) < 22)) return { corners, cardPoints: null };
-  const played = new Set((g.minutes ?? []).map((p) => key(String(p.player ?? ""))));
+  const played = new Set((g.minutes ?? []).flatMap((p) => String(p.player ?? "").split(/\s+/).map(key)));
+  const checkPlayed = (g.minutes?.length ?? 0) >= 22;
   const by = new Map<string, { y: number; r: number; yr: number; side: string | null }>();
   for (const e of g.cards) {
-    if (!e.player || (!ls && !played.has(key(e.player)))) continue;
+    if (!e.player || (checkPlayed && !played.has(key(e.player)))) continue;
     const d = String(e.card ?? "").toLowerCase(), v = by.get(e.player) ?? { y: 0, r: 0, yr: 0, side: e.side ?? null };
     if (/second.?yellow|yellow.?red/.test(d)) v.yr++; else if (/red/.test(d)) v.r++; else if (/yellow/.test(d)) v.y++;
     by.set(e.player, v);
