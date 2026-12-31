@@ -1,0 +1,31 @@
+name: Test Oddspedia
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL tran Oddspedia (vd https://oddspedia.com/football/coventry-city-bournemouth-49064)"
+        default: "https://oddspedia.com/football/coventry-city-bournemouth-49064"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Chay script cao keo the Oddspedia
+        run: node test-oddspedia.mjs
+        env:
+          URL: ${{ inputs.url }}
+      - name: Luu file ket qua cao
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add data/oddspedia_cards.csv
+          git diff --cached --quiet || git commit -m "Luu ket qua cao keo the Oddspedia"
+          git pull --rebase && git push
