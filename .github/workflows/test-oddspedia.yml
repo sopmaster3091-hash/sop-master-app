@@ -30,4 +30,4 @@ jobs:
           git config user.email github-actions@github.com
           git add data/oddspedia_cards.csv
           git diff --cached --quiet || git commit -m "Luu ket qua cao keo the Oddspedia"
-          git pull --rebase && git push\n
+          git pull --rebase && git push
