@@ -9,6 +9,8 @@ import { pickOpeningOdds } from "../src/pipeline/openingOdds.ts";
 import { flushUsage } from "../src/pipeline/providers.ts";
 import { missingGroups, refillColumns, ODDS_COLUMNS } from "../src/pipeline/oddsRefill.ts";
 import { scanWindowUtc, seasonStartYearUtc } from "../src/time.ts";
+import { loadSideHave, missingSide, refillSide, SIDE_LABELS } from "../src/pipeline/sideRefill.ts";
+import { SupabaseSideDb } from "../src/pipeline/sideMarkets.ts";
 
 const e = process.env;
 if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_URL / SUPABASE_SERVICE_KEY");
@@ -24,9 +26,23 @@ const rows = (await r.json()) as any[];
 const lack = rows.filter((x) => missingGroups(x).length);
 console.log(`Keo GD1: ${rows.length} tran, thieu ${lack.length}`);
 for (const x of lack) console.log(`  ${x.match_title}: thieu ${missingGroups(x).join(", ")}`);
+// Keo goc: loi doc thi bo qua, khong duoc lam hong cao bu keo chinh.
+let have: Awaited<ReturnType<typeof loadSideHave>> | null = null;
+try { have = await loadSideHave(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY, rows.map((x) => x.match_id)); }
+catch (x) { console.log(`Keo goc: bo qua (${x instanceof Error ? x.message : x})`); }
+const lackSide = have ? rows.filter((x) => missingSide(have!.get(x.match_id)).length) : [];
+console.log(`Keo goc: thieu ${lackSide.length} tran`);
+for (const x of lackSide) console.log(`  ${x.match_title}: thieu ${missingSide(have!.get(x.match_id)).map((c) => SIDE_LABELS[c]).join(", ")}`);
 if (process.argv.includes("--check")) {
-  if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, `missing=${lack.length > 0}\n`);
+  if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, `missing=${lack.length > 0 || lackSide.length > 0}\n`);
   process.exit(0);
+}
+if (lackSide.length) {
+  try {
+    const g = await refillSide({ repo: new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), db: new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), now, toMs: win.toMs, have: have! });
+    console.log(`Cao bu keo goc: ghi ${g.corners} tran`);
+    for (const n of g.notes) console.log(`  ${n}`);
+  } catch (x) { console.log(`Cao bu keo goc: LOI ${x instanceof Error ? x.message : x}`); }
 }
 if (!lack.length) process.exit(0);
 const odds = liveSource(e);
