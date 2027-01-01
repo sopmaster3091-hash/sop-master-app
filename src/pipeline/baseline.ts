@@ -94,6 +94,8 @@ export function cupOfLabel(label: string | undefined): LeagueCode | null {
   return CUP_LABELS.find(([, re]) => re.test(k))?.[0] ?? null;
 }
 
+const DOMESTIC_CODE: Record<string, string> = { EPL: "eng pr", LALIGA: "spa d1", SERIE_A: "ita d1", BUNDESLIGA: "ger d1", LIGUE_1: "fra d1" };
+
 /** Giai cua mot hang BongdaInfo cho GIAI `league` dang quet, hoac false neu khong duoc lap.
  *  - C1/C2/C3: hang phai la cup do (ma giai khai bao HOAC ten giai khop danh sach) VA ca hai doi co the cup do.
  *  - 5 giai noi dia: ca hai doi cung thuoc DUNG giai do (khong dua vao the C1/C2/C3) va hang khong phai cup. */
@@ -102,6 +104,9 @@ export function bongdaRowBelongsTo(league: string, ev: { leagueId?: string; leag
   if (CUP_LEAGUES.includes(league)) return cup === league && homeTags.includes(league) && awayTags.includes(league);
   if (!DOMESTIC_LEAGUES.includes(league)) return false;
   if (cup || CUP_LABEL.test(plain(ev.leagueLabel ?? ""))) return false;
+  // Nhan dang ma "ENG PR", "ENG FAC", "SPA D1"...: chi nhan dung ma giai VDQG cua giai dang quet (chan cup quoc noi, sieu cup, hang duoi).
+  const code = plain(ev.leagueLabel ?? "");
+  if (/^(eng|spa|ita|ger|fra) [a-z0-9]{1,5}$/.test(code) && code !== DOMESTIC_CODE[league]) return false;
   const shared = homeTags.filter((t) => awayTags.includes(t) && DOMESTIC_LEAGUES.includes(t));
   return shared.length === 1 && shared[0] === league;
 }

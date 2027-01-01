@@ -1,6 +1,6 @@
 // Phân tích đội hình từ nhật ký phút thi đấu (player_minutes_log): vai trò theo sơ đồ, trụ cột vắng (E-03), RQI (E-09), LFI (E-07).
 // Nhật ký chỉ có từ lúc GĐ4b bắt đầu chạy nên NHỮNG TRẬN ĐẦU TIÊN các giá trị này là null (thiếu dữ liệu), không điền thay (D1).
-import { fatigueUnits, K_COMP, overloadFactor, lfi as lfiEngine, rqiPct } from "../../engine/index.ts";
+import { EUROPE_TRIP_DAYS, fatigueUnits, K_COMP, overloadFactor, lfi as lfiEngine, rqiPct } from "../../engine/index.ts";
 import type { AbsentPosition, CompetitionKind, Missing, MinuteEntry } from "../../engine/index.ts";
 import type { MinuteRow, UnavailableRow } from "../repo.ts";
 import type { PlayerLine } from "../providers/types.ts";
@@ -37,6 +37,7 @@ export interface SquadResult {
   absent: AbsentPosition[] | null;  // vị trí chủ lực không có tên trong đội hình đăng ký
   lfi: number | null;
   fatigue?: number | null;          // do ton suc trung binh doi da chinh, don vi tran/tuan
+  travelled: number;                // so cau thu da chinh bi cong tai di chuyen cup chau Au
   keyFoulsAvg: number | null;       // số lỗi TB/trận cao nhất trong các hậu vệ + tiền vệ trung tâm đá chính hôm nay (công thức 4)
   defErrors: number | null;         // lỗi dẫn đến cú sút TB/trận, cộng các hậu vệ + tiền vệ trung tâm đá chính (công thức 4)
   notes: string[];
@@ -44,6 +45,11 @@ export interface SquadResult {
 
 const DAY = 86400000;
 const avg = (xs: number[]) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
+
+/** match_ref = YYYYMMDD_C1_chuNha_khach: dung khi doi nay la khach o cup chau Au.
+ *  Sieu cup Tay Ban Nha (ESPSC) da o nuoc ngoai (2027: Istanbul) nen CA HAI doi deu di chuyen. */
+export const isEuropeAway = (r: MinuteRow, clubId: string): boolean =>
+  /^\d{8}_ESPSC_/.test(r.match_ref) || r.competition_kind === "european_cup" && /^\d{8}_C[123]_[^_]+_([^_]+)$/.exec(r.match_ref)?.[1] === clubId;
 
 /** Nghi tu 21 ngay va co ghi nhan chan thuong trong quang nghi: tran dau 0.92, tran hai 0.96, sau do 1. */
 export function returnFactor(playerId: string, club: MinuteRow[], injuries: UnavailableRow[], kickoff: Date): number {
@@ -58,8 +64,8 @@ export function returnFactor(playerId: string, club: MinuteRow[], injuries: Unav
   return 1;
 }
 
-export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs: PlayerLine[]; log: MinuteRow[]; kickoff: Date; injuries?: UnavailableRow[] }): SquadResult {
-  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, absent: null, lfi: null, keyFoulsAvg: null, defErrors: null, notes: [] };
+export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs: PlayerLine[]; log: MinuteRow[]; kickoff: Date; injuries?: UnavailableRow[]; europeAwayToday?: boolean }): SquadResult {
+  const res: SquadResult = { usualKnown: false, coreAbsent: null, absentNames: [], rqi: null, absent: null, lfi: null, travelled: 0, keyFoulsAvg: null, defErrors: null, notes: [] };
   const club = a.log.filter((r) => r.club_id === a.clubId);
   const matches = [...new Map(club.map((r) => [r.match_ref, r.match_date])).entries()].sort((x, y) => y[1].localeCompare(x[1]));
   const last5 = new Set(matches.slice(0, 5).map((m) => m[0]));
@@ -90,9 +96,14 @@ export function analyzeSquad(a: { clubId: string; starters: LineupPlayer[]; subs
       const minutes45d = club.filter((r) => { const d = (a.kickoff.getTime() - new Date(r.match_date).getTime()) / DAY; return r.player_id === pkey(p.id) && d >= 0 && d < 45; })
         .reduce((s, r) => s + r.minutes_played, 0);
       if (overloadFactor(minutes45d) > 1) res.notes.push(`Qua tai: ${p.name} ${minutes45d} phut/45 ngay`);
-      return { entries, travel: "none" as const, minutes45d };
+      // Di chuyen: hom nay da cup chau Au san khach, hoac vua da san khach cup chau Au trong EUROPE_TRIP_DAYS ngay.
+      const tripped = a.europeAwayToday === true || recent.some((r) => r.player_id === pkey(p.id) && isEuropeAway(r, a.clubId)
+        && Math.floor((a.kickoff.getTime() - new Date(r.match_date).getTime()) / DAY) <= EUROPE_TRIP_DAYS);
+      if (tripped) res.travelled++;
+      return { entries, travel: tripped ? "europe_away" as const : "none" as const, minutes45d };
     });
     res.lfi = lfiEngine(inputs);
+    if (res.travelled) res.notes.push(`Di chuyen cup chau Au: ${res.travelled}/11 cau thu, cong tai`);
     res.notes.push("[LFI THIEU PHUT DOI TUYEN] chi tinh cac tran CLB da ghi vao nhat ky phut");
   } else res.notes.push("LFI: nhat ky phut chua du 2 tran trong 14 ngay");
 

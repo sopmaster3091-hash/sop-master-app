@@ -1,4 +1,4 @@
-// Cao FotMob: (1) phut/diem/loi cac tran da xong SO_NGAY ngay qua (8 giai + cup quoc gia); (2) danh sach vang mat cac tran 48 gio toi.
+// Cao FotMob: (1) phut/diem/loi cac tran da xong SO_NGAY ngay qua (8 giai + cup quoc gia + sieu cup); (2) danh sach vang mat cac tran 48 gio toi.
 // Tran da co dong tu nguon khac: chi dien them, khong chen trung. Bien: SUPABASE_URL, SUPABASE_SERVICE_KEY, SO_NGAY (mac dinh 3).
 import { SupabaseRepo } from "../src/repo.ts";
 import { ClubMatcher } from "../src/clubMatch.ts";
@@ -11,8 +11,10 @@ const e = process.env;
 if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_URL hoac SUPABASE_SERVICE_KEY");
 const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 const matcher = new ClubMatcher(await repo.loadClubs(), await repo.loadAliases());
-const CUPS: Record<string, string> = { FAC: "132", EFLC: "133", CDR: "138", COPPA: "141", DFB: "209", CDF: "134" };
-const kindOf = (l: string) => (/^C[123]$/.test(l) ? "european_cup" : l === "EFLC" ? "league_cup" : l in CUPS ? "national_cup" : "domestic_league");
+const CUPS: Record<string, string> = { FAC: "132", EFLC: "133", CDR: "138", COPPA: "141", DFB: "209", CDF: "134",
+  // Sieu cup: Anh, Tay Ban Nha, Y, Duc, Phap, chau Au.
+  ENGSC: "247", ESPSC: "139", ITASC: "222", GERSC: "8924", FRASC: "207", UEFASC: "74" };
+const kindOf = (l: string) => (/^C[123]$/.test(l) || l === "UEFASC" ? "european_cup" : l === "EFLC" ? "league_cup" : l in CUPS ? "national_cup" : "domestic_league");
 
 const page = async (url: string): Promise<any> => {
   try {

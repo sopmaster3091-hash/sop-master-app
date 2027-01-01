@@ -16,6 +16,7 @@ const STATUS: Record<string, FixtureStatus> = {
 interface RawMatch {
   id: number; utcDate: string; status: string;
   homeTeam: { name: string; shortName?: string }; awayTeam: { name: string; shortName?: string };
+  matchday?: number | null;
   score: { fullTime: { home: number | null; away: number | null }; regularTime?: { home: number | null; away: number | null }; extraTime?: { home: number | null; away: number | null }; penalties?: { home: number | null; away: number | null }; duration?: string };
 }
 
@@ -29,6 +30,7 @@ export function normalizeFootballData(m: RawMatch, league: LeagueCode, season: s
     status: STATUS[m.status] ?? "NS",
     homeName: m.homeTeam.name,
     awayName: m.awayTeam.name,
+    ...(m.matchday ? { matchday: m.matchday } : {}),
     ...footballDataGoals(m),
   };
 }

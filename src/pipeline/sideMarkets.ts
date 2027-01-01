@@ -1,6 +1,6 @@
 // GD2 (goc): lay Chap goc + Tai/Xiu goc tu kqbd.mobi, luu snapshot T3H/T2H vao extra_odds_snapshots va dien cot goc cua match_side_markets cho giao dien.
 // Loi nguon (mang, bi chan, doi cau truc) -> bo qua, KHONG lam hong GD2/GD3. Khong doan: tran khong ghep duoc thi de trong (D1).
-import { fetchKqbdRows, kqbdCornersFor } from "../../extra/kqbdCorners.ts";
+import { fetchKqbdRows, kqbdCornersFor, KQBD_LEAGUE_URLS } from "../../extra/kqbdCorners.ts";
 import type { KqbdPage } from "../../extra/kqbdCorners.ts";
 import { snapshotRows, linesFromSnapshots, evaluateExtraTracking } from "../../extra/tracking.ts";
 import type { ExtraSnapshotRow, ExtraStage, MuPair } from "../../extra/tracking.ts";
@@ -121,7 +121,7 @@ function extraMoves(group: "corner" | "card", open: ExtraLine[], now: ExtraLine[
 export const cornerMovement = (open: ExtraLine[], now: ExtraLine[]) => extraMoves("corner", open, now);
 export const cardMovement = (open: ExtraLine[], now: ExtraLine[]) => extraMoves("card", open, now);
 
-export interface SideDeps { repo: Repo; db: SideDb; now: Date; fetchRows?: () => Promise<KqbdPage>; horizonHours?: number }
+export interface SideDeps { repo: Repo; db: SideDb; now: Date; fetchRows?: () => Promise<KqbdPage>; fetchLeague?: (url: string) => Promise<KqbdPage>; horizonHours?: number }
 export interface SideReport { considered: number; matched: number; written: number; snapshots: number; skipped: { match: string; reason: string }[]; error: string | null }
 
 export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
@@ -130,9 +130,18 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
   const baselines = await d.repo.baselinesSince(iso(0), iso((d.horizonHours ?? 30) * 3600000));
   rep.considered = baselines.length;
   if (baselines.length === 0) return rep;                 // khong co tran nao thi khong tai trang
-  let page: KqbdPage;
+  let page: KqbdPage = { rows: [], fetchedChars: 0 };
   try { page = await (d.fetchRows ?? (() => fetchKqbdRows()))(); }
-  catch (x) { rep.error = x instanceof Error ? x.message : String(x); return rep; }
+  catch (x) { rep.error = x instanceof Error ? x.message : String(x); }   // trang tong loi van thu trang tung giai
+  // Khi test tiem fetchRows ma khong tiem fetchLeague thi khong goi mang.
+  const fetchLeague = d.fetchLeague ?? (d.fetchRows ? null : (url: string) => fetchKqbdRows(fetch, url));
+  const leaguePages = new Map<string, KqbdPage["rows"]>();
+  const leagueRows = async (league: string): Promise<KqbdPage["rows"]> => {
+    const url = KQBD_LEAGUE_URLS[league];
+    if (!url || !fetchLeague) return [];
+    if (!leaguePages.has(league)) leaguePages.set(league, await fetchLeague(url).then((p) => p.rows).catch(() => []));
+    return leaguePages.get(league)!;
+  };
 
   const clubs = new Map((await d.repo.loadClubs()).map((c) => [c.club_id, c.club_name]));
   const aliases = Object.entries(await d.repo.loadAliases());
@@ -142,7 +151,13 @@ export async function runSideMarkets(d: SideDeps): Promise<SideReport> {
     const ids = clubIdsFromMatchId(b.match_id, b.league_code);
     if (!ids) { rep.skipped.push({ match: b.match_id, reason: "ma tran khong tach duoc CLB" }); continue; }
     const kickoffUtc = new Date(b.kickoff_time_gmt7);
-    const r = kqbdCornersFor(page.rows, { kickoffUtc, home: namesOf(ids.home, b.home_team), away: namesOf(ids.away, b.away_team) });
+    const who = { kickoffUtc, home: namesOf(ids.home, b.home_team), away: namesOf(ids.away, b.away_team) };
+    const r = kqbdCornersFor(page.rows, who);
+    if (r.lines.length < 2) {   // trang tong thieu chap goc hoac tai/xiu goc -> lay phan thieu tu trang giai
+      const more = kqbdCornersFor(await leagueRows(String(b.league_code)), who);
+      r.lines.push(...more.lines.filter((l) => !r.lines.some((x) => x.market === l.market)));
+      if (!r.lines.length) r.why.push(...more.why);
+    }
     const row = sideRowFromLines(b.match_id, r.lines);
     if (!row) { rep.skipped.push({ match: b.match_id, reason: r.why.join("; ") || "khong co keo goc" }); continue; }
     rep.matched++;

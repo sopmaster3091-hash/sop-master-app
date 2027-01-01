@@ -15,6 +15,7 @@ import {
   DAILY_BANKROLL, e07XgMultiplier, lfiLevel, modelCandidates, PARLAY, rule_checkCoreAxis, rule_checkLfi, rule_checkRqi, tierStakes, weeklyBrake,
   availableBankroll, pickScore, defensivePenalty, absenceImpact, spAdjust, SP_EDGE_G3_TRIGGER, spEdge, styleMatchup, styleTags, THRESHOLDS, wpf,
 } from "../../engine/index.ts";
+import { evOf, scoreOf } from "../../engine/tiers.ts";
 import type { AbsentPosition, Candidate, PoolLeg, Side, TierPick, TierStakes } from "../../engine/index.ts";
 import { applyMotivation, computeMotivation, NO_MOTIVATION } from "./motivationTrigger.ts";
 import type { MotivationReport } from "./motivationTrigger.ts";
@@ -85,7 +86,6 @@ const axisText = (sq: SquadResult): string =>
   sq.coreAbsent === null ? "[THIEU DU LIEU]" : (["gk", "cb", "cm", "st"] as const).map((k) => `${k.toUpperCase()} ${sq.coreAbsent![k] ? "VANG" : "ok"}`).join(", ");
 const strip = (p: LineupPlayer) => ({ id: p.id, name: p.name, pos: p.pos, grid: p.grid, number: p.number ?? null, role: p.role });
 
-const legRank = (c: Candidate): number => (c.market === "1X2" ? 0 : c.market === "AH" || c.market === "OU" ? 1 : 2);
 
 /** Luot ve cup: cach biet luot di tu 2 ban thi gan nhan (chi de xem xet, khong doi xG). */
 export function firstLegLabel(rows: { home_club_id: string | null; away_club_id: string | null; goals_home: number | null; goals_away: number | null; kickoff_utc: string }[], home: string, away: string, kickoff: Date): string | null {
@@ -115,7 +115,8 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const hs = withRoles(L.home.starters), as = withRoles(L.away.starters);
   const kickoff = i.kickoff;
   const sqH = analyzeSquad({ clubId: i.homeClub, starters: hs, subs: L.home.subs, log: i.log, injuries: i.injuries, kickoff });
-  const sqA = analyzeSquad({ clubId: i.awayClub, starters: as, subs: L.away.subs, log: i.log, injuries: i.injuries, kickoff });
+  // Cup chau Au: chu nha khong di chuyen, doi khach bay sang nuoc khac.
+  const sqA = analyzeSquad({ clubId: i.awayClub, starters: as, subs: L.away.subs, log: i.log, injuries: i.injuries, kickoff, europeAwayToday: /^C[123]$/.test(i.b.league_code) });
 
   const excludeBacks: Side[] = [], demoteBacks: Side[] = [], demoteRqiBacks: Side[] = [];
   const axis = (sq: SquadResult) => (sq.coreAbsent ? rule_checkCoreAxis(sq.coreAbsent) : null);
@@ -173,6 +174,8 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   }
   for (const [sq, side] of [[sqH, "nha"], [sqA, "khach"]] as const)
     if (sq.lfi !== null && lfiLevel(sq.lfi) === "warn") labels.push(`[CANH BAO MET MOI] LFI ${sq.lfi.toFixed(2)} (${side})`);
+  for (const [sq, side] of [[sqH, "nha"], [sqA, "khach"]] as const)
+    if (sq.lfi !== null && sq.travelled) labels.push(`Di chuyen cup chau Au (${side}): LFI ${sq.lfi.toFixed(2)}`);
   if (lfiH) { codes.push("E-07"); labels.push("LFI cao (nha)"); }
   if (lfiA) { if (!codes.includes("E-07")) codes.push("E-07"); labels.push("LFI cao (khach)"); }
 
@@ -216,8 +219,8 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
 
   const allowed = cands.filter((c) => !(c.backs && excludeBacks.includes(c.backs)));
   const legCand = i.stakes.t3 > 0 || i.stakes.t4 > 0
-    // Xien chu yeu 1X2: uu tien 1X2, roi keo ban thang khac, cuoi cung moi den goc/the.
-    ? allowed.filter((c) => c.pFinal >= PARLAY.legMinProb && c.edge >= PARLAY.legMinEdge).sort((a, b) => legRank(a) - legRank(b) || b.pFinal - a.pFinal || b.edge - a.edge)[0] ?? null : null;
+    // Chan xien = keo tot nhat cua tran (Diem nhu Tang 1-2), khong uu tien loai keo; gia tu 1.31.
+    ? allowed.filter((c) => c.pFinal >= PARLAY.legMinProb && c.edge >= PARLAY.legMinEdge && c.odds >= PARLAY.legMinOdds && evOf(c) > 0).sort((a, b) => scoreOf(b) - scoreOf(a) || b.pFinal - a.pFinal)[0] ?? null : null;
   // Tang 4 ty so: chi khi co xG that (khong chi suy tu ban thang) va phanh von con mo Tang 4. Khong tinh vao pickStake / ROI Tang 1+2.
   const scorePick = lh !== null && la !== null && i.b.xg_source !== "goals_based" ? pickScore(lh, la, i.scores ?? [], i.stakes.t4) : null;
   const pickStake = (tiers.tier1?.stake ?? 0) + (tiers.tier2?.stake ?? 0);
@@ -257,7 +260,7 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
         model_source: i.b.xg_source ?? null, parlay_leg: legCand ? { marketCode: candidateCode(legCand), odds: legCand.odds, pFinal: legCand.pFinal, edge: legCand.edge } : null,
         motivation: mot, wpf: wpfV, tss: style ? { matchup: style.matchup, home: style.home, away: style.away } : null, sp_edge: spV, sp_review: spReviewInfo, extra_markets: ex.payload,
         defensive_penalty: { home: penH, away: penA }, key_fouls_avg: { home: sqH.keyFoulsAvg, away: sqA.keyFoulsAvg },
-        inputs_missing: missing, unavailable: ["CCRI the", "Travel_Penalty LFI (chua co du lieu di chuyen, tinh 0)"],
+        inputs_missing: missing, unavailable: ["CCRI the", "Travel_Penalty LFI: moi tinh di chuyen cup chau Au san khach (chua tinh quang duong, mui gio, doi tuyen)"],
         cands: cands.map((c) => ({ ...c })),
         qualified: tiers.qualified.map((c) => ({ code: candidateCode(c), market: c.market, selection: c.selection, line: c.line, odds: c.odds, pModel: c.pModel, pMarket: c.pMarket, pFinal: c.pFinal, edge: c.edge })),
         // Đầu vào để phanh trận T-15p tính lại kèo mà không phải gọi lại nguồn kèo

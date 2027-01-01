@@ -13,6 +13,7 @@ export const PARLAY = {
   // Chan xien cao hon Tang 1 mot chut (Tang 1: p_cuoi >= 0.57, Edge >= 3%) vi xien phai trung nhieu tran. Truoc day 0.72 nen gan nhu khong ghep duoc ve nao.
   legMinProb: 0.55,
   legMinEdge: 0.032,
+  legMinOdds: 1.31, // chan xien duoc phep gia thap hon san Tang 1-2
   totalMinEdge: 0.06,
   tier3Legs: [2, 3] as const,
   tier4MaxLegs: 6,
@@ -41,7 +42,7 @@ export function checkParlay(legs: Leg[], tier: 3 | 4): ParlayVerdict {
   if (legs.some((l) => !l.lineupVerified)) return { ok: false, code: "E-02", reason: "Thieu doi hinh mot chan" };
   if (kickoffSpreadMinutes(legs) > PARLAY.maxKickoffSpreadMin)
     return { ok: false, code: "E-06", reason: "Chan xien lech hon 55 phut" };
-  if (legs.some((l) => l.pFinal < PARLAY.legMinProb || l.edge < PARLAY.legMinEdge))
+  if (legs.some((l) => l.pFinal < PARLAY.legMinProb || l.edge < PARLAY.legMinEdge || l.odds < PARLAY.legMinOdds))
     return { ok: false, code: "RULE", reason: "Mot chan khong dat Win Rate/Edge toi thieu" };
   if (totalEdge(legs) < PARLAY.totalMinEdge) return { ok: false, code: "RULE", reason: "Tong Edge duoi 0.06" };
   if (tier === 3) {

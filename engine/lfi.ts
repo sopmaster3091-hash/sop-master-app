@@ -34,13 +34,15 @@ export type TravelContext =
   | "none"
   | "intercontinental_or_tz5"   // khac chau luc hoac lech tu 5 mui gio trong 4 ngay
   | "same_continent_tz2"        // cung chau luc, lech tu 2 mui gio
-  | "called_up_not_played";     // duoc goi len doi tuyen nhung khong ra san
+  | "called_up_not_played"      // duoc goi len doi tuyen nhung khong ra san
+  | "europe_away";              // da cup chau Au san khach (bay sang nuoc khac); san nha khong tinh
 
 export const TRAVEL_PENALTY: Record<TravelContext, number> = {
   none: 0,
   intercontinental_or_tz5: 0.1,
   same_continent_tz2: 0.05,
   called_up_not_played: 0.03,
+  europe_away: 0.05,           // moc uoc luong, chua backtest
 };
 
 export interface PlayerFatigueInput {
@@ -62,6 +64,9 @@ export function lfi(starters: PlayerFatigueInput[]): number {
   });
   return loads.reduce((s, x) => s + x, 0) / loads.length;
 }
+
+/** Chuyen di cup chau Au con anh huong trong bao nhieu ngay (T5 -> T2 = 4 ngay). */
+export const EUROPE_TRIP_DAYS = 4;
 
 export const LFI_WARN = 0.55;
 export const LFI_E07 = 0.75;

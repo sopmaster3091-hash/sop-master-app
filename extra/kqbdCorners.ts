@@ -8,6 +8,11 @@ import type { ExtraLine } from "./extraOdds.ts";
 
 export const KQBD_URL = "https://kqbd.mobi/keo-bong-da";
 export const KQBD_BOOKMAKER = "kqbd.mobi";
+/** Trang tung giai: doc them khi trang tong khong co keo goc cua tran. */
+export const KQBD_LEAGUE_URLS: Record<string, string> = Object.fromEntries(Object.entries({
+  EPL: "ngoai-hang-anh", LALIGA: "la-liga", SERIE_A: "serie-a", BUNDESLIGA: "bundesliga", LIGUE_1: "ligue-1",
+  C1: "cup-c1-chau-au", C2: "cup-c2-chau-au", C3: "cup-c3-chau-au",
+}).map(([k, v]) => [k, `${KQBD_URL}/${v}`]));
 const LABEL = "Kèo góc Kèo góc Tài xỉu góc";
 
 export function htmlToText(html: string): string {

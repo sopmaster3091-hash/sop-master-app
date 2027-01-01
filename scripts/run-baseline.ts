@@ -9,6 +9,8 @@ import { scanWindowUtc, seasonStartYearUtc } from "../src/time.ts";
 import { fillCornersApi, loadSideHave } from "../src/pipeline/sideRefill.ts";
 import { bongdaFeed, dailyLimitOf, h2hSource, h2hSupplement, liveSource } from "../src/pipeline/sources.ts";
 import { DEFAULT_LEAGUES } from "../src/leagues.ts";
+import { syncRounds } from "../src/pipeline/rounds.ts";
+import { FootballData } from "../src/providers/footballData.ts";
 import { loadCardRisk } from "../src/pipeline/cardRisk.ts";
 import { applyDcRho } from "../src/pipeline/rho.ts";
 import { runSideMarkets, SupabaseSideDb } from "../src/pipeline/sideMarkets.ts";
@@ -44,6 +46,8 @@ try { console.log(`Moneyway: da luu ${await runMoneyway({ repo, url: e.SUPABASE_
 catch (x) { console.log("Moneyway: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
 if (cardApi) console.log(`Keo the: OddsPapi dung ${cardApi.opRequests} request; The Odds API con ${cardApi.credits ?? "? (khong goi)"} credit`);
 // GD1 goc: kqbd.mobi -> match_side_markets (nut Phat goc). Loi o day KHONG duoc lam hong GD1.
+// So vong dau cho CT6 (chi tai khi bang fixture_rounds con trong).
+try { if (e.FOOTBALL_DATA_TOKEN) console.log("Vong dau", JSON.stringify(await syncRounds(repo, new FootballData(e.FOOTBALL_DATA_TOKEN), String(e.SEASON || seasonStartYearUtc(now))))); } catch (err) { console.log("Vong dau loi", String(err)); }
 try { console.log("Goc", JSON.stringify(await runSideMarkets({ repo, db: new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), now }), null, 2)); }
 catch (x) { console.log("Goc: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
 // kqbd.mobi chua co goc -> lay tu cung phan hoi OddsPapi da tai cho keo the.

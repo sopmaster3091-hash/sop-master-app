@@ -1,5 +1,5 @@
 import type { ClubRef } from "../src/clubMatch.ts";
-import type { FlagRow, AuditRow, BankrollRow, BaselineRow, ClubMeta, FixtureRow, LeagueCfg, LockinRow, MinuteRow, OddsSnapshotRow, ParlayLegRow, ParlayTicketRow, Repo, ScanStatusRow, StandingRow, TrackingRow } from "../src/repo.ts";
+import type { FlagRow, AuditRow, BankrollRow, BaselineRow, ClubMeta, FixtureRow, LeagueCfg, LockinRow, MinuteRow, OddsSnapshotRow, ParlayLegRow, ParlayTicketRow, Repo, ScanStatusRow, StandingRow, TrackingRow, RoundRow } from "../src/repo.ts";
 
 export class MemoryRepo implements Repo {
   h2h = new Map<string, { items: { date: string; home: string; away: string; score: string; competition: string | null }[]; source: string }>();
@@ -18,6 +18,9 @@ export class MemoryRepo implements Repo {
   async loadClubs() { return this.clubs; }
   async loadAliases() { return this.aliases; }
   async upsertFixtures(rows: FixtureRow[]) { for (const r of rows) this.fixtures.set(`${r.provider}:${r.provider_fixture_id}`, r); }
+  rounds: RoundRow[] = [];
+  async fixtureRounds(league: string, season: string) { return this.rounds.filter((r) => r.league_code === league && r.season === season); }
+  async upsertRounds(rows: RoundRow[]) { this.rounds.push(...rows); }
   async finishedFixtures(league: string, season: string) {
     return [...this.fixtures.values()].filter((f) => f.league_code === league && f.season === season && f.status === "FT");
   }

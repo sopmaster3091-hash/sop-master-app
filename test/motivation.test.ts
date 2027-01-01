@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { motivationDetail, motivationFactor, motivationGapWeight, motivationSeasonEligible } from "../engine/index.ts";
-import { analyseTeam, applyMotivation, computeMotivation, latestResults, raceLines, standingsFromFixtures } from "../src/pipeline/motivationTrigger.ts";
+import { analyseTeam, applyMotivation, computeMotivation, latestResults, roundResults, raceLines, standingsFromFixtures } from "../src/pipeline/motivationTrigger.ts";
 import { diffForce, injuryKeys, movement, TRAP_EXPLAINED, TRAP_LABEL } from "../src/pipeline/oddsAnalysis.ts";
 import { runTracking } from "../src/pipeline/tracking.ts";
 import { ApiFootball, normalizeInjuries } from "./legacySource.ts";
@@ -82,8 +82,8 @@ test("CT6 dua top: doi thu canh tranh say chan (hoa/thua) => 1.15; doi thu thang
   assert.equal(a.kind, "top"); assert.equal(a.factor, 1.15); assert.equal(a.gap, 2);
   assert.deepEqual(a.rivals.map((r) => r.team), ["t01"]);
   const won = new Map([["t01", { res: "W" as const, date: "2026-12-05T15:00:00Z" }]]);
-  assert.equal(analyseTeam(rows, "t02", "t15", L, won)!.factor, 1);
-  assert.equal(analyseTeam(rows, "t02", "t01", L, draw)!.factor, 1, "doi thu truc tiep cua tran nay khong tinh la 'say chan'");
+  assert.equal(analyseTeam(rows.map((r) => (r.team_id === "t02" ? r : { ...r, played: 21 })), "t02", "t15", L, won)!.factor, 1);
+  assert.equal(analyseTeam(rows.map((r) => (r.team_id === "t02" ? r : { ...r, played: 21 })), "t02", "t01", L, new Map([["t01", draw.get("t01")!]]))!.factor, 1, "doi thu truc tiep cua tran nay khong tinh la 'say chan'");
 });
 
 test("CT6 dua tru hang: doi thu nhom duoi thang => 1.20", () => {
@@ -92,7 +92,7 @@ test("CT6 dua tru hang: doi thu nhom duoi thang => 1.20", () => {
   const a = analyseTeam(rows, "t18", "t05", L, won)!;        // doi 18, cach nhom an toan (hang 17) 2 diem
   assert.equal(a.kind, "relegation"); assert.equal(a.factor, 1.2); assert.equal(a.line, 17);
   const lost = new Map([["t17", { res: "L" as const, date: "2026-12-05T15:00:00Z" }]]);
-  assert.equal(analyseTeam(rows, "t18", "t05", L, lost)!.factor, 1);
+  assert.equal(analyseTeam(rows.map((r) => (r.team_id === "t18" ? r : { ...r, played: 21 })), "t18", "t05", L, lost)!.factor, 1);
   // giua bang, khong dua gi
   assert.equal(analyseTeam(rows, "t10", "t05", L, won)!.factor, 1);
 });
@@ -214,4 +214,29 @@ test("GD2: bay odds bi huy khi luc luong doi giua T-3h va T-2h, van dan khi khon
   await runTracking({ repo, odds: new ApiFootball("k", fakeApiFootball({ fixtures: FX, books: { 7001: B2 } }).fetch), now: T_B, season: "2026" });
   assert.equal(repo.tracking.get(ID)!.trap_odds_warning, TRAP_LABEL);
   assert.equal((repo.tracking.get(ID)!.tracking_payload as { force: { state: string; checked: boolean } }).force.state, "UNKNOWN");
+});
+
+test("CT6 theo vong: da som (doi thu chua da) duoc cong; doi thu da da vong nay va thang het thi khong", () => {
+  const L = raceLines("EPL", null), none = new Map<string, { res: "W"; date: string }>();
+  assert.equal(analyseTeam(table(PTS), "t02", "t15", L, none)!.factor, 1.15);
+  const played = table(PTS).map((r) => (r.team_id === "t02" ? r : { ...r, played: 21 }));
+  const won = new Map(played.map((r) => [r.team_id, { res: "W" as const, date: "2026-12-05T15:00:00Z" }]));
+  assert.equal(analyseTeam(played, "t02", "t15", L, won)!.factor, 1);
+});
+
+test("CT6 so vong: lay ket qua vong N/N-1 du cach hon 72 gio, bo vong cu hon", () => {
+  const rounds = new Map([["a|b", 18], ["c|d", 17], ["e|f", 19]]);
+  const r = roundResults([fx("1", "a", "b", 1, 1, "2026-12-20T15:00:00Z"), fx("2", "c", "d", 0, 0, "2026-12-28T15:00:00Z"), fx("3", "e", "f", 2, 0, "2027-01-01T15:00:00Z")], rounds, 19, new Date("2027-01-01T20:00:00Z"));
+  assert.equal(r.results.get("a")!.res, "D"); assert.equal(r.results.has("c"), false);
+  assert.deepEqual([...r.played].sort(), ["e", "f"]);
+});
+
+test("CT6 so vong: computeMotivation dung fixture_rounds, tran doi thu vong truoc cach 74 gio van tinh", async () => {
+  const repo = new MemoryRepo(CLUBS);
+  repo.savedStandings.set("EPL|2026", clubRows({ liverpool: 44, arsenal: 42, "manchester-city": 40, chelsea: 38, "manchester-united": 36, everton: 25 }, 18));
+  repo.upsertFixtures([fx("9", "liverpool", "chelsea", 1, 1, "2026-12-03T10:00:00Z")]);
+  repo.rounds.push({ league_code: "EPL", season: "2026", home_club_id: "liverpool", away_club_id: "chelsea", matchday: 18 }, { league_code: "EPL", season: "2026", home_club_id: "arsenal", away_club_id: "everton", matchday: 19 });
+  const r = await computeMotivation({ repo, now: new Date("2026-12-06T12:10:00Z"), season: "2026", providerName: "apifootball" }, { match_id: "20261206_EPL_arsenal_everton", league_code: "EPL", kickoff_time_gmt7: "x", home_team: "Arsenal", away_team: "Everton" });
+  assert.equal(r.home!.factor, 1.15);
+  assert.ok(r.home!.rivals.some((x) => x.team === "liverpool" && x.res === "D"), JSON.stringify(r.home));
 });

@@ -12,6 +12,8 @@ export interface NormFixture {
   status: FixtureStatus;
   homeName: string;
   awayName: string;
+  /** Vong dau (football-data matchday); nguon khac de trong. */
+  matchday?: number;
   /** Ma doi cua nguon (LiveScore T1/T2.ID): mo trang ket qua cua doi de lay phong do khi trang tran khong du. */
   homeTeamId?: string;
   awayTeamId?: string;

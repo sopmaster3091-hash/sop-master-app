@@ -16,6 +16,8 @@ export interface FixtureRow {
   advanced_club_id?: string | null;
 }
 
+export interface RoundRow { league_code: string; season: string; home_club_id: string; away_club_id: string; matchday: number }
+
 export interface BaselineRow { match_id: string; kickoff_time_gmt7: string; league_code: string; home_team: string; away_team: string; [k: string]: unknown }
 
 /** Mot nhiem ky HLV (bang coach_tenures). end_date null = dang cam quan. */
@@ -50,6 +52,9 @@ export interface Repo {
   loadAliases(): Promise<Record<string, string>>;
   upsertFixtures(rows: FixtureRow[]): Promise<void>;
   finishedFixtures(league: string, season: string): Promise<FixtureRow[]>;
+  /** So vong dau (bang fixture_rounds). */
+  fixtureRounds?(league: string, season: string): Promise<RoundRow[]>;
+  upsertRounds?(rows: RoundRow[]): Promise<void>;
   upsertBaseline(rows: Record<string, unknown>[]): Promise<void>;
   /** Phong do 5 tran cho giao dien -> match_side_markets (chi cac cot form_*). Tuy chon: repo gia lap khong can co. */
   upsertSideForm?(rows: Record<string, unknown>[]): Promise<void>;
@@ -239,6 +244,8 @@ export class SupabaseRepo implements Repo {
   finishedFixtures(league: string, season: string) {
     return this.select<FixtureRow>("fixtures_cache", { select: "*", league_code: `eq.${league}`, season: `eq.${season}`, status: "eq.FT", order: "kickoff_utc.desc", limit: "2000" });
   }
+  fixtureRounds(league: string, season: string) { return this.selectAll<RoundRow>("fixture_rounds", { select: "*", league_code: `eq.${league}`, season: `eq.${season}`, order: "home_club_id,away_club_id" }); }
+  upsertRounds(rows: RoundRow[]) { return this.upsert("fixture_rounds", rows as unknown as Record<string, unknown>[], "league_code,season,home_club_id,away_club_id"); }
   upsertBaseline(rows: Record<string, unknown>[]) { return this.upsert("baseline_scans", rows, "match_id"); }
   async loadCardFilled(matchIds: string[]) {
     if (!matchIds.length) return [];

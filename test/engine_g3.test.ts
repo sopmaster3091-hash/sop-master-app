@@ -61,6 +61,8 @@ test("xien: Tang 3 = 2-3 chan (uu tien nhieu chan), odds gop >= 1.70 khong tran,
   const t3b = buildTickets([leg("a", 1.45), leg("b", 1.45), { ...leg("c", 1.45), pFinal: 0.95 }], 3);
   assert.ok(t3b[0].legs.some((l) => l.matchId === "c"), "uu tien chan co win rate cao hon");
   assert.equal(buildTickets([leg("a", 1.2), leg("b", 1.2)], 3).length, 0, "odds 1.44 < 1.70");
+  assert.equal(buildTickets([leg("a", 1.31), leg("b", 1.31)], 3).length, 1, "san chan 1.31: 1.716 >= 1.70");
+  assert.equal(buildTickets([leg("a", 1.3), leg("b", 1.5)], 3).length, 0, "chan duoi 1.31 bi loai");
   assert.equal(buildTickets([leg("a", 1.45), leg("b", 1.45, 56)], 3).length, 0, "lech 56 phut");
   assert.equal(buildTickets([leg("a", 1.45), leg("b", 1.45, 55)], 3).length, 1);
   const t4 = buildTickets([leg("a", 1.4), leg("b", 1.4), leg("c", 1.4), leg("d", 1.4)], 4);

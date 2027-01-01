@@ -3,9 +3,10 @@
 // (vo dich, top 4/ve C1, top 8 league phase, tru hang, tranh bi loai), roi xem ket qua gan nhat cua ho:
 //   - dua top: doi thu "say chan" (khong thang) => x1.15 xG
 //   - dua tru hang: doi thu nhom duoi thang => x1.20 xG
+//   - tinh theo vong: doi thu chua da vong nay (doi nay da som) va cach moc <= 3 diem cung duoc bat he so
 // Khoang cach diem <= 3: bat day du; xa hon van tinh (giam dan) neu doi con voi toi. Mua giai phai du so tran (xem engine/context.ts).
 // Thieu du lieu thi he so 1.0 va ghi ro ly do, khong dien thay (D1).
-import { motivationDetail } from "../../engine/index.ts";
+import { MOTIVATION, motivationDetail } from "../../engine/index.ts";
 import type { MotivationResult } from "../../engine/index.ts";
 import type { BaselineRow, FixtureRow, LeagueCfg, Repo, StandingRow } from "../repo.ts";
 import { clubIdsFromMatchId } from "./fixtureLocator.ts";
@@ -78,6 +79,25 @@ export function latestResults(fixtures: FixtureRow[], now: Date): Map<string, { 
   return new Map([...out].map(([k, v]) => [k, { res: v.res, date: v.date }]));
 }
 
+/** Ket qua cua vong nay (N) hoac vong truoc (N-1), khong tinh theo gio. `played` = cac doi da xong tran vong N. */
+export function roundResults(fixtures: FixtureRow[], rounds: Map<string, number>, round: number, now: Date): { results: Map<string, { res: Res; date: string }>; played: Set<string> } {
+  const best = new Map<string, { res: Res; date: string; md: number }>(), played = new Set<string>();
+  for (const f of fixtures) {
+    const md = rounds.get(`${f.home_club_id}|${f.away_club_id}`);
+    if (md === undefined || (md !== round && md !== round - 1)) continue;
+    if (f.status !== "FT" || f.goals_home == null || f.goals_away == null || new Date(f.kickoff_utc).getTime() > now.getTime()) continue;
+    const sides: [string, Res][] = [
+      [f.home_club_id!, f.goals_home > f.goals_away ? "W" : f.goals_home === f.goals_away ? "D" : "L"],
+      [f.away_club_id!, f.goals_away > f.goals_home ? "W" : f.goals_home === f.goals_away ? "D" : "L"],
+    ];
+    for (const [id, res] of sides) {
+      if (md === round) played.add(id);
+      if ((best.get(id)?.md ?? 0) < md) best.set(id, { res, date: f.kickoff_utc, md });
+    }
+  }
+  return { results: new Map([...best].map(([k, v]) => [k, { res: v.res, date: v.date }])), played };
+}
+
 export interface SideMotivation extends MotivationResult {
   team: string; position: number | null; played: number | null; points: number | null;
   line: number | null; gap: number | null; rivals: { team: string; res: Res; date: string }[];
@@ -90,7 +110,7 @@ export interface MotivationReport {
 }
 
 /** Phan tich mot doi: thu cac moc muc tieu, chon moc cho he so cao nhat. Ham thuan. */
-export function analyseTeam(rows: StandingRow[], teamId: string, opponentId: string, lines: RaceLines, results: Map<string, { res: Res; date: string }>): SideMotivation | null {
+export function analyseTeam(rows: StandingRow[], teamId: string, opponentId: string, lines: RaceLines, results: Map<string, { res: Res; date: string }>, playedRound?: Set<string>): SideMotivation | null {
   const byPos = rows.filter(valid).sort((a, b) => a.position - b.position);
   const T = byPos.find((r) => r.team_id === teamId);
   if (!T) return null;
@@ -107,15 +127,20 @@ export function analyseTeam(rows: StandingRow[], teamId: string, opponentId: str
   const rivals = byPos.filter((r) => r.team_id !== teamId && r.team_id !== opponentId
     && Math.abs(r.position - T.position) <= RIVAL.positionWindow && Math.abs(r.points - T.points) <= RIVAL.pointWindow);
   const evidence = rivals.flatMap((r) => { const x = results.get(r.team_id); return x ? [{ team: r.team_id, res: x.res, date: x.date }] : []; });
+  // Tinh theo vong: doi thu chua da nhieu tran hon = chua da vong nay, doi nay da som va con co hoi vuot len.
+  const pending = rivals.some((r) => (playedRound ? !playedRound.has(r.team_id) : r.played <= T.played));
 
   let best: SideMotivation | null = null;
   for (const c of cands) {
+    const early = pending && c.gap <= MOTIVATION.nearGap;   // chi khi sat muc tieu (<= 3 diem)
     const m = motivationDetail({
-      racingForTop: c.kind === "top", topRivalLost: evidence.some((e) => e.res !== "W"),
-      relegationBattle: c.kind === "relegation", bottomRivalWon: evidence.some((e) => e.res === "W"),
+      racingForTop: c.kind === "top", topRivalLost: early || evidence.some((e) => e.res !== "W"),
+      relegationBattle: c.kind === "relegation", bottomRivalWon: early || evidence.some((e) => e.res === "W"),
       pointsGapToTarget: c.gap, played: T.played, totalMatches: lines.total,
     });
-    const cur: SideMotivation = { ...m, team: teamId, position: T.position, played: T.played, points: T.points, line: c.line, gap: c.gap, rivals: evidence };
+    const proven = c.kind === "top" ? evidence.some((e) => e.res !== "W") : evidence.some((e) => e.res === "W");
+    const reason = m.kind && !proven ? "da som trong vong, doi thu canh tranh chua da" : m.reason;
+    const cur: SideMotivation = { ...m, reason, team: teamId, position: T.position, played: T.played, points: T.points, line: c.line, gap: c.gap, rivals: evidence };
     if (!best || cur.factor > best.factor || (cur.factor === best.factor && cur.weight > best.weight)) best = cur;
   }
   return best ?? { factor: 1, weight: 0, kind: null, reason: "khong co moc muc tieu", team: teamId, position: T.position, played: T.played, points: T.points, line: null, gap: null, rivals: [] };
@@ -148,7 +173,12 @@ export async function computeMotivation(d: MotivationDeps, b: BaselineRow): Prom
     try { for (const day of days) await d.refreshDay(league, day); } catch { /* ket qua doi thu la phan bo sung: loi nguon khong duoc chan GD2 */ }
     recent = await d.repo.providerFixtures(league, d.season, from, to, d.providerName);
   }
-  const results = latestResults(recent, d.now);
+  // Uu tien so vong dau; giai khong co (C2, C3, vong loai truc tiep) thi lui ve cua so 72 gio.
+  let results = latestResults(recent, d.now), playedRound: Set<string> | undefined;
+  const roundRows = (await d.repo.fixtureRounds?.(league, d.season).catch(() => [])) ?? [];
+  const rounds = new Map(roundRows.map((r) => [`${r.home_club_id}|${r.away_club_id}`, r.matchday]));
+  const round = rounds.get(`${ids.home}|${ids.away}`);
+  if (round !== undefined) ({ results, played: playedRound } = roundResults(await d.repo.finishedFixtures(league, d.season), rounds, round, d.now));
 
   // Bang xep hang: uu tien bang da luu neu moi hon tran xong gan nhat; khong thi tinh lai tu fixtures_cache (chi giai quoc noi).
   const saved = (await d.repo.standingsFor(league, d.season).catch(() => [])).filter(valid);
@@ -164,8 +194,8 @@ export async function computeMotivation(d: MotivationDeps, b: BaselineRow): Prom
   if (rows.length === 0) return { status: "THIEU_DU_LIEU", source: null, note: "chua co bang xep hang trong Supabase", home: null, away: null };
   if (!savedFresh && source !== "fixtures_cache") note = "bang xep hang co the cu hon cac tran vua xong";
 
-  const home = analyseTeam(rows, ids.home, ids.away, lines, results);
-  const away = analyseTeam(rows, ids.away, ids.home, lines, results);
+  const home = analyseTeam(rows, ids.home, ids.away, lines, results, playedRound);
+  const away = analyseTeam(rows, ids.away, ids.home, lines, results, playedRound);
   if (!home && !away) return { status: "THIEU_DU_LIEU", source, note: "doi chua co trong bang xep hang", home, away };
   return { status: "OK", source, note, home, away };
 }

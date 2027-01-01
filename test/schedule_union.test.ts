@@ -102,3 +102,10 @@ test("Cup quoc noi khong duoc nhan thanh giai VDQG (Napoli - Fiorentina Coppa It
     assert.equal(bongdaRowBelongsTo("SERIE_A", { leagueLabel: l }, ["SERIE_A"], ["SERIE_A"], {}), false, l);
   for (const l of ["Serie A", "ITA D1", "VĐQG Italia"]) assert.equal(bongdaRowBelongsTo("SERIE_A", { leagueLabel: l }, ["SERIE_A"], ["SERIE_A"], {}), true, l);
 });
+
+test("bongdaRowBelongsTo: giai VDQG chi nhan dung ma giai, cup quoc noi / sieu cup / hang duoi bi loai", async () => {
+  const { bongdaRowBelongsTo } = await import("../src/pipeline/baseline.ts");
+  const codes = { EPL: "ENG PR", LALIGA: "SPA D1", SERIE_A: "ITA D1", BUNDESLIGA: "GER D1", LIGUE_1: "FRA D1" };
+  for (const [lg, label] of Object.entries(codes)) assert.equal(bongdaRowBelongsTo(lg, { leagueLabel: label }, [lg], [lg], {}), true, label);
+  for (const l of ["ENG FAC", "ENG LC", "ENG CH", "SPA SC", "GERC", "FA Cup"]) assert.equal(bongdaRowBelongsTo("EPL", { leagueLabel: l }, ["EPL"], ["EPL"], {}), l === "GERC", l);
+});
