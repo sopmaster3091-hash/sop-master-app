@@ -5,7 +5,8 @@ import { EloTable } from "../src/pipeline/elo.ts";
 import { SupabaseRepo } from "../src/repo.ts";
 import { buildProviders } from "../src/pipeline/providers.ts";
 import { parseCupIds, runBaseline } from "../src/pipeline/baseline.ts";
-import { seasonStartYearUtc } from "../src/time.ts";
+import { scanWindowUtc, seasonStartYearUtc } from "../src/time.ts";
+import { fillCornersApi, loadSideHave } from "../src/pipeline/sideRefill.ts";
 import { bongdaFeed, dailyLimitOf, h2hSource, h2hSupplement, liveSource } from "../src/pipeline/sources.ts";
 import { DEFAULT_LEAGUES } from "../src/leagues.ts";
 import { loadCardRisk } from "../src/pipeline/cardRisk.ts";
@@ -45,6 +46,15 @@ if (cardApi) console.log(`Keo the: OddsPapi dung ${cardApi.opRequests} request; 
 // GD1 goc: kqbd.mobi -> match_side_markets (nut Phat goc). Loi o day KHONG duoc lam hong GD1.
 try { console.log("Goc", JSON.stringify(await runSideMarkets({ repo, db: new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), now }), null, 2)); }
 catch (x) { console.log("Goc: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
+// kqbd.mobi chua co goc -> lay tu cung phan hoi OddsPapi da tai cho keo the.
+if (cardApi) {
+  try {
+    const win = scanWindowUtc(now);
+    const list = await repo.baselinesSince(now.toISOString().replace("Z", "+00:00"), new Date(win.toMs).toISOString().replace("Z", "+00:00"));
+    const have = await loadSideHave(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY, list.map((b) => b.match_id));
+    console.log(`Goc tu OddsPapi: ghi ${await fillCornersApi({ repo, db: new SupabaseSideDb(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY), now, toMs: win.toMs, have, fetchCorners: (m) => cardApi.cornersFor(m) })} tran`);
+  } catch (x) { console.log("Goc tu OddsPapi: bo qua (" + (x instanceof Error ? x.message : x) + ")"); }
+}
 // Thieu keo mo cua: ghi file thu bao, workflow se gui mail cho ban (G1 chi cao 1 lan, ban tu sua va cao thu cong).
 const miss = report.openingOdds?.missingMatches ?? [];
 if (miss.length) {
