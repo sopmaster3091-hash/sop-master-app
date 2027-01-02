@@ -13,6 +13,8 @@ const DAY = 86400000, GMT7 = 7 * 3600000;
 const ymd = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
 const dm = (iso: string): string => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
+export interface TicketRow { ticket_id: string; tier: number; result_pnl: number | string | null }
+
 /** Tuan bao cao: tu 07:00 thu Sau tuan truoc den truoc 07:00 thu Sau gan nhat (GMT+7), tinh theo gio bong lan.
  *  07:00 GMT+7 thu Sau = 00:00 UTC thu Sau. Chay tay giua tuan thi lay tuan tron gan nhat. to khong tinh. */
 export function weekWindow(now: Date): { fromUtc: string; toUtc: string; fromDay: string; toDay: string; label: string } {
@@ -32,7 +34,8 @@ export function currentWeekWindow(now: Date): { fromUtc: string; toUtc: string; 
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
 
-export function summarize(rows: AuditRow[]): Summary {
+/** `tickets` (neu co): Tang 3/4 dem theo VE xien, khong theo tran co chan xien. Tien van cong tu bang kiem toan. */
+export function summarize(rows: AuditRow[], tickets?: TicketRow[]): Summary {
   const tiers = [0, 1, 2, 3].map(() => ({ n: 0, win: 0, loss: 0, push: 0, pnl: 0 })) as Summary["tiers"];
   const score: TierSum = { n: 0, win: 0, loss: 0, push: 0, pnl: 0 };
   let net = 0, matches = 0;
@@ -48,6 +51,15 @@ export function summarize(rows: AuditRow[]): Summary {
     const sp = num(r.tier4_score_result_pnl);
     if (sp !== null) { score.n++; score.pnl += sp; if (sp > 0) score.win++; else if (sp < 0) score.loss++; else score.push++; }
   }
+  if (tickets) for (const i of [2, 3]) {
+    const t = tiers[i]; t.n = t.win = t.loss = t.push = 0;
+    for (const k of tickets) {
+      const p = num(k.result_pnl);
+      if (Number(k.tier) !== i + 1 || p === null) continue;
+      t.n++;
+      if (p > 0) t.win++; else if (p < 0) t.loss++; else t.push++;
+    }
+  }
   return { matches, net, tiers, score };
 }
 
@@ -58,7 +70,7 @@ export function formatReport(week: Summary, season: Summary, label: string): str
   const head = `📊 SOP Master – Lãi/lỗ tuần ${label}`;
   const foot = `Lũy kế mùa: ${sign(season.net)} coin (${season.matches} trận)\nCoin mô phỏng, chỉ là dự đoán, không nhận cược thật.`;
   if (week.matches === 0) return `${head}\nTuần này chưa có trận nào được kiểm toán.\n${foot}`;
-  const lines = week.tiers.map((t, i) => t.n === 0 ? `• ${NAMES[i]}: không có kèo` : `• ${NAMES[i]}: ${t.n} kèo (${t.win} thắng, ${t.loss} thua${t.push ? `, ${t.push} hòa` : ""}) ${sign(t.pnl)}`);
+  const lines = week.tiers.map((t, i) => t.n === 0 ? `• ${NAMES[i]}: không có kèo` : `• ${NAMES[i]}: ${t.n} ${i >= 2 ? "vé" : "kèo"} (${t.win} thắng, ${t.loss} thua${t.push ? `, ${t.push} hòa` : ""}) ${sign(t.pnl)}`);
   const s = week.score;
   lines.push(s.n === 0 ? "• Tỷ số (Tầng 4): không có kèo" : `• Tỷ số (Tầng 4, đơn lẻ): ${s.n} kèo (${s.win} trúng, ${s.loss} trượt${s.push ? `, ${s.push} hòa` : ""}) ${sign(s.pnl)}`);
   return [head, `Tổng: ${sign(week.net)} coin (${week.matches} trận kiểm toán, đã gồm kèo tỷ số)`, ...lines, foot].join("\n");
