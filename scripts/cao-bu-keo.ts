@@ -1,5 +1,6 @@
 // --check: chi doc database, ghi missing=true/false. Khong co --check: cao lai va chi dien loai keo dang thieu.
 import { appendFileSync, writeFileSync } from "node:fs";
+import { henBuKeo } from "../src/bukeo.ts";
 import { SupabaseRepo } from "../src/repo.ts";
 import { ClubMatcher } from "../src/clubMatch.ts";
 import { liveSource, dailyLimitOf } from "../src/pipeline/sources.ts";
@@ -35,6 +36,11 @@ console.log(`Keo goc: thieu ${lackSide.length} tran`);
 for (const x of lackSide) console.log(`  ${x.match_title}: thieu ${missingSide(have!.get(x.match_id)).map((c) => SIDE_LABELS[c]).join(", ")}`);
 if (process.argv.includes("--check")) {
   if (e.GITHUB_OUTPUT) appendFileSync(e.GITHUB_OUTPUT, `missing=${lack.length > 0 || lackSide.length > 0}\n`);
+  // --hen: thieu keo thi hen Worker goi lai sau 30 phut.
+  if (process.argv.includes("--hen") && (lack.length > 0 || lackSide.length > 0)) {
+    await henBuKeo({ url: e.SUPABASE_URL, key: e.SUPABASE_SERVICE_KEY }, now);
+    console.log("Da hen cao bu sau 30 phut");
+  }
   process.exit(0);
 }
 if (lackSide.length) {

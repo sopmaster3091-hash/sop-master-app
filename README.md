@@ -22,3 +22,8 @@ Kiểm thử: `npm test` (Node 22). Kèo góc, thẻ: xem `extra/README.md`.
 ## Quy ước cần nhớ
 - Thiếu dữ liệu thì để trống, không điền thay.
 - Tỷ số tất toán là 90 phút. Dòng đã chốt không bị ghi đè.
+
+## Quét đội hình (quet-doi-hinh, 03:30 GMT+7)
+- Chuyển nhượng 166 CLB trong kỳ đông 01/01–08/02/2027: cập nhật `club_players`, ghi `player_transfers`, gửi mail.
+- Phút đội U, đội tuyển, giao hữu của cầu thủ CLB đá trong 72 giờ tới: ghi `player_extra_minutes`, cộng vào độ mệt LFI.
+- Hệ số đội U 0,7 là ước lượng, chưa backtest.

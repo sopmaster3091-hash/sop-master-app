@@ -71,7 +71,7 @@ export interface LockinReport {
 export interface EvalInput {
   coefs?: AbsenceCoefs;                                  // he so vang nguoi (mac dinh neu thieu)
   b: BaselineRow; lineups: FixtureDetail["lineups"]; consensus: Consensus | null; tracking: TrackingRow | null;
-  homeClub: string; awayClub: string; log: MinuteRow[]; injuries?: UnavailableRow[]; kickoff: Date; stakes: TierStakes; d6: { home: boolean; away: boolean };
+  homeClub: string; awayClub: string; log: MinuteRow[]; injuries?: UnavailableRow[]; extra?: MinuteRow[]; departed?: { club_id: string; player_name: string; effective_date: string }[]; kickoff: Date; stakes: TierStakes; d6: { home: boolean; away: boolean };
   styles?: { home: string | null; away: string | null };   // clubs.style_note, cho công thức 8 (TSS)
   scores?: { score: string; odds: number }[];              // bang gia ty so chinh xac (Tang 4)
   motivation?: MotivationReport;                             // công thức 6, cùng hàm tính với GĐ2
@@ -114,9 +114,9 @@ export function evaluateMatch(i: EvalInput): EvalOutput {
   const L = i.lineups!;
   const hs = withRoles(L.home.starters), as = withRoles(L.away.starters);
   const kickoff = i.kickoff;
-  const sqH = analyzeSquad({ clubId: i.homeClub, starters: hs, subs: L.home.subs, log: i.log, injuries: i.injuries, kickoff });
+  const sqH = analyzeSquad({ clubId: i.homeClub, starters: hs, subs: L.home.subs, log: i.log, extra: i.extra, departed: i.departed, injuries: i.injuries, kickoff });
   // Cup chau Au: chu nha khong di chuyen, doi khach bay sang nuoc khac.
-  const sqA = analyzeSquad({ clubId: i.awayClub, starters: as, subs: L.away.subs, log: i.log, injuries: i.injuries, kickoff, europeAwayToday: /^C[123]$/.test(i.b.league_code) });
+  const sqA = analyzeSquad({ clubId: i.awayClub, starters: as, subs: L.away.subs, log: i.log, extra: i.extra, departed: i.departed, injuries: i.injuries, kickoff, europeAwayToday: /^C[123]$/.test(i.b.league_code) });
 
   const excludeBacks: Side[] = [], demoteBacks: Side[] = [], demoteRqiBacks: Side[] = [];
   const axis = (sq: SquadResult) => (sq.coreAbsent ? rule_checkCoreAxis(sq.coreAbsent) : null);
@@ -445,6 +445,8 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
       const since = new Date(d.now.getTime() - 60 * 86400000).toISOString().slice(0, 10);
       const log = await d.repo.minutesSince(clubIds, since);
       const injuries = await (d.repo.unavailableSince?.(clubIds, since) ?? Promise.resolve([])).catch(() => []);
+      const extra = await (d.repo.extraMinutesSince?.(clubIds, since) ?? Promise.resolve([])).catch(() => []);
+      const departed = await (d.repo.transfersOut?.(clubIds) ?? Promise.resolve([])).catch(() => []);
       const trackings = new Map((await d.repo.trackingFor(due.map((x) => x.b.match_id))).map((t) => [t.match_id, t]));
       const finishedByLeague = new Map<string, Awaited<ReturnType<Repo["finishedFixtures"]>>>();
       const matchesSince = async (clubId: string, league: string, since: string): Promise<number> => {
@@ -493,7 +495,7 @@ export async function runLockin(d: LockinDeps): Promise<LockinReport> {
           const ev = evaluateMatch({
             motivation, scores: table, coefs,
             b, lineups: details.get(fxId)?.lineups ?? null, consensus, tracking: trackings.get(b.match_id) ?? null,
-            homeClub: cl.home, awayClub: cl.away, log, injuries, kickoff: new Date(b.kickoff_time_gmt7), stakes: brake.stakes,
+            homeClub: cl.home, awayClub: cl.away, log, injuries, extra, departed, kickoff: new Date(b.kickoff_time_gmt7), stakes: brake.stakes,
             d6: { home: await d6Of(meta.get(cl.home), cl.home, b.league_code), away: await d6Of(meta.get(cl.away), cl.away, b.league_code) },
             styles: { home: meta.get(cl.home)?.style_note ?? null, away: meta.get(cl.away)?.style_note ?? null },
             extra: d.extra ? await d.extra(b, cl).catch(() => null) : null,

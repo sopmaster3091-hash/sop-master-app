@@ -4,6 +4,7 @@ export type CompetitionKind =
   | "domestic_league"       // VDQG
   | "national_cup"
   | "league_cup"
+  | "youth"                 // doi U / du bi
   | "intl_competitive"      // vong loai, Nations League, giai chinh thuc
   | "intl_friendly";
 
@@ -14,6 +15,7 @@ export const K_COMP: Record<CompetitionKind, number> = {
   league_cup: 0.5,
   intl_competitive: 1.0,
   intl_friendly: 0.6,
+  youth: 0.7,   // doi U / du bi: uoc luong, chua backtest
 };
 
 export interface MinuteEntry { minutes: number; kind: CompetitionKind; daysAgo: number }

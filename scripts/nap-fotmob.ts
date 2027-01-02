@@ -4,16 +4,13 @@ import { SupabaseRepo } from "../src/repo.ts";
 import { ClubMatcher } from "../src/clubMatch.ts";
 import { pagePropsOf } from "../src/providers/fotmobReferee.ts";
 import { coachLabels, matchRows, matchUnavailable } from "../src/providers/fotmobPlayers.ts";
-import { FOTMOB_LEAGUES } from "../src/pipeline/xgMatches.ts";
+import { MINUTE_COMPS, MINUTE_CUPS as CUPS } from "../src/pipeline/minuteComps.ts";
 import { matchIdFromClubIds } from "../engine/index.ts";
 
 const e = process.env;
 if (!e.SUPABASE_URL || !e.SUPABASE_SERVICE_KEY) throw new Error("thieu SUPABASE_URL hoac SUPABASE_SERVICE_KEY");
 const repo = new SupabaseRepo(e.SUPABASE_URL, e.SUPABASE_SERVICE_KEY);
 const matcher = new ClubMatcher(await repo.loadClubs(), await repo.loadAliases());
-const CUPS: Record<string, string> = { FAC: "132", EFLC: "133", CDR: "138", COPPA: "141", DFB: "209", CDF: "134",
-  // Sieu cup: Anh, Tay Ban Nha, Y, Duc, Phap, chau Au.
-  ENGSC: "247", ESPSC: "139", ITASC: "222", GERSC: "8924", FRASC: "207", UEFASC: "74" };
 const kindOf = (l: string) => (/^C[123]$/.test(l) || l === "UEFASC" ? "european_cup" : l === "EFLC" ? "league_cup" : l in CUPS ? "national_cup" : "domestic_league");
 
 const page = async (url: string): Promise<any> => {
@@ -25,7 +22,7 @@ const page = async (url: string): Promise<any> => {
 
 const now = Date.now(), from = now - (Number(e.SO_NGAY) || 3) * 86400000;
 let done = 0, failed = 0, outs = 0;
-for (const [league, id] of Object.entries({ ...FOTMOB_LEAGUES, ...CUPS })) {
+for (const [league, id] of Object.entries(MINUTE_COMPS)) {
   const props = await page(`https://www.fotmob.com/leagues/${id}/overview/league`);
   for (const m of props?.fixtures?.allMatches ?? props?.matches?.allMatches ?? []) {
     const ko = Date.parse(m?.status?.utcTime), finished = !!m?.status?.finished;

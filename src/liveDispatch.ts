@@ -25,13 +25,13 @@ export async function dueLiveStages(repo: Pick<Repo, "baselinesSince" | "scanSta
 export interface DispatchEnv { GH_DISPATCH_TOKEN?: string; GH_REPO?: string; GH_WORKFLOW?: string; GH_REF?: string }
 
 /** POST workflow_dispatch (task = chay-gd2-gd3). GitHub tra 204 khi nhan lenh. */
-export async function dispatchLive(env: DispatchEnv, fetchImpl: typeof fetch = fetch.bind(globalThis)): Promise<{ ok: boolean; status: number; note: string }> {
+export async function dispatchLive(env: DispatchEnv, fetchImpl: typeof fetch = fetch.bind(globalThis), task = "chay-gd2-gd3"): Promise<{ ok: boolean; status: number; note: string }> {
   if (!env.GH_DISPATCH_TOKEN || !env.GH_REPO) return { ok: false, status: 0, note: "thieu GH_DISPATCH_TOKEN hoac GH_REPO" };
   const url = `https://api.github.com/repos/${env.GH_REPO}/actions/workflows/${env.GH_WORKFLOW || "van-hanh.yml"}/dispatches`;
   const res = await fetchImpl(url, {
     method: "POST",
     headers: { Authorization: `Bearer ${env.GH_DISPATCH_TOKEN}`, Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28", "User-Agent": "sop-master-worker", "Content-Type": "application/json" },
-    body: JSON.stringify({ ref: env.GH_REF || "main", inputs: { task: "chay-gd2-gd3" } }),
+    body: JSON.stringify({ ref: env.GH_REF || "main", inputs: { task } }),
   });
   return { ok: res.status === 204, status: res.status, note: res.status === 204 ? "da goi GitHub" : (await res.text()).slice(0, 200) };
 }

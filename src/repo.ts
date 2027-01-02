@@ -108,6 +108,8 @@ export interface Repo {
   clubMeta(): Promise<ClubMeta[]>;
   minutesSince(clubIds: string[], sinceDate: string): Promise<MinuteRow[]>;
   upsertMinutes(rows: Record<string, unknown>[]): Promise<void>;
+  extraMinutesSince?(clubIds: string[], sinceDate: string): Promise<MinuteRow[]>;
+  transfersOut?(clubIds: string[]): Promise<{ club_id: string; player_name: string; effective_date: string }[]>;
   unavailableSince?(clubIds: string[], sinceDate: string): Promise<UnavailableRow[]>;
   parlaysForDate(date: string): Promise<{ tickets: ParlayTicketRow[]; legs: ParlayLegRow[] }>;
   upsertParlays(tickets: Record<string, unknown>[], legs: Record<string, unknown>[]): Promise<void>;
@@ -404,6 +406,14 @@ export class SupabaseRepo implements Repo {
   minutesSince(clubIds: string[], sinceDate: string) {
     if (!clubIds.length) return Promise.resolve([] as MinuteRow[]);
     return this.selectAll<MinuteRow>("player_minutes_log", { select: "*", club_id: `in.(${clubIds.join(",")})`, match_date: `gte.${sinceDate}`, order: "match_ref,player_id" });
+  }
+  extraMinutesSince(clubIds: string[], sinceDate: string) {
+    if (!clubIds.length) return Promise.resolve([] as MinuteRow[]);
+    return this.selectAll<MinuteRow>("player_extra_minutes", { select: "club_id,player_id,player_name,match_date,minutes_played,competition_kind", club_id: `in.(${clubIds.join(",")})`, match_date: `gte.${sinceDate}`, order: "fm_player_id,fm_match_id" });
+  }
+  transfersOut(clubIds: string[]) {
+    if (!clubIds.length) return Promise.resolve([]);
+    return this.selectAll<{ club_id: string; player_name: string; effective_date: string }>("player_transfers", { select: "club_id,player_name,effective_date", direction: "eq.out", club_id: `in.(${clubIds.join(",")})`, order: "fm_player_id,effective_date" });
   }
   upsertMinutes(rows: Record<string, unknown>[]) { return this.upsert("player_minutes_log", rows, "match_ref,player_id"); }
   async parlaysForDate(date: string) {

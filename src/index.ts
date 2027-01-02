@@ -13,6 +13,7 @@ import { dailyLimitOf } from "./pipeline/sources.ts";
 import { applyDcRho } from "./pipeline/rho.ts";
 import { dispatchLive, dueLiveStages } from "./liveDispatch.ts";
 import type { DispatchEnv } from "./liveDispatch.ts";
+import { chayBuKeoDenHen } from "./bukeo.ts";
 import { dueJobs } from "./scheduler.ts";
 import type { Job } from "./scheduler.ts";
 import { seasonStartYearUtc } from "./time.ts";
@@ -52,6 +53,9 @@ export default {
         const due = await dueLiveStages(repo, now);
         if (due.length > 0) console.log(JSON.stringify({ job: "dispatch", due: due.length, ...(await dispatchLive(env)) }));
       } catch (e) { console.log(`loi dispatch: ${String(e)}`); }
+      try {
+        if (await chayBuKeoDenHen({ url: env.SUPABASE_URL, key: env.SUPABASE_SERVICE_KEY }, now, () => dispatchLive(env, undefined, "cao-bu-keo"))) console.log("dispatch cao-bu-keo");
+      } catch (e) { console.log(`loi hen cao bu: ${String(e)}`); }
     }
     const rest = jobs.filter((j): j is Exclude<Job, { kind: "dispatch" }> => j.kind !== "dispatch");
     if (rest.length === 0) return;

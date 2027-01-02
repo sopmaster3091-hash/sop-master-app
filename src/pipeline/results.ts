@@ -17,6 +17,7 @@ import { motivationOf, roundResults, ROUND_LOOKAHEAD_H, tableFor, ZONES } from "
 import type { EuroWinner, TableRow } from "./standings.ts";
 
 export const FINISH_AFTER_MIN = 105;      // 90 phut + nghi + bu gio; chi de quyet dinh co nen hoi nguon hay chua
+export const FIRST_CHECK_MIN = 120;       // GD4a: lan hoi ti so dau tien sau gio da (18:30 -> 20:30)
 export const LOOKBACK_HOURS = 48;
 
 export const MIN_STAGE = "G4A_MIN";
@@ -39,7 +40,7 @@ export interface ResultsReport {
 
 export async function runResults(d: ResultsDeps): Promise<ResultsReport> {
   const from = new Date(d.now.getTime() - LOOKBACK_HOURS * 3600 * 1000).toISOString();
-  const to = new Date(d.now.getTime() - FINISH_AFTER_MIN * 60 * 1000).toISOString();
+  const to = new Date(d.now.getTime() - FIRST_CHECK_MIN * 60 * 1000).toISOString();
   const baselines = await d.repo.baselinesSince(from.replace("Z", "+00:00"), to.replace("Z", "+00:00"));
   await warnExpired(d);
   const done = await d.repo.auditedMatchIds(baselines.map((b) => b.match_id));

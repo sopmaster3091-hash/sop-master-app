@@ -56,7 +56,7 @@ export function esdToUtcIso(esd: unknown, tzHours: number = LS_TZ_HOURS): string
 }
 
 interface RawTeam { Nm?: string; ID?: string | number }
-interface RawEvent { Eid?: string | number; Eps?: string; Esd?: string | number; T1?: RawTeam[]; T2?: RawTeam[]; Tr1OR?: string | number; Tr2OR?: string | number; Tr1?: string | number; Tr2?: string | number }
+interface RawEvent { Eid?: string | number; Eps?: string; Esd?: string | number; T1?: RawTeam[]; T2?: RawTeam[]; Tr1OR?: string | number; Tr2OR?: string | number; Trp1?: string | number; Trp2?: string | number; Tr1?: string | number; Tr2?: string | number }
 interface RawStage { Snm?: string; Cnm?: string; CompN?: string; Events?: RawEvent[] }
 
 const goal = (v: unknown): number | null => { if (v === undefined || v === null || v === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
@@ -78,7 +78,8 @@ export function normalizeDay(json: unknown, season: string): NormFixture[] {
         homeName: home, awayName: away,
         ...(ev.T1?.[0]?.ID !== undefined ? { homeTeamId: String(ev.T1[0].ID) } : {}), ...(ev.T2?.[0]?.ID !== undefined ? { awayTeamId: String(ev.T2[0].ID) } : {}),
         goalsHome: status === "FT" || status === "LIVE" ? goal(t1) : null, goalsAway: status === "FT" || status === "LIVE" ? goal(t2) : null,
-        ...(ext ? { extra: { kind: ext, finalHome: goal(ev.Tr1), finalAway: goal(ev.Tr2) } } : {}) });
+        // Trp1/Trp2 = ti so luan luu (CHUA kiem chung tren du lieu that; khong co thi de trong).
+        ...(ext ? { extra: { kind: ext, finalHome: goal(ev.Tr1), finalAway: goal(ev.Tr2), ...(ext === "PEN" && goal(ev.Trp1) !== null && goal(ev.Trp2) !== null ? { penHome: goal(ev.Trp1), penAway: goal(ev.Trp2) } : {}) } } : {}) });
     }
   }
   return out;
