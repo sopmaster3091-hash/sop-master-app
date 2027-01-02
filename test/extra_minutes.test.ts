@@ -32,3 +32,9 @@ test("do met cong phut doi U, khong dem trung tran da co trong nhat ky", () => {
   assert.equal(run([{ club_id: "c", player_id: "af:p0:0", match_date: "2026-12-30", minutes_played: 90, competition_kind: "youth" }]), base);
   assert.ok(run([{ club_id: "c", player_id: "af:p0:0", match_date: "2026-12-29", minutes_played: 90, competition_kind: "youth" }]) > base);
 });
+
+test("lockin: phut doi U khong trung khoa voi du lieu goc/the (loi 02/01/2027)", async () => {
+  const src = (await import("node:fs")).readFileSync("src/pipeline/lockin.ts", "utf8");
+  assert.match(src, /log, injuries, extraLog, departed, kickoff/);
+  assert.equal(src.match(/extra: i\.extraLog/g)?.length, 2);
+});
