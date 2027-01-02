@@ -27,7 +27,10 @@
   .trow { display:flex; align-items:center; justify-content:space-between; gap:10px; }
   .ctrl { background:#f8fafc; display:flex; gap:8px; padding:0 14px 10px; }
   .ctrl select { flex:1; min-width:0; padding:8px 10px; border:1px solid #cbd5e1; border-radius:10px; background:#fff; color:var(--ink); font:inherit; font-size:.85rem; }
-  .titlebar h1 { margin:0; font-size:1.3rem; color:#fff; white-space:nowrap; }
+  .titlebar h1 { margin:0; flex:1; min-width:0; display:flex; gap:8px; font-size:1rem; }
+  .titlebar h1 button { min-height:44px; padding:8px 12px; border:1px solid var(--line); border-radius:12px; background:transparent; color:var(--soft); font-weight:700; line-height:1.2; }
+  .titlebar h1 button:first-child { flex:1; min-width:0; }
+  .titlebar h1 button[aria-pressed="true"] { background:var(--mint); border-color:var(--mint); color:var(--teal); }
   .evnote { margin:6px 0 0; color:#94a3b8; font-size:.74rem; }
   .evnote:empty, #subtitle:empty { display:none; }
   .titlebar p { margin:4px 0 0; color:var(--soft); font-size:.9rem; }

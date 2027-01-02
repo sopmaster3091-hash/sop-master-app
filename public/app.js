@@ -18,11 +18,15 @@
     var v = store.get("sm_tz", "auto");
     return S.TIMEZONES.indexOf(v) >= 0 ? v : "auto";
   }
-  var state = { lang: pickLang(), tz: pickTz(), tab: 1, matches: [], parlays: [], auditParlays: null, week: null, status: "loading", errorMsg: "", pins: [] };
+  var state = { lang: pickLang(), tz: pickTz(), tab: 1, day: 0, matches: [], parlays: [], auditParlays: null, week: null, status: "loading", errorMsg: "", pins: [] };
   try { state.pins = JSON.parse(store.get("sm_pins", "[]")); } catch (e) { state.pins = []; }
   var reqId = 0;
 
   function t(k) { return S.t(state.lang, k); }
+  /** Nhan cua tab lich su (0 = hom nay, 1 = hom qua). */
+  var PREV = { en: ["Yesterday", "No matches yesterday."], fr: ["Hier", "Aucun match hier."], es: ["Ayer", "No hubo partidos ayer."], de: ["Gestern", "Gestern keine Spiele."], it: ["Ieri", "Nessuna partita ieri."], vi: ["Hôm qua", "Hôm qua không có trận nào."] };
+  function prevText(i) { return (PREV[state.lang] || PREV.en)[i]; }
+  function dayOf(back) { var d = S.windowDay(Date.now()); return back ? S.shiftDay(d, -1) : d; }
   function isPinned(id) { return state.pins.indexOf(id) >= 0; }
   function ms(iso) { var v = new Date(iso).getTime(); return isNaN(v) ? Infinity : v; }
 
@@ -43,7 +47,10 @@
     $("logo").innerHTML = S.logoHtml();
     $("season").textContent = t("season");
     var stageTab = state.tab;
-    $("title").textContent = t("stage") + stageTab + " - " + t("title" + stageTab);
+    var prevDay = dayOf(1).split("-");
+    $("title").innerHTML = [t("stage") + stageTab + " - " + t("title" + stageTab), prevText(0) + " " + prevDay[2] + "/" + prevDay[1]].map(function (label, i) {
+      return '<button type="button" data-day="' + i + '" aria-pressed="' + (i === state.day) + '">' + S.escapeHtml(label) + "</button>";
+    }).join("");
     $("subtitle").textContent = "";
     $("evnote").textContent = stageTab === 3 ? t("simNote") : stageTab === 4 ? t("simNote4") : "";
     $("disclaimer").textContent = t("disclaimer");
@@ -57,15 +64,8 @@
 
   /** GD1/GD2: chi tran trong cua so hien tai va chua da (tran rang sang da da tu an, tran rang sang hom sau tu hien khi cua so doi).
    *  GD3/GD4 can xem lai tran da da (khoa keo, kiem toan) nen giu ca hai ngay bong da vua tai. */
-  function shown() { return state.tab === 4 ? auditView().list : S.visibleMatches(state.matches, Date.now()); }
-  /** GD4: hien kiem toan HOM TRUOC cho den khi tran som nhat hom nay co ket qua, luc do moi doi sang hom nay. */
-  function auditView() {
-    var now = Date.now(), today = S.visibleMatches(state.matches, now).slice().sort(function (a, b) { return ms(a.kickoff_time_gmt7) - ms(b.kickoff_time_gmt7); });
-    var first = today[0], todayKey = S.windowDay(now);
-    var useToday = !!first && !S.isBlank(first.ft_score_actual);
-    return useToday ? { list: today, today: true, day: todayKey, nextDay: todayKey }
-      : { list: S.visibleMatches(state.matches, now - 86400000), today: false, day: S.shiftDay(todayKey, -1), nextDay: todayKey };
-  }
+  /** Tab trai: ngay bong da hien tai. Tab phai: ngay lien truoc. Ap dung cho ca 4 GD. */
+  function shown() { return S.visibleMatches(state.matches, Date.now() - state.day * 86400000); }
   /** Ghim len dau, con lai xep theo gio da tang dan. */
   function sortedMatches() {
     var arr = shown().slice();
@@ -83,16 +83,18 @@
     var el = $("main");
     if (state.status === "loading") { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("loading")) + "</div>"; return; }
     if (state.status === "error") { el.innerHTML = '<div class="empty">' + S.escapeHtml(t("errorLoad")) + (state.errorMsg ? ": " + S.escapeHtml(state.errorMsg) : "") + "</div>"; return; }
-    if (!shown().length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(state.tab === 4 ? G4.emptyText(auditView(), { lang: state.lang }) : t("empty")) + "</div>"; return; }
+    if (!shown().length) { el.innerHTML = '<div class="empty">' + S.escapeHtml(state.tab === 4 ? G4.emptyText({ day: dayOf(state.day) }, { lang: state.lang }) : state.day ? prevText(1) : t("empty")) + "</div>"; return; }
     var make = state.tab === 4 ? G4.auditCardHtml : state.tab === 3 ? G3.lockCardHtml : state.tab === 2 ? S.trackCardHtml : S.cardHtml;
-    var av = state.tab === 4 ? auditView() : null;
-    var html = (av ? G4.bannerHtml(av, { lang: state.lang }) + G4.summaryHtml(av.list, { lang: state.lang, tz: state.tz, week: state.week }, dayTickets(av.day)) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
+    var av = state.tab === 4 ? { list: shown(), day: dayOf(state.day) } : null;
+    var html = (av ? G4.summaryHtml(av.list, { lang: state.lang, tz: state.tz, week: state.week }, dayTickets(av.day)) : "") + '<ul class="cards">' + sortedMatches().map(function (m) {
       return make(m, { lang: state.lang, tz: state.tz, pinned: isPinned(m.match_id) });
     }).join("") + "</ul>";
     if (av) html += G4.parlayHtml(dayTickets(av.day), { lang: state.lang, tz: state.tz });
-    if (state.tab === 3) html += G3.boardHtml(state.parlays, { lang: state.lang, tz: state.tz, matches: state.matches });
+    if (state.tab === 3) html += G3.boardHtml(dayParlays(), { lang: state.lang, tz: state.tz, matches: state.matches });
     el.innerHTML = html;
   }
+
+  function dayParlays() { var day = dayOf(state.day); return (state.parlays || []).filter(function (k) { return k.ticket_date === day; }); }
 
   function dayTickets(day) { return state.auditParlays && state.auditParlays.filter(function (k) { return k.ticket_date === day; }); }
 
@@ -105,7 +107,7 @@
     var get = function (d) { return fetch("/api/parlays?date=" + d).then(function (r) { return r.ok ? r.json() : { tickets: [], failed: true }; }).catch(function () { return { tickets: [], failed: true }; }); };
     Promise.all(dayKeys().map(get)).then(function (arr) {
       if (my !== reqId) return;
-      state.parlays = arr[0].tickets || [];   // GD3: chi hom nay
+      state.parlays = [].concat(arr[0].tickets || [], arr[1].tickets || []);   // GD3: loc theo tab ngay
       // GD4: hom nay + hom qua; tai loi thi giu null de khong bao thieu xien
       state.auditParlays = arr.some(function (j) { return j.failed; }) ? null : [].concat(arr[0].tickets || [], arr[1].tickets || []);
       if (state.tab === 3 || state.tab === 4) render();
@@ -153,7 +155,7 @@
     if ((G3.GATED.indexOf(kind) >= 0 || G4.GATED.indexOf(kind) >= 0) && hooks && typeof hooks.beforeReveal === "function") hooks.beforeReveal(kind, id, go); else go();
   }
   function openModal(kind, id) {
-    var ctx = { lang: state.lang, tz: state.tz, parlays: state.parlays, matches: state.matches };
+    var ctx = { lang: state.lang, tz: state.tz, parlays: dayParlays(), matches: state.matches };
     if (G3.KINDS.indexOf(kind) >= 0) {
       var m = state.matches.filter(function (x) { return x.match_id === id; })[0];
       if (!m && kind !== "p3" && kind !== "p4") return;
@@ -171,7 +173,7 @@
   function closeModal() { $("modal").hidden = true; }
 
   document.addEventListener("click", function (e) {
-    var el = e.target.closest ? e.target.closest("[data-pin],[data-modal],[data-tab],#closebtn,#modal") : null;
+    var el = e.target.closest ? e.target.closest("[data-pin],[data-modal],[data-tab],[data-day],#closebtn,#modal") : null;
     if (!el) return;
     if (el.id === "modal") { if (e.target === el) closeModal(); return; }
     if (el.id === "closebtn") { closeModal(); return; }
@@ -180,6 +182,7 @@
       if (i >= 0) state.pins.splice(i, 1); else state.pins.push(id);
       store.set("sm_pins", JSON.stringify(state.pins)); render(); return;
     }
+    if (el.hasAttribute("data-day")) { state.day = Number(el.getAttribute("data-day")); applyTexts(); render(); window.scrollTo(0, 0); return; }
     if (el.hasAttribute("data-modal")) { openModal(el.getAttribute("data-modal"), el.getAttribute("data-id")); return; }
     if (el.hasAttribute("data-tab")) { state.tab = Number(el.getAttribute("data-tab")); applyTexts(); render(); window.scrollTo(0, 0); if (state.tab <= 4 && state.status !== "ok") load(false); }
   });
