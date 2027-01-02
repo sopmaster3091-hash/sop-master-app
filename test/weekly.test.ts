@@ -48,3 +48,10 @@ test("tuan: ky so Tang 4 co dong rieng trong mail va nam trong tong; tuan dang c
   assert.equal(currentWeekWindow(new Date("2026-12-25T00:00:00Z")).fromUtc, "2026-12-25T00:00:00.000Z");
   assert.equal(currentWeekWindow(new Date("2026-12-24T23:59:59Z")).toUtc, "2026-12-25T00:00:00.000Z");
 });
+
+test("xien dem theo ve, khong theo tran co chan xien; tien giu nguyen", () => {
+  const leg = { tier1_result_pnl: null, tier2_result_pnl: null, tier3_result_pnl: -7.5, tier4_result_pnl: null, net_pnl_coin: -7.5 };
+  const s = summarize([leg, leg, leg, leg], [{ ticket_id: "a", tier: 3, result_pnl: -15 }, { ticket_id: "b", tier: 3, result_pnl: -15 }]);
+  assert.deepEqual([s.tiers[2].n, s.tiers[2].loss, s.tiers[2].pnl], [2, 2, -30]);
+  assert.ok(formatReport(s, s, "x").includes("2 vé (0 thắng, 2 thua) -30.00"));
+});
