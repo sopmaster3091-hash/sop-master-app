@@ -4,7 +4,7 @@ name: SOP Master van hanh
 #   giai-nen-zip       : giai nen sop-master-app.zip (da tai len repo) thanh cac file cua repo, xoa ban cu va xoa file zip sau khi xong
 #   nap-co-so-du-lieu  : chay cac file SQL vao Supabase (can secret SUPABASE_DB_URL)
 #   chay-gd1           : chay GD1 baseline (can cac secret nguon du lieu). Tu chay moi ngay 06:45 GMT+7.
-#   chay-gd2-gd3       : chay GD2 (quet keo: 2 lan, T-3h va T-2h) roi GD3 (doi hinh: 2 lan, T-1h va T-30p, roi len keo, Tang, xien). Tu chay moi 15 phut tu 08:00 den 22:45 UTC.
+#   chay-gd2-gd3       : chay GD2 (quet keo: 2 lan, T-3h va T-2h) roi GD3 (doi hinh: 2 lan, T-1h va T-30p, roi len keo, Tang, xien). Chi chay khi Cloudflare Worker goi dung moc T-3h, T-2h, T-1h, T-30p, T-15p.
 #   chay-gd4b          : chay GD4b (xG that, phut thi dau, tat toan xien, kiem toan). Tu chay moi ngay 23:15 UTC = 06:15 GMT+7, TRUOC GD1 (23:45 UTC = 06:45 GMT+7).
 #   xem-ten-cho        : liet ke ten doi chua ghep duoc + san lenh SQL them vao team_aliases (chi doc database).
 #   mo-khoa-e17        : mo khoa vach do hieu chinh E-17 (GD3 ngung phat tin hieu cho den khi chay tac vu nay).
@@ -34,6 +34,7 @@ on:
           - nap-lich-su-h2h
           - nap-goc
           - nap-phut
+          - quet-doi-hinh
           - theo-doi-phong-cach
           - bao-cao-tuan
           - tu-hoc
@@ -57,9 +58,9 @@ on:
     - cron: "0 2 * * 5"
     - cron: "0 3 1 * *"
     - cron: "0 0 * * 5"
-    - cron: "*/15 8-22 * * *"
     - cron: "15 23 * * *"
     - cron: "0 5 * * 1"
+    - cron: "30 20 * * *"   # 03:30 GMT+7: quet-doi-hinh (chuyen nhuong, phut doi U/doi tuyen)
     - cron: "45 23 * * *"   # 06:45 GMT+7: nap-xg, xong thi chay-gd1
 
 permissions:
@@ -146,6 +147,13 @@ jobs:
           ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
           ODDSPAPI_BOOKMAKERS: ${{ vars.ODDSPAPI_BOOKMAKERS }}
+      - name: Thieu keo thi hen cao bu sau 30 phut
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: node --experimental-strip-types --no-warnings scripts/cao-bu-keo.ts --check --hen
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       # Thieu keo mo cua thi bao mail (can secret MAIL_USERNAME + MAIL_PASSWORD = mat khau ung dung Gmail).
       - name: Gui mail bao thieu keo
         if: always() && steps.gd1.outputs.odds_alert == 'true'
@@ -162,10 +170,9 @@ jobs:
           from: SOP Master
           body: file://odds-alert.txt
 
-  # Sau GD1: du keo thi thoat ngay; thieu thi chi cao bu loai dang thieu (lich tu dong doi 30 phut truoc).
+  # Chi chay khi Cloudflare Worker goi dung gio hen (30 phut sau GD1 thieu keo) hoac bam tay.
   cao-bu-keo:
-    needs: [chay-gd1]
-    if: ${{ !cancelled() && (needs.chay-gd1.result != 'skipped' || (github.event_name == 'workflow_dispatch' && inputs.task == 'cao-bu-keo')) }}
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'cao-bu-keo'
     runs-on: ubuntu-latest
     timeout-minutes: 50
     env:
@@ -186,16 +193,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Kiem tra keo trong database
-        id: check
-        run: node --experimental-strip-types --no-warnings scripts/cao-bu-keo.ts --check
-      # Chi lich tu dong moi doi 30 phut; bam tay (cao-bu-keo hoac chay-gd1) thi cao lien.
-      - name: Doi 30 phut
-        if: steps.check.outputs.missing == 'true' && github.event_name == 'schedule'
-        run: sleep 1800
       - name: Cao bu keo thieu
         id: bu
-        if: steps.check.outputs.missing == 'true'
         run: node --experimental-strip-types --no-warnings scripts/cao-bu-keo.ts
       - name: Gui mail van thieu keo
         if: steps.bu.outputs.odds_alert == 'true'
@@ -213,7 +212,7 @@ jobs:
           body: file://odds-alert.txt
 
   chay-gd2-gd3:
-    if: (github.event_name == 'schedule' && github.event.schedule == '*/15 8-22 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3')
+    if: github.event_name == 'workflow_dispatch' && inputs.task == 'chay-gd2-gd3'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -441,13 +440,22 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Hom nay co tran cua 166 CLB khong
+        id: cotran
+        if: github.event_name == 'schedule'
+        run: node --experimental-strip-types --no-warnings scripts/co-tran.ts
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Lap danh sach tran can lay xG (data/xg-matches.json)
+        if: steps.cotran.outputs.run != 'false'
         run: node --experimental-strip-types --no-warnings scripts/build-xg-matches.ts
         env:
           XG_PER_TEAM: ${{ vars.XG_PER_TEAM }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Nap xG vao team_xg_history
+        if: steps.cotran.outputs.run != 'false'
         run: node --experimental-strip-types --no-warnings scripts/ingest-xg.ts
         env:
           XG_FORCE: ${{ vars.XG_FORCE }}
@@ -456,7 +464,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Cao FotMob phut, diem, loi, chan thuong
-        if: always()
+        if: always() && steps.cotran.outputs.run != 'false'
         run: node --experimental-strip-types --no-warnings scripts/nap-fotmob.ts
         env:
           SO_NGAY: "3"
@@ -464,7 +472,7 @@ jobs:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
       - name: Du phong LiveScore va kiem tra nguon
         id: duphong
-        if: always()
+        if: always() && steps.cotran.outputs.run != 'false'
         run: node --experimental-strip-types --no-warnings scripts/du-phong.ts
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -541,6 +549,36 @@ jobs:
           SO_NGAY: "60"
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+
+  quet-doi-hinh:
+    if: (github.event_name == 'schedule' && github.event.schedule == '30 20 * * *') || (github.event_name == 'workflow_dispatch' && inputs.task == 'quet-doi-hinh')
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Quet chuyen nhuong va phut doi U, doi tuyen
+        run: node --experimental-strip-types --no-warnings scripts/quet-doi-hinh.ts
+        env:
+          # Chay tay = quet ca 166 CLB.
+          TAT_CA: ${{ github.event_name == 'workflow_dispatch' && '1' || '' }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+      - name: Mail bao chuyen nhuong
+        if: always() && hashFiles('chuyen-nhuong.txt') != ''
+        uses: dawidd6/action-send-mail@v6
+        with:
+          server_address: smtp.gmail.com
+          server_port: 465
+          secure: true
+          username: ${{ secrets.MAIL_USERNAME }}
+          password: ${{ secrets.MAIL_PASSWORD }}
+          subject: "[SOP Master] Chuyen nhuong moi"
+          to: sopmaster3091@gmail.com
+          from: SOP Master
+          body: file://chuyen-nhuong.txt
 
   tu-hoc:
     needs: [chay-gd4b]   # tu hoc ngay sau khi kiem toan xong
@@ -801,7 +839,7 @@ jobs:
 
   # Bat ky viec nao o tren that bai thi bao mail ngay.
   bao-loi:
-    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, cao-bu-keo, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc, kiem-tra-hlv, kiem-tra-arbworld, nhac-cuoi-mua, ct7-backtest]
+    needs: [giai-nen-zip, nap-co-so-du-lieu, chay-gd1, cao-bu-keo, chay-gd2-gd3, chay-gd4b, nap-lich-su-h2h, mo-khoa-e17, chay-backtest, backtest-rho, nap-xg, nap-goc, nap-phut, quet-doi-hinh, theo-doi-phong-cach, bao-cao-tuan, kiem-tra-xg, kiem-tra-trong-tai, kiem-tra-nguon, xem-ten-cho, cap-nhat-elo, tu-hoc, kiem-tra-hlv, kiem-tra-arbworld, nhac-cuoi-mua, ct7-backtest]
     if: always() && contains(needs.*.result, 'failure')
     runs-on: ubuntu-latest
     timeout-minutes: 5
